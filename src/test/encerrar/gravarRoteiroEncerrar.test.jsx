@@ -1,11 +1,11 @@
 /**
- * Etapa 0 (Y5): grava o roteiro real do `encerrarAtendimento` de hoje, cenário a cenário, rodando o
+ * Etapa 0 (Y5): compara com o roteiro gravado do `encerrarAtendimento` de hoje, cenário a cenário, rodando o
  * AppRefactored de verdade (via AppRoot) com o backend falso no `fetch`.
  *
- * - `GRAVAR_ROTEIROS=1 npx vitest run src/test/encerrar/gravarRoteiroEncerrar.test.jsx` grava os JSON em
- *   `../plataforma-procedimentos/backend/src/test/resources/roteiros-encerrar/` (ou `ROTEIROS_ENCERRAR_DIR`).
+ * - Este teste só compara com os JSON existentes em
+ *   `../plataforma-procedimentos/backend/src/test/resources/roteiros-encerrar/` (ou `ROTEIROS_ENCERRAR_DIR`); nunca grava.
  * - Depois da Etapa 3 (decisão P1), o encerrar é um único `POST /api/v1/atendimentos/{id}/encerrar`: a prova do
- *   resultado (o que o roteiro de hoje gravava) é o `EncerramentoEquivalenciaIT` do backend. Sem a variável, este
+ *   resultado (o que o roteiro de hoje gravava) é o `EncerramentoEquivalenciaIT` do backend. Este
  *   teste confere que a preparação de cada cenário continua a dos JSON gravados, que o roteiro ficou vazio (fica só
  *   a anamnese que o hub salva antes de encerrar) e que o front manda um POST só, com o corpo certo (ou nenhum,
  *   quando o portão do front barra).
@@ -26,52 +26,9 @@ import { caminhoDoLegado, montarComRoteador } from '../rotas/montarComRoteador.j
 
 vi.mock('../../lib/supabaseClient.js', async () => (await import('./servidorEncerrarFalso.js')).supabaseFalso());
 
-/**
- * O editor real desenha num canvas e exporta com `toBlob`, que o jsdom não tem. O substituto salva um JPEG
- * fixo pelo mesmo callback do ramo "foto da lista" de `saveAnnotatedPhoto` (F1: `await onAnnotatedCaptureSaved`,
- * que resolve `{ estado }` ou rejeita; não há mais `persistAnnotatedPhotoToGallery`).
- */
-vi.mock('../../components/journey/JourneyPhotoAnnotationEditor.jsx', async () => {
-  const { blobJpeg } = await import('./ambienteMidia.js');
-  function JourneyPhotoAnnotationEditor({
-    editingIndex,
-    fallbackSelectedPhotoIndex,
-    saveListLength,
-    photos = [],
-    onAnnotatedCaptureSaved,
-    setEvaluationAnnotatedPhotoUrl,
-    onAfterSaveAnnotated,
-    onClose,
-  }) {
-    const salvar = async () => {
-      const blob = blobJpeg();
-      const url = URL.createObjectURL(blob);
-      const idx = typeof editingIndex === 'number' ? editingIndex : fallbackSelectedPhotoIndex;
-      const listLen = typeof saveListLength === 'number' ? saveListLength : photos.length;
-      if (typeof idx === 'number' && idx >= 0 && idx < listLen && typeof onAnnotatedCaptureSaved === 'function') {
-        try {
-          await onAnnotatedCaptureSaved({ index: idx, newUrl: url, blob });
-        } catch {
-          return;
-        }
-      }
-      setEvaluationAnnotatedPhotoUrl?.(url);
-      onAfterSaveAnnotated?.();
-    };
-    return (
-      <div role="dialog" aria-label="Editor de anotação (substituto)">
-        <button type="button" onClick={salvar}>Salvar anotação</button>
-        <button type="button" onClick={onClose}>Fechar editor</button>
-      </div>
-    );
-  }
-  return { JourneyPhotoAnnotationEditor };
-});
-
 const DIR =
   process.env.ROTEIROS_ENCERRAR_DIR ||
   path.resolve(process.cwd(), '../plataforma-procedimentos/backend/src/test/resources/roteiros-encerrar');
-const GRAVAR = process.env.GRAVAR_ROTEIROS === '1';
 /** 06/10/2026 10:00 em America/Sao_Paulo. */
 const INSTANTE_PADRAO = '2026-10-06T13:00:00.000Z';
 const TIMEOUT = 60000;
@@ -365,7 +322,7 @@ function conferirEncerrarUnico(srv, doc, corpoEsperado) {
  */
 function orientacoesDoRoteiroGravado(cenario) {
   const arquivo = path.join(DIR, `${cenario}.json`);
-  if (!fs.existsSync(arquivo)) return undefined;
+  expect(fs.existsSync(arquivo), `prova do cenário (${cenario}) não encontrada: ${arquivo}`).toBe(true);
   const hoje = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
   const post = hoje.roteiro.find((e) => e.method === 'POST' && /\/procedimentos\/[^/]+\/orientacoes$/.test(e.path));
   return post?.body;
@@ -428,24 +385,18 @@ function registrar(
   };
   const arquivo = path.join(DIR, `${cenario}.json`);
   const texto = `${JSON.stringify(doc, null, 2)}\n`;
+  expect(fs.existsSync(arquivo), `prova do cenário (${cenario}) não encontrada`).toBe(true);
   if (diferencaAceita) {
     conferirEncerrarUnico(srv, doc, encerrar);
-    if (fs.existsSync(arquivo)) {
-      const hoje = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
-      diferencaAceita(hoje, JSON.parse(texto), srv);
-      if (!diferencaAceita.conferiuRoteiro) conferirRoteiro(hoje, JSON.parse(texto));
-    }
-  } else if (GRAVAR) {
-    fs.mkdirSync(DIR, { recursive: true });
-    fs.writeFileSync(arquivo, texto, 'utf8');
+    const hoje = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
+    diferencaAceita(hoje, JSON.parse(texto), srv);
+    if (!diferencaAceita.conferiuRoteiro) conferirRoteiro(hoje, JSON.parse(texto));
   } else {
     conferirEncerrarUnico(srv, doc, encerrar);
     // A preparação (e o resto do cenário) continua a gravada; só o roteiro do encerrar mudou.
-    if (fs.existsSync(arquivo)) {
-      const hoje = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
-      expect(semRoteiro(JSON.parse(texto))).toEqual(semRoteiro(hoje));
-      conferirRoteiro(hoje, JSON.parse(texto));
-    }
+    const hoje = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
+    expect(semRoteiro(JSON.parse(texto))).toEqual(semRoteiro(hoje));
+    conferirRoteiro(hoje, JSON.parse(texto));
   }
   return doc;
 }

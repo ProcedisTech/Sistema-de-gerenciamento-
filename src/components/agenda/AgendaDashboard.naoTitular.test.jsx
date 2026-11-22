@@ -31,7 +31,6 @@ const papelRef = { current: {} };
 vi.mock('../../hooks/usePapel.js', () => ({ usePapel: () => papelRef.current }));
 
 const { AgendaDashboard } = await import('./AgendaDashboard.jsx');
-const { TrocarProfissionalAgendaModal } = await import('./TrocarProfissionalAgendaModal.jsx');
 
 const noop = () => {};
 const appt = {
@@ -110,20 +109,5 @@ describe('AgendaDashboard: não titular inicia a consulta pelo card', () => {
     expect(onStart.mock.calls[0][1].assumidoPorDono).toBeUndefined();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(toastStub.error).not.toHaveBeenCalled();
-  });
-});
-
-describe('Troca EXPLÍCITA de profissional continua abrindo', () => {
-  it('TrocarProfissionalAgendaModal aberto renderiza o dialog', () => {
-    render(
-      <TrocarProfissionalAgendaModal
-        open
-        appointment={{ ...appt, profissionalNome: 'Colega' }}
-        equipeList={[{ roleUserId: 'ru-eu', nome: 'Eu' }]}
-        onClose={noop}
-        onConfirm={noop}
-      />,
-    );
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });

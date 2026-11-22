@@ -22,7 +22,6 @@ vi.mock('../../services/api', () => ({
   getApiErrorToastMessage: (e, f) => e.message || f,
 }));
 vi.mock('../../components/configuracoes/InviteModal', () => ({ InviteModal: () => null }));
-vi.mock('../../components/configuracoes/EditRoleModal', () => ({ EditRoleModal: () => null }));
 vi.mock('../../components/configuracoes/DisponibilidadeProfissionalModal', () => ({ default: () => null }));
 vi.mock('../../components/configuracoes/AuditoriaView', () => ({ AuditoriaView: () => <div>Auditoria da clínica</div> }));
 vi.mock('../../components/configuracoes/GestaoPerfisTab', () => ({ GestaoPerfisTab: ({ onBack }) => (

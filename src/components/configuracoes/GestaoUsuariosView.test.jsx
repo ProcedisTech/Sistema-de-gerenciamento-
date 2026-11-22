@@ -59,9 +59,6 @@ vi.mock("./InviteModal", () => ({
     </div>
   ),
 }));
-vi.mock("./EditRoleModal", () => ({
-  EditRoleModal: () => <div role="dialog">Cadastro completo</div>,
-}));
 vi.mock("./DisponibilidadeProfissionalModal", () => ({
   default: () => <div>Disponibilidade</div>,
 }));

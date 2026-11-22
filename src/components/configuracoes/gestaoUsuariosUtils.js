@@ -19,24 +19,6 @@ export const CODIGO_ORDER = {
   NIVEL_1: 6,
 };
 
-// Rótulos curtos pros módulos nas barrinhas de cobertura dos cards.
-export const MODULO_LABEL_CURTO = {
-  AGENDA: 'Agenda',
-  PACIENTES: 'Pac.',
-  ATENDIMENTO: 'Atendimento',
-  ANAMNESE: 'Anamn.',
-  PRONTUARIO: 'Pront.',
-  'PRONTUÁRIO': 'Pront.',
-  DOCUMENTOS: 'Docs',
-  CATALOGO: 'Catál.',
-  'CATÁLOGO': 'Catál.',
-  CLINICA: 'Clínica',
-  'CLÍNICA': 'Clínica',
-  EQUIPE: 'Equipe',
-  EQUIPE_SISTEMA: 'Equipe',
-  SISTEMA: 'Sistema',
-};
-
 // Ordenação clínica canônica para os cargos do sistema
 export const ROLE_DISPLAY_ORDER = {
   ADMINISTRADOR: 1,
@@ -78,13 +60,6 @@ export const formatCargoLabel = (nome) => {
   if (label) return label;
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
 };
-
-/**
- * As permissões de cada Perfil são gerenciadas como fonte única da verdade no backend
- * (tb_perfil_acesso_permissao) e carregadas dinamicamente via GET /api/v1/perfis-acesso/{id}/permissoes.
- */
-export const getPermissoesPadraoPorPerfilId = () => [];
-
 
 /**
  * Cria um novo Perfil de Acesso (POST) e atribui a ele o conjunto de permissões
