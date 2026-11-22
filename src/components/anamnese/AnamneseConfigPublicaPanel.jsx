@@ -1,402 +1,425 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { QRCodeCanvas } from 'qrcode.react';
+import React, { useEffect, useRef, useState } from "react";
+import { QRCodeCanvas } from "qrcode.react";
 import {
-  Save, 
-  ExternalLink, 
-  Link2, 
-  FormInput, 
-  Clock, 
-  QrCode, 
-  Bell, 
-  Loader2, 
-  Copy, 
-  Check, 
-  Download, 
-  Printer 
-} from 'lucide-react';
-import { acessoPublicoApi, anamneseApi } from '../../services/api';
-import { useToast } from '../../contexts/useToast';
-import { ConfigFormSectionsSkeleton } from '../shared/ConfigPanelSkeletons';
+  Bell,
+  Check,
+  Clock,
+  Copy,
+  CreditCard,
+  Download,
+  ExternalLink,
+  Link2,
+  Loader2,
+  Printer,
+  QrCode,
+  Save,
+} from "lucide-react";
+import { acessoPublicoApi, anamneseApi } from "../../services/api";
+import { useToast } from "../../contexts/useToast";
+import { usePapel } from "../../hooks/usePapel.js";
+import { PERMISSOES } from "../../constants/permissoes.js";
+import { ConfigFormSectionsSkeleton } from "../shared/ConfigPanelSkeletons";
+
+const VALIDADES = [
+  { rotulo: "1 mês", dias: 30 },
+  { rotulo: "3 meses", dias: 90 },
+  { rotulo: "6 meses", dias: 180 },
+  { rotulo: "1 ano", dias: 365 },
+  { rotulo: "Nunca", dias: 0 },
+];
+
+const NOTIFICACOES = [
+  {
+    campo: "notificarNovaFicha",
+    titulo: "Notificar ao receber nova ficha",
+    texto: "Alerta no painel quando um paciente enviar a anamnese",
+  },
+  {
+    campo: "notificarVencimento",
+    titulo: "Lembrete de fichas a vencer",
+    texto: "Aviso 7 dias antes do prazo de validade expirar",
+  },
+];
+
+const INICIAL = {
+  slug: "",
+  validadeAnamneseDias: 180,
+  anamnesePadraoId: "",
+  notificarNovaFicha: true,
+  notificarVencimento: true,
+};
+
+// Texto do servidor entra no HTML da janela de impressão: escapa para não executar script.
+const escapaHtml = (v) =>
+  String(v ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+
+const btnSecundario =
+  "inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
+const btnPrincipal =
+  "inline-flex items-center gap-2 rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50";
+
+function Secao({ icone: Icone, titulo, subtitulo, selo, ultima, children }) {
+  return (
+    <section
+      className={`flex flex-col gap-4 py-6 md:flex-row md:items-start ${ultima ? "" : "border-b border-slate-100"}`}
+    >
+      <div className="flex items-start gap-3 md:w-1/3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+          {React.createElement(Icone, { size: 18, "aria-hidden": true })}
+        </span>
+        <div>
+          <h3 className="flex items-center gap-2 font-bold text-slate-800">
+            {titulo}
+            {selo && (
+              <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
+                {selo}
+              </span>
+            )}
+          </h3>
+          <p className="text-sm text-slate-500">{subtitulo}</p>
+        </div>
+      </div>
+      <div className="flex-1">{children}</div>
+    </section>
+  );
+}
+
+function Interruptor({ ligado, onChange, desativado }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={ligado}
+      disabled={desativado}
+      onClick={onChange}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
+        ligado ? "bg-teal-600" : "bg-slate-200"
+      }`}
+    >
+      <span
+        className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+          ligado ? "translate-x-5" : ""
+        }`}
+      />
+    </button>
+  );
+}
 
 export function AnamneseConfigPublicaPanel() {
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [fichas, setFichas] = useState([]);
-  const [config, setConfig] = useState({ 
-    slug: '', 
-    validadeAnamneseDias: 180, 
-    anamnesePadraoId: '',
-    notificarNovaFicha: true,
-    notificarVencimento: true
-  });
-  const [copied, setCopied] = useState(false);
   const toast = useToast();
-  const qrCanvasRef = useRef(null);
+  const { hasPerm } = usePapel();
+  const podeEditar = hasPerm(PERMISSOES.ANAMNESE_MODELO_EDITAR);
+
+  const [carregando, setCarregando] = useState(true);
+  const [salvando, setSalvando] = useState(false);
+  const [copiado, setCopiado] = useState(false);
+  const [form, setForm] = useState(INICIAL);
+  const [fichas, setFichas] = useState([]);
+  const qrRef = useRef(null);
+  const timerCopia = useRef(null);
 
   useEffect(() => {
-    let isSubscribed = true;
-    const fetchConfig = async () => {
-      try {
-        const [acessoData, fichasList] = await Promise.all([
-          acessoPublicoApi.buscar(),
-          anamneseApi.listarFichas()
-        ]);
-        if (isSubscribed) {
-          setFichas(fichasList || []);
-          setConfig({
-            slug: acessoData.slug || '',
-            validadeAnamneseDias: acessoData.validadeAnamneseDias ?? 180,
-            anamnesePadraoId: acessoData.anamnesePadraoId || '',
-            notificarNovaFicha: acessoData.notificarNovaFicha ?? true,
-            notificarVencimento: acessoData.notificarVencimento ?? true
-          });
-          setLoading(false);
-        }
-      } catch {
-        if (isSubscribed) {
-          toast.error('Erro ao carregar configurações de acesso público.');
-          setLoading(false);
-        }
-      }
+    let ativo = true;
+    Promise.all([acessoPublicoApi.buscar(), anamneseApi.listarFichas()])
+      .then(([cfg, lista]) => {
+        if (!ativo) return;
+        setForm({
+          slug: cfg?.slug ?? "",
+          validadeAnamneseDias: cfg?.validadeAnamneseDias ?? 180,
+          anamnesePadraoId: cfg?.anamnesePadraoId ?? "",
+          notificarNovaFicha: cfg?.notificarNovaFicha ?? true,
+          notificarVencimento: cfg?.notificarVencimento ?? true,
+        });
+        setFichas(lista ?? []);
+      })
+      .catch(() => {
+        if (ativo)
+          toast.error("Erro ao carregar configurações de acesso público.");
+      })
+      .finally(() => {
+        if (ativo) setCarregando(false);
+      });
+    return () => {
+      ativo = false;
+      clearTimeout(timerCopia.current);
     };
-    fetchConfig();
-    return () => { isSubscribed = false; };
-  }, [toast]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const handleSave = async (e) => {
+  const { slug } = form;
+  const link = slug ? `${window.location.origin}/anamnese?clinic=${slug}` : "";
+  const mudar = (campo, valor) => setForm((f) => ({ ...f, [campo]: valor }));
+
+  const salvar = async (e) => {
     e.preventDefault();
-    setSaving(true);
+    if (!podeEditar || salvando) return;
+    setSalvando(true);
     try {
       await acessoPublicoApi.atualizar({
-        slug: config.slug,
-        validadeAnamneseDias: Number(config.validadeAnamneseDias),
-        anamnesePadraoId: config.anamnesePadraoId || null,
-        notificarNovaFicha: config.notificarNovaFicha,
-        notificarVencimento: config.notificarVencimento
+        slug: form.slug,
+        validadeAnamneseDias: Number(form.validadeAnamneseDias),
+        anamnesePadraoId: form.anamnesePadraoId || null,
+        notificarNovaFicha: form.notificarNovaFicha,
+        notificarVencimento: form.notificarVencimento,
       });
-      toast.success('Configurações salvas com sucesso!');
+      toast.success("Configurações salvas com sucesso!");
     } catch {
-      toast.error('Erro ao salvar as configurações.');
+      toast.error("Erro ao salvar as configurações.");
     } finally {
-      setSaving(false);
+      setSalvando(false);
     }
   };
 
-  const linkUrl = config.slug ? `${window.location.origin}/anamnese?clinic=${config.slug}` : '';
+  const copiar = async () => {
+    if (!link) return;
+    await navigator.clipboard.writeText(link);
+    toast.success("Link copiado com sucesso!");
+    setCopiado(true);
+    clearTimeout(timerCopia.current);
+    timerCopia.current = setTimeout(() => setCopiado(false), 2000);
+  };
 
-  const handleOpenPortal = () => {
-    if (!config.slug) {
-      toast.error('É necessário ter um identificador (slug) configurado.');
+  const abrirPortal = () => {
+    if (!link) {
+      toast.error("É necessário ter um identificador (slug) configurado.");
       return;
     }
-    window.open(linkUrl, '_blank');
+    window.open(link, "_blank");
   };
 
-  const handleCopyLink = () => {
-    if (!config.slug) return;
-    navigator.clipboard.writeText(linkUrl);
-    setCopied(true);
-    toast.success('Link copiado com sucesso!');
-    setTimeout(() => setCopied(false), 2000);
-  };
+  const imagemQr = () =>
+    qrRef.current?.querySelector("canvas")?.toDataURL("image/png");
 
-  const handleDownloadQR = () => {
-    const canvas = qrCanvasRef.current;
-    if (!canvas) return;
-    const url = canvas.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `qrcode_${config.slug}.png`;
-    document.body.appendChild(a);
+  const baixar = () => {
+    const a = document.createElement("a");
+    a.href = imagemQr();
+    a.download = `qrcode_${slug}.png`;
     a.click();
-    document.body.removeChild(a);
   };
 
-  const handlePrintQR = () => {
-    const canvas = qrCanvasRef.current;
-    if (!canvas) return;
-    const dataUrl = canvas.toDataURL('image/png');
-    const printWindow = window.open('', '_blank', 'width=800,height=800');
-    printWindow.document.write(`
-      <html>
-        <head>
-          <title>Imprimir QR Code</title>
-          <style>
-            body { font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; text-align: center; }
-            img { max-width: 300px; margin-bottom: 20px; }
-            .url { font-size: 16px; color: #555; }
-            @media print { body { justify-content: flex-start; padding-top: 50px; } }
-          </style>
-        </head>
-        <body>
-          <h1>Acesso ao Portal do Paciente</h1>
-          <p>Escaneie o QR Code abaixo com a câmera do seu celular.</p>
-          <img src="${dataUrl}" alt="QR Code" />
-          <div class="url">${linkUrl}</div>
-          <script>
-            window.onload = () => {
-              window.print();
-              setTimeout(() => window.close(), 500);
-            };
-          </script>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
+  const imprimir = () => {
+    const w = window.open("", "_blank", "width=800,height=800");
+    if (!w) return;
+    w.document.write(`<!DOCTYPE html>
+<html><head><title>Imprimir QR Code</title>
+<style>body{font-family:sans-serif;text-align:center;padding:40px}img{width:300px;height:300px}</style>
+</head><body>
+<h1>Acesso ao Portal do Paciente</h1>
+<p>Escaneie o QR Code abaixo com a câmera do seu celular.</p>
+<img src="${escapaHtml(imagemQr())}" alt="QR Code" />
+<p>${escapaHtml(link)}</p>
+<script>window.onload=function(){window.print();setTimeout(function(){window.close()},500)}</script>
+</body></html>`);
+    w.document.close();
   };
-
-  const chipsValidade = [
-    { label: '1 mês', value: 30 },
-    { label: '3 meses', value: 90 },
-    { label: '6 meses', value: 180 },
-    { label: '1 ano', value: 365 },
-    { label: 'Nunca', value: 0 },
-  ];
 
   return (
-    <form onSubmit={handleSave} className="flex flex-col h-full bg-slate-50 relative pb-24 animate-fade-in">
-      {/* HEADER EXPLICATIVO */}
-      <div className="px-8 py-6 bg-white border-b border-slate-200 flex justify-between items-start shrink-0">
+    <form onSubmit={salvar} className="flex h-full flex-col bg-slate-50">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-5">
         <div>
-          <h2 className="text-[22px] font-bold text-slate-800 tracking-tight">Acesso público</h2>
-          <p className="text-[14px] text-slate-500 mt-1 max-w-2xl leading-relaxed">
-            Configure o portal onde seus pacientes preenchem a anamnese sem precisar de login.
+          <h2 className="text-2xl font-bold text-slate-800">Acesso público</h2>
+          <p className="text-sm text-slate-500">
+            Configure o portal onde seus pacientes preenchem a anamnese sem
+            precisar de login.
           </p>
         </div>
         <button
           type="button"
-          onClick={handleOpenPortal}
-          disabled={loading}
-          className="flex items-center gap-2 px-4 py-2 bg-[#00a88e] hover:bg-[#00967f] text-white text-[13px] font-bold rounded-lg transition-colors shadow-sm disabled:opacity-50"
+          className={btnPrincipal}
+          disabled={carregando}
+          onClick={abrirPortal}
         >
-          <ExternalLink className="w-4 h-4" />
+          <ExternalLink size={16} aria-hidden="true" />
           Abrir portal
         </button>
-      </div>
+      </header>
 
-      <div className="flex-1 overflow-y-auto">
-        {loading ? (
-          <div className="max-w-4xl mx-auto py-8 px-8 my-6">
-            <ConfigFormSectionsSkeleton sections={3} />
-          </div>
+      <div className="flex-1 overflow-y-auto p-6">
+        {carregando ? (
+          <ConfigFormSectionsSkeleton sections={3} />
         ) : (
-        <div className="max-w-4xl mx-auto py-8 px-8 flex flex-col gap-0 bg-white rounded-2xl border border-slate-200 shadow-sm my-6">
-          
-          {/* Seção 1 — Endereço público */}
-          <div className="py-6 border-b border-slate-100 flex flex-col md:flex-row gap-6 md:items-start">
-            <div className="flex gap-4 md:w-1/3 shrink-0">
-              <div className="w-10 h-10 rounded-full bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0">
-                <Link2 className="w-5 h-5 text-slate-400" />
+          <div className="rounded-2xl bg-white px-6 shadow-sm">
+            <Secao
+              icone={Link2}
+              titulo="Endereço público"
+              subtitulo="Link compartilhado com os pacientes"
+            >
+              <div className="flex items-center gap-2">
+                <div className="flex-1 select-all rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">
+                  {slug ? `procedi.app/a/${slug}` : "Slug não configurado"}
+                </div>
+                <button
+                  type="button"
+                  className={btnSecundario}
+                  disabled={!slug}
+                  onClick={copiar}
+                >
+                  {copiado ? (
+                    <Check
+                      size={16}
+                      className="text-emerald-600"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Copy size={16} aria-hidden="true" />
+                  )}
+                  Copiar
+                </button>
               </div>
-              <div>
-                <h3 className="font-bold text-[15px] text-slate-800">Endereço público</h3>
-                <p className="text-[13px] text-slate-500 leading-snug mt-0.5">Link compartilhado com os pacientes</p>
-              </div>
-            </div>
-            <div className="flex-1 flex items-center gap-2">
-              <div className="flex-1 px-4 py-2.5 bg-slate-100 border border-slate-200 rounded-lg text-[14px] text-slate-600 font-medium select-all">
-                {config.slug ? `procedi.app/a/${config.slug}` : 'Slug não configurado'}
-              </div>
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                disabled={!config.slug}
-                className="flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[13px] font-bold rounded-lg transition-colors disabled:opacity-50"
-              >
-                {copied ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
-                Copiar
-              </button>
-            </div>
-          </div>
+            </Secao>
 
-          {/* Seção 2 — Ficha de anamnese */}
-          <div className="py-6 border-b border-slate-100 flex flex-col md:flex-row gap-6 md:items-start">
-            <div className="flex gap-4 md:w-1/3 shrink-0">
-              <div className="w-10 h-10 rounded-full bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0">
-                <FormInput className="w-5 h-5 text-slate-400" />
-              </div>
-              <div>
-                <h3 className="font-bold text-[15px] text-slate-800">Ficha de anamnese</h3>
-                <p className="text-[13px] text-slate-500 leading-snug mt-0.5">Modelo exibido quando nenhuma ficha específica foi vinculada</p>
-              </div>
-            </div>
-            <div className="flex-1">
+            <Secao
+              icone={CreditCard}
+              titulo="Ficha de anamnese"
+              subtitulo="Modelo exibido quando nenhuma ficha específica foi vinculada"
+            >
               <select
-                value={config.anamnesePadraoId}
-                onChange={(e) => setConfig({ ...config, anamnesePadraoId: e.target.value })}
-                className="w-full max-w-[320px] px-3 py-2.5 bg-white border border-slate-200 rounded-lg text-[14px] text-slate-700 focus:outline-none focus:border-[#00a88e] focus:ring-1 focus:ring-[#00a88e]"
+                value={form.anamnesePadraoId}
+                disabled={!podeEditar}
+                onChange={(e) => mudar("anamnesePadraoId", e.target.value)}
+                className="w-full max-w-sm rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <option value="">-- Selecione uma ficha --</option>
-                {fichas.map(ficha => (
-                  <option key={ficha.id} value={ficha.id}>{ficha.nome}</option>
+                {fichas.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.nome}
+                  </option>
                 ))}
               </select>
-            </div>
-          </div>
+            </Secao>
 
-          {/* Seção 3 — Validade da ficha */}
-          <div className="py-6 border-b border-slate-100 flex flex-col md:flex-row gap-6 md:items-start">
-            <div className="flex gap-4 md:w-1/3 shrink-0">
-              <div className="w-10 h-10 rounded-full bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0">
-                <Clock className="w-5 h-5 text-slate-400" />
+            <Secao
+              icone={Clock}
+              titulo="Validade da ficha"
+              subtitulo="Prazo antes de solicitar novo preenchimento"
+            >
+              <div className="flex flex-wrap gap-2">
+                {VALIDADES.map(({ rotulo, dias }) => {
+                  const ativo = Number(form.validadeAnamneseDias) === dias;
+                  return (
+                    <button
+                      key={dias}
+                      type="button"
+                      disabled={!podeEditar}
+                      onClick={() => mudar("validadeAnamneseDias", dias)}
+                      className={`rounded-full border px-4 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                        ativo
+                          ? "border-emerald-500 bg-emerald-100 text-emerald-800"
+                          : "border-slate-300 bg-white text-slate-600"
+                      }`}
+                    >
+                      {rotulo}
+                    </button>
+                  );
+                })}
               </div>
-              <div>
-                <h3 className="font-bold text-[15px] text-slate-800">Validade da ficha</h3>
-                <p className="text-[13px] text-slate-500 leading-snug mt-0.5">Prazo antes de solicitar novo preenchimento</p>
-              </div>
-            </div>
-            <div className="flex-1 flex flex-wrap gap-2">
-              {chipsValidade.map(chip => {
-                const isActive = config.validadeAnamneseDias === chip.value;
-                return (
-                  <button
-                    key={chip.value}
-                    type="button"
-                    onClick={() => setConfig({ ...config, validadeAnamneseDias: chip.value })}
-                    className={`px-4 py-2 rounded-full text-[13px] font-bold transition-all border ${
-                      isActive 
-                        ? 'bg-[#E1F5EE] border-[#5DCAA5] text-[#085041]' 
-                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
+            </Secao>
+
+            <Secao
+              icone={QrCode}
+              titulo="QR Code"
+              selo={slug ? "Ativo" : null}
+              subtitulo="Para impressão na recepção"
+            >
+              {slug ? (
+                <div className="flex flex-wrap items-center gap-4">
+                  <div
+                    ref={qrRef}
+                    className="rounded-xl border border-slate-200 bg-slate-100 p-3"
                   >
-                    {chip.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Seção 4 — QR Code */}
-          <div className="py-6 border-b border-slate-100 flex flex-col md:flex-row gap-6 md:items-start">
-            <div className="flex gap-4 md:w-1/3 shrink-0">
-              <div className="w-10 h-10 rounded-full bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0">
-                <QrCode className="w-5 h-5 text-slate-400" />
-              </div>
-              <div className="flex-1">
-                <div className="flex items-center gap-2">
-                  <h3 className="font-bold text-[15px] text-slate-800">QR Code</h3>
-                  {config.slug && <span className="px-2 py-0.5 bg-[#E1F5EE] text-[#085041] text-[11px] font-bold uppercase tracking-wide rounded-md ml-auto">Ativo</span>}
-                </div>
-                <p className="text-[13px] text-slate-500 leading-snug mt-0.5">Para impressão na recepção</p>
-              </div>
-            </div>
-            <div className="flex-1">
-              {config.slug ? (
-                <div className="flex gap-5 items-center">
-                  <div className="bg-slate-100 p-2.5 rounded-xl border border-slate-200 shrink-0">
-                    <QRCodeCanvas ref={qrCanvasRef} value={linkUrl} size={120} className="rounded-lg" />
+                    <QRCodeCanvas value={link} size={120} />
                   </div>
-                  <div className="flex flex-col gap-3">
-                    <div>
-                      <h4 className="text-[14px] font-bold text-slate-800">QR Code de acesso ao portal</h4>
-                      <p className="text-[13px] text-slate-500 mt-1 max-w-[280px]">
-                        Imprima e coloque na recepção. O paciente escaneia, digita o CPF e preenche a ficha pelo celular.
-                      </p>
-                    </div>
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <p className="font-semibold text-slate-800">
+                      QR Code de acesso ao portal
+                    </p>
+                    <p className="text-sm text-slate-500">
+                      Imprima e deixe na recepção. O paciente lê o código,
+                      informa o CPF e completa a ficha no próprio celular.
+                    </p>
                     <div className="flex gap-2">
                       <button
                         type="button"
-                        onClick={handleDownloadQR}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-[13px] font-bold rounded-lg transition-colors"
+                        className={btnSecundario}
+                        onClick={baixar}
                       >
-                        <Download className="w-4 h-4" /> Baixar
+                        <Download size={14} aria-hidden="true" />
+                        Baixar
                       </button>
                       <button
                         type="button"
-                        onClick={handlePrintQR}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-[13px] font-bold rounded-lg transition-colors"
+                        className={btnSecundario}
+                        onClick={imprimir}
                       >
-                        <Printer className="w-4 h-4" /> Imprimir
+                        <Printer size={14} aria-hidden="true" />
+                        Imprimir
                       </button>
                     </div>
                   </div>
                 </div>
               ) : (
-                <div className="text-[13px] text-slate-500 italic mt-2">
+                <p className="text-sm italic text-slate-500">
                   Nenhum identificador configurado para gerar o QR Code.
-                </div>
+                </p>
               )}
-            </div>
-          </div>
+            </Secao>
 
-          {/* Seção 5 — Notificações */}
-          <div className="py-6 flex flex-col md:flex-row gap-6 md:items-start">
-            <div className="flex gap-4 md:w-1/3 shrink-0">
-              <div className="w-10 h-10 rounded-full bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0">
-                <Bell className="w-5 h-5 text-slate-400" />
+            <Secao
+              icone={Bell}
+              titulo="Notificações"
+              subtitulo="Alertas sobre atividade no portal"
+              ultima
+            >
+              <div className="space-y-4">
+                {NOTIFICACOES.map(({ campo, titulo, texto }) => (
+                  <div
+                    key={campo}
+                    className="flex items-center justify-between gap-4"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-slate-800">
+                        {titulo}
+                      </p>
+                      <p className="text-xs text-slate-500">{texto}</p>
+                    </div>
+                    <Interruptor
+                      ligado={form[campo]}
+                      desativado={!podeEditar}
+                      onChange={() => mudar(campo, !form[campo])}
+                    />
+                  </div>
+                ))}
               </div>
-              <div>
-                <h3 className="font-bold text-[15px] text-slate-800">Notificações</h3>
-                <p className="text-[13px] text-slate-500 leading-snug mt-0.5">Alertas sobre atividade no portal</p>
-              </div>
-            </div>
-            <div className="flex-1 flex flex-col gap-5">
-              {/* Toggle Nova Ficha */}
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-[14px] font-bold text-slate-800">Notificar ao receber nova ficha</div>
-                  <div className="text-[13px] text-slate-500 mt-0.5">Alerta no painel quando um paciente enviar a anamnese</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setConfig({ ...config, notificarNovaFicha: !config.notificarNovaFicha })}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                    config.notificarNovaFicha ? 'bg-[#00a88e]' : 'bg-slate-200'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                      config.notificarNovaFicha ? 'translate-x-5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
-              
-              {/* Toggle Vencimento */}
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-[14px] font-bold text-slate-800">Lembrete de fichas a vencer</div>
-                  <div className="text-[13px] text-slate-500 mt-0.5">Aviso 7 dias antes do prazo de validade expirar</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setConfig({ ...config, notificarVencimento: !config.notificarVencimento })}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                    config.notificarVencimento ? 'bg-[#00a88e]' : 'bg-slate-200'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                      config.notificarVencimento ? 'translate-x-5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
-            </div>
+            </Secao>
           </div>
-
-        </div>
         )}
       </div>
 
-      {/* FOOTER FIXED ACTION */}
-      <div className="fixed bottom-0 left-0 right-0 md:left-64 bg-white border-t border-slate-200 px-8 py-4 flex justify-end z-20 shadow-[0_-4px_6px_-1px_rgb(0,0,0,0.05)]">
+      <footer className="flex justify-end border-t border-slate-200 bg-white px-6 py-4 shadow-[0_-2px_6px_rgba(0,0,0,0.04)]">
         <button
           type="submit"
-          disabled={saving || loading}
-          className="relative px-6 py-2.5 bg-[#00a88e] text-white rounded-lg text-[14px] font-bold shadow-sm hover:bg-[#00967f] transition-all disabled:opacity-70 disabled:cursor-not-allowed flex items-center gap-2 overflow-hidden group"
+          disabled={carregando || salvando || !podeEditar}
+          className={`${btnPrincipal} relative`}
         >
-          {saving && (
-            <div className="absolute inset-0 bg-[#00967f] flex items-center justify-center">
-              <Loader2 className="w-5 h-5 animate-spin" />
-            </div>
-          )}
-          <span className={`flex items-center gap-2 transition-opacity duration-200 ${saving ? 'opacity-0' : 'opacity-100'}`}>
-            <Save className="w-4 h-4" />
+          <span
+            className={`inline-flex items-center gap-2 ${salvando ? "invisible" : ""}`}
+          >
+            <Save size={16} aria-hidden="true" />
             Salvar alterações
           </span>
+          {salvando && (
+            <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-teal-800">
+              <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+            </span>
+          )}
         </button>
-      </div>
+      </footer>
     </form>
   );
 }
