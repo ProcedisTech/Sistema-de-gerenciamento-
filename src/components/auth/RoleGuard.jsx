@@ -1,91 +1,59 @@
-import React from 'react';
-import { usePapel } from '../../hooks/usePapel';
-import { PERMISSOES, PERFIS_ACESSO } from '../../constants/permissoes';
-import { ShieldAlert } from 'lucide-react';
+import { ShieldAlert } from "lucide-react";
+import { usePapel } from "../../hooks/usePapel";
+import { PERMISSOES, PERFIS_ACESSO } from "../../constants/permissoes";
 
 export { PERMISSOES, PERFIS_ACESSO };
 
-/**
- * Componente de controle de acesso visual por perfil e permissões canônicas (RBAC).
- *
- * @param {{
- *   allowedRoles?: string[],
- *   minLevel?: 'DONO'|'NIVEL_5'|'NIVEL_4'|'NIVEL_3'|'NIVEL_2'|'NIVEL_1',
- *   requiredPermission?: string | string[],
- *   requiredPermissions?: string[],
- *   anyPermission?: string[],
- *   condition?: boolean,
- *   fallback?: React.ReactNode,
- *   showError?: boolean,
- *   children: React.ReactNode
- * }} props
- */
-export function RoleGuard({ 
-  allowedRoles, 
-  minLevel, 
+function CartaoAcessoRestrito() {
+  return (
+    <div
+      role="alert"
+      className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm"
+    >
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-red-50">
+        <ShieldAlert className="h-7 w-7 text-red-500" aria-hidden />
+      </div>
+      <h2 className="text-lg font-bold text-slate-800">Acesso Restrito</h2>
+      <p className="mt-2 max-w-xs text-sm text-slate-500">
+        Você não possui permissão para acessar esta funcionalidade.
+      </p>
+    </div>
+  );
+}
+
+// Decide se os filhos aparecem; "condition" vence tudo, depois vem uma cadeia exclusiva de permissões e, por último, o nível mínimo.
+export function RoleGuard({
+  allowedRoles,
+  minLevel,
   requiredPermission,
   requiredPermissions,
   anyPermission,
   condition,
-  fallback = null, 
-  showError = false, 
-  children 
+  fallback = null,
+  showError = false,
+  children,
 }) {
   const { papel, isAtLeast, hasPerm } = usePapel();
 
-  let isAuthorized = true;
+  const papelPermitido = !allowedRoles || allowedRoles.includes(papel);
 
-  if (allowedRoles && !allowedRoles.includes(papel)) {
-    isAuthorized = false;
-  }
-
-  // Verifica condicao booleana explicita primeiro
+  let passou;
   if (condition !== undefined) {
-    if (!condition) {
-      isAuthorized = false;
-    }
-  } else if (anyPermission && anyPermission.length > 0) {
-    // Ao menos uma permissão da lista é necessária
-    if (!anyPermission.some(p => hasPerm(p, minLevel))) {
-      isAuthorized = false;
-    }
-  } else if (requiredPermissions && requiredPermissions.length > 0) {
-    // Todas as permissões da lista são necessárias
-    if (!requiredPermissions.every(p => hasPerm(p, minLevel))) {
-      isAuthorized = false;
-    }
+    passou = Boolean(condition);
+  } else if (anyPermission?.length > 0) {
+    passou = anyPermission.some((p) => hasPerm(p));
+  } else if (requiredPermissions?.length > 0) {
+    passou = requiredPermissions.every((p) => hasPerm(p));
   } else if (requiredPermission) {
-    // Se for array ou string única
-    if (Array.isArray(requiredPermission)) {
-      if (!requiredPermission.every(p => hasPerm(p, minLevel))) {
-        isAuthorized = false;
-      }
-    } else {
-      if (!hasPerm(requiredPermission, minLevel)) {
-        isAuthorized = false;
-      }
-    }
-  } else if (minLevel && !isAtLeast(minLevel)) {
-    // Modo legado apenas por nivel (falha para CST_)
-    isAuthorized = false;
+    passou = Array.isArray(requiredPermission)
+      ? requiredPermission.every((p) => hasPerm(p))
+      : hasPerm(requiredPermission);
+  } else if (minLevel) {
+    passou = isAtLeast(minLevel);
+  } else {
+    passou = true;
   }
 
-  if (!isAuthorized) {
-    if (showError) {
-      return (
-        <div className="flex flex-col items-center justify-center p-8 rounded-2xl border border-app-border bg-white shadow-sm text-center">
-          <div className="w-12 h-12 rounded-full bg-red-50 flex items-center justify-center mb-4">
-            <ShieldAlert className="h-6 w-6 text-red-500" />
-          </div>
-          <h3 className="text-lg font-bold text-slate-900 mb-1">Acesso Restrito</h3>
-          <p className="text-sm text-slate-500 max-w-[280px]">
-            Você não possui permissão para acessar esta funcionalidade.
-          </p>
-        </div>
-      );
-    }
-    return fallback;
-  }
-
-  return <>{children}</>;
+  if (papelPermitido && passou) return children;
+  return showError ? <CartaoAcessoRestrito /> : fallback;
 }

@@ -1,0 +1,80 @@
+{
+  "todo-marcado-expandido": {
+    "origem": "perfis-modulo-todo-marcado-expandido.html",
+    "linhas": [
+      "MOD Agenda | Agendamentos, horários e confirmações",
+      "  NIVEL Sem acesso / Só ver / Ver e editar / *Tudo",
+      "  CNT 3 de 3 funções | true",
+      "  GRUPO Ver 1/1",
+      "    FN [x] Ver agenda",
+      "  GRUPO Fazer 1/1",
+      "    FN [x] Criar agendamentosMarcar horário na agenda",
+      "  GRUPO Ações sensíveis 1/1",
+      "    FN [x] Excluir agendamentos",
+      "MOD Pacientes | Cadastro, prontuário, galeria e fichas",
+      "  NIVEL Sem acesso / Só ver / *Ver e editar",
+      "  CNT 2 de 2 funções | false"
+    ]
+  },
+  "parcial-expandido": {
+    "origem": "perfis-modulo-parcial-expandido.html",
+    "linhas": [
+      "MOD Agenda | Agendamentos, horários e confirmações",
+      "  NIVEL Sem acesso / Só ver / Ver e editar / Tudo",
+      "  CNT Personalizado | true",
+      "  GRUPO Ver 1/1",
+      "    FN [x] Ver agenda",
+      "  GRUPO Fazer 0/1",
+      "    FN [ ] Criar agendamentosMarcar horário na agenda",
+      "  GRUPO Ações sensíveis 1/1",
+      "    FN [x] Excluir agendamentos",
+      "MOD Pacientes | Cadastro, prontuário, galeria e fichas",
+      "  NIVEL *Sem acesso / Só ver / Ver e editar",
+      "  CNT Nada liberado | false"
+    ]
+  },
+  "nenhuma-funcao": {
+    "origem": "perfis-nenhuma-funcao-marcada.html",
+    "linhas": [
+      "MOD Agenda | Agendamentos, horários e confirmações",
+      "  NIVEL *Sem acesso / Só ver / Ver e editar / Tudo",
+      "  CNT Nada liberado | false",
+      "MOD Pacientes | Cadastro, prontuário, galeria e fichas",
+      "  NIVEL *Sem acesso / Só ver / Ver e editar",
+      "  CNT Nada liberado | false"
+    ]
+  },
+  "nivel-agenda-ver-e-editar": {
+    "origem": "perfis-nivel-agenda-ver-e-editar-aplicado.html",
+    "linhas": [
+      "MOD Agenda | Agendamentos, horários e confirmações",
+      "  NIVEL Sem acesso / Só ver / *Ver e editar / Tudo",
+      "  CNT 2 de 3 funções | false",
+      "MOD Pacientes | Cadastro, prontuário, galeria e fichas",
+      "  NIVEL *Sem acesso / Só ver / Ver e editar",
+      "  CNT Nada liberado | false"
+    ]
+  },
+  "nivel-agenda-sem-acesso": {
+    "origem": "perfis-nivel-agenda-sem-acesso-aplicado.html",
+    "linhas": [
+      "MOD Agenda | Agendamentos, horários e confirmações",
+      "  NIVEL *Sem acesso / Só ver / Ver e editar / Tudo",
+      "  CNT Nada liberado | false",
+      "MOD Pacientes | Cadastro, prontuário, galeria e fichas",
+      "  NIVEL *Sem acesso / Só ver / Ver e editar",
+      "  CNT Nada liberado | false"
+    ]
+  },
+  "atende-na-agenda-sim": {
+    "origem": "perfis-atende-na-agenda-sim.html",
+    "linhas": [
+      "MOD Agenda | Agendamentos, horários e confirmações",
+      "  NIVEL Sem acesso / *Só ver / Ver e editar / Tudo",
+      "  CNT 1 de 3 funções | false",
+      "MOD Pacientes | Cadastro, prontuário, galeria e fichas",
+      "  NIVEL *Sem acesso / Só ver / Ver e editar",
+      "  CNT Nada liberado | false"
+    ]
+  }
+}

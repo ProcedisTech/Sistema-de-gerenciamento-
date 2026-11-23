@@ -1,0 +1,401 @@
+{
+  "constantes": {
+    "MODULOS_SISTEMA": {
+      "tipo": "objeto",
+      "congelado": true,
+      "n": 13,
+      "entradas": {
+        "AGENDA": "Agenda",
+        "PACIENTES": "Pacientes",
+        "ATENDIMENTO": "Atendimento",
+        "ANAMNESE": "Anamnese",
+        "PRONTUARIO": "Prontuário",
+        "DOCUMENTOS": "Documentos",
+        "CATALOGO": "Catálogo",
+        "CLINICA": "Clínica",
+        "EQUIPE": "Equipe",
+        "SISTEMA": "Sistema",
+        "ACESSO": "Acesso",
+        "ORCAMENTOS": "Orçamentos",
+        "RELATORIOS": "Relatórios"
+      }
+    },
+    "PERMISSOES": {
+      "tipo": "objeto",
+      "congelado": true,
+      "n": 92,
+      "entradas": {
+        "AGENDA_VER": "AGENDA_VER",
+        "AGENDA_MULTI_VER": "AGENDA_MULTI_VER",
+        "AGENDA_PROPRIA_VER": "AGENDA_PROPRIA_VER",
+        "AGENDA_CRIAR": "AGENDA_CRIAR",
+        "AGENDA_EDITAR": "AGENDA_EDITAR",
+        "AGENDA_TROCAR_PROFISSIONAL": "AGENDA_TROCAR_PROFISSIONAL",
+        "AGENDA_EXCLUIR": "AGENDA_EXCLUIR",
+        "AGENDA_BLOQUEIO_GERENCIAR": "AGENDA_BLOQUEIO_GERENCIAR",
+        "AGENDA_FORA_DISP_ENCAIXAR": "AGENDA_FORA_DISP_ENCAIXAR",
+        "CONFIRMACAO_GERENCIAR": "AGENDA_EDITAR",
+        "AGENDA_APARECER": "AGENDA_APARECER",
+        "PACIENTE_VER": "PACIENTE_VER",
+        "PACIENTE_CRIAR": "PACIENTE_CRIAR",
+        "PACIENTE_EDITAR": "PACIENTE_EDITAR",
+        "PACIENTE_INATIVAR": "PACIENTE_INATIVAR",
+        "PACIENTE_EXCLUIR": "PACIENTE_INATIVAR",
+        "PRONTUARIO_VER": "PRONTUARIO_VER",
+        "PRONTUARIO_EDITAR": "PRONTUARIO_EDITAR",
+        "PRONTUARIO_CRIAR": "PRONTUARIO_EDITAR",
+        "PACIENTE_GALERIA_VER": "PACIENTE_GALERIA_VER",
+        "PDF_EXPORTAR": "PDF_EXPORTAR",
+        "PACIENTE_ORCAMENTO_VER": "PACIENTE_ORCAMENTO_VER",
+        "PACIENTE_ORCAMENTO_EDITAR": "PACIENTE_ORCAMENTO_EDITAR",
+        "PACIENTE_DOCUMENTO_VER": "PACIENTE_DOCUMENTO_VER",
+        "PACIENTE_ANAMNESE_VER": "PACIENTE_ANAMNESE_VER",
+        "ANAMNESE_PREENCHIMENTO_VER": "PACIENTE_ANAMNESE_VER",
+        "ATENDIMENTO_REALIZAR": "ATENDIMENTO_REALIZAR",
+        "ATENDIMENTO_ANAMNESE_VER": "ATENDIMENTO_ANAMNESE_VER",
+        "ATENDIMENTO_ANAMNESE_PREENCHER": "ATENDIMENTO_ANAMNESE_PREENCHER",
+        "ATENDIMENTO_AVALIACAO_VER": "ATENDIMENTO_AVALIACAO_VER",
+        "ATENDIMENTO_AVALIACAO_GERENCIAR": "ATENDIMENTO_AVALIACAO_GERENCIAR",
+        "ATENDIMENTO_PLANEJAMENTO_VER": "ATENDIMENTO_PLANEJAMENTO_VER",
+        "ATENDIMENTO_PLANEJAMENTO_GERENCIAR": "ATENDIMENTO_PLANEJAMENTO_GERENCIAR",
+        "ATENDIMENTO_TERMOS_VER": "ATENDIMENTO_TERMOS_VER",
+        "ATENDIMENTO_TERMO_COLETAR": "ATENDIMENTO_TERMO_COLETAR",
+        "ATENDIMENTO_PROCEDIMENTO_VER": "ATENDIMENTO_PROCEDIMENTO_VER",
+        "ATENDIMENTO_PROCEDIMENTO_EXECUTAR": "ATENDIMENTO_PROCEDIMENTO_EXECUTAR",
+        "ATENDIMENTO_RETORNO_VER": "ATENDIMENTO_RETORNO_VER",
+        "ATENDIMENTO_RETORNO_GERENCIAR": "ATENDIMENTO_RETORNO_GERENCIAR",
+        "ANAMNESE_PREENCHIMENTO_CRIAR": "ATENDIMENTO_REALIZAR",
+        "HUB_AVALIACAO_VER": "ATENDIMENTO_AVALIACAO_VER",
+        "HUB_ANAMNESE_VER": "ATENDIMENTO_ANAMNESE_VER",
+        "HUB_TERMOS_VER": "ATENDIMENTO_TERMOS_VER",
+        "HUB_PROCEDIMENTO_EXECUTAR": "ATENDIMENTO_PROCEDIMENTO_EXECUTAR",
+        "HUB_ORIENTACAO_VER": "ATENDIMENTO_RETORNO_VER",
+        "ANAMNESE_MODELO_VER": "ANAMNESE_MODELO_VER",
+        "ANAMNESE_MODELO_CRIAR": "ANAMNESE_MODELO_CRIAR",
+        "ANAMNESE_MODELO_EDITAR": "ANAMNESE_MODELO_EDITAR",
+        "ANAMNESE_MODELO_EXCLUIR": "ANAMNESE_MODELO_EXCLUIR",
+        "DOC_MODELO_VER": "DOC_MODELO_VER",
+        "DOC_MODELO_EDITAR": "DOC_MODELO_EDITAR",
+        "TERMO_MODELO_EXCLUIR": "TERMO_MODELO_EXCLUIR",
+        "DOCUMENTO_ASSINATURA_CRIAR": "ATENDIMENTO_TERMO_COLETAR",
+        "NOTIFICACAO_VER": "NOTIFICACAO_VER",
+        "MSG_TEMPLATE_GERENCIAR": "MSG_TEMPLATE_GERENCIAR",
+        "ACESSO_CONFIGURACOES_VER": "ACESSO_CONFIGURACOES_VER",
+        "ACESSO_COLABORADORES_CRIAR": "ACESSO_COLABORADORES_CRIAR",
+        "ACESSO_COLABORADORES_EDITAR": "ACESSO_COLABORADORES_EDITAR",
+        "ACESSO_COLABORADORES_INATIVAR": "ACESSO_COLABORADORES_INATIVAR",
+        "ACESSO_PERFIL_CRIAR": "ACESSO_PERFIL_CRIAR",
+        "ACESSO_PERFIL_EDITAR": "ACESSO_PERFIL_EDITAR",
+        "ACESSO_PERFIL_EXCLUIR": "ACESSO_PERFIL_EXCLUIR",
+        "ACESSO_PERMISSOES_ATRIBUIR": "ACESSO_PERMISSOES_ATRIBUIR",
+        "USUARIO_VER": "ACESSO_CONFIGURACOES_VER",
+        "USUARIO_CRIAR": "ACESSO_COLABORADORES_CRIAR",
+        "USUARIO_EDITAR": "ACESSO_COLABORADORES_EDITAR",
+        "USUARIO_EXCLUIR": "ACESSO_COLABORADORES_INATIVAR",
+        "PERFIL_ACESSO_VER": "ACESSO_CONFIGURACOES_VER",
+        "PERFIL_ACESSO_EDITAR": "ACESSO_PERFIL_EDITAR",
+        "ESPECIALIDADE_GERENCIAR": "ACESSO_CONFIGURACOES_VER",
+        "CLINICA_DADOS_VER": "CLINICA_DADOS_VER",
+        "CLINICA_DADOS_EDITAR": "CLINICA_DADOS_EDITAR",
+        "CLINICA_HORARIOS_VER": "CLINICA_HORARIOS_VER",
+        "CLINICA_HORARIOS_EDITAR": "CLINICA_HORARIOS_EDITAR",
+        "CLINICA_CATALOGO_VER": "CLINICA_CATALOGO_VER",
+        "CLINICA_CATALOGO_CRIAR": "CLINICA_CATALOGO_CRIAR",
+        "CLINICA_CATALOGO_EDITAR": "CLINICA_CATALOGO_EDITAR",
+        "CLINICA_CATALOGO_EXCLUIR": "CLINICA_CATALOGO_EXCLUIR",
+        "CLINICA_PRECOS_VER": "CLINICA_PRECOS_VER",
+        "CLINICA_PRECOS_EDITAR": "CLINICA_PRECOS_EDITAR",
+        "CLINICA_EDITAR": "CLINICA_DADOS_EDITAR",
+        "HORARIO_EDITAR": "CLINICA_HORARIOS_EDITAR",
+        "FERIADO_EDITAR": "CLINICA_HORARIOS_EDITAR",
+        "CATALOGO_VER": "CLINICA_CATALOGO_VER",
+        "CATALOGO_EDITAR": "CLINICA_CATALOGO_EDITAR",
+        "PRECOS_EDITAR": "CLINICA_PRECOS_EDITAR",
+        "PACIENTE_NOTA_VER": "PRONTUARIO_VER",
+        "PACIENTE_NOTA_CRIAR": "PRONTUARIO_EDITAR",
+        "PACIENTE_NOTA_EDITAR": "PRONTUARIO_EDITAR",
+        "EVOLUCAO_GERENCIAR": "PRONTUARIO_EDITAR",
+        "ORIENTACAO_GERENCIAR": "ATENDIMENTO_RETORNO_GERENCIAR",
+        "AUDITORIA_VER": "AUDITORIA_VER"
+      }
+    },
+    "PERMISSOES_EXIGE_SENHA": {
+      "tipo": "Set",
+      "valores": [
+        "PACIENTE_INATIVAR",
+        "ANAMNESE_MODELO_EXCLUIR",
+        "TERMO_MODELO_EXCLUIR",
+        "ACESSO_COLABORADORES_INATIVAR",
+        "ACESSO_PERFIL_EXCLUIR",
+        "CLINICA_CATALOGO_EXCLUIR"
+      ]
+    },
+    "PERMISSOES_ESCOPO_PROPRIO": {
+      "tipo": "Set",
+      "valores": ["AGENDA_PROPRIA_VER"]
+    },
+    "PERFIS_ACESSO": {
+      "tipo": "objeto",
+      "congelado": true,
+      "n": 17,
+      "entradas": {
+        "DONO": "DONO",
+        "ADMINISTRADOR": "ADMINISTRADOR",
+        "SOCIO": "SOCIO",
+        "PROFISSIONAL_CLINICO": "PROFISSIONAL_CLINICO",
+        "MEDICO": "MEDICO",
+        "ENFERMEIRO": "ENFERMEIRO",
+        "BIOMEDICO": "BIOMEDICO",
+        "SECRETARIA": "SECRETARIA",
+        "RECEPCIONISTA": "RECEPCIONISTA",
+        "APOIO": "APOIO",
+        "NIVEL_5": "NIVEL_5",
+        "NIVEL_4": "NIVEL_4",
+        "NIVEL_3": "NIVEL_3",
+        "NIVEL_2": "NIVEL_2",
+        "NIVEL_1": "NIVEL_1",
+        "ADMIN": "ADMIN",
+        "PROFISSIONAL": "PROFISSIONAL"
+      }
+    },
+    "PESOS_PERFIL": {
+      "tipo": "objeto",
+      "congelado": true,
+      "n": 17,
+      "entradas": {
+        "DONO": 100,
+        "ADMINISTRADOR": 50,
+        "SOCIO": 45,
+        "PROFISSIONAL_CLINICO": 40,
+        "MEDICO": 40,
+        "ENFERMEIRO": 35,
+        "BIOMEDICO": 30,
+        "SECRETARIA": 20,
+        "RECEPCIONISTA": 20,
+        "APOIO": 10,
+        "NIVEL_5": 50,
+        "NIVEL_4": 40,
+        "NIVEL_3": 30,
+        "NIVEL_2": 20,
+        "NIVEL_1": 10,
+        "ADMIN": 50,
+        "PROFISSIONAL": 30
+      }
+    },
+    "isPermissaoValida": {
+      "tipo": "function",
+      "amostra": {
+        "AGENDA_VER": true,
+        "CONFIRMACAO_GERENCIAR": false,
+        "AGENDA_EDITAR": true,
+        "FOO": false,
+        "undefined": false,
+        "null": false
+      }
+    },
+    "_contemRecepcionista": {
+      "PERFIS_ACESSO": [["RECEPCIONISTA", "RECEPCIONISTA"]],
+      "PESOS_PERFIL": [["RECEPCIONISTA", 20]]
+    },
+    "_distintos_PERMISSOES": 63
+  },
+  "authPayloadResolverPapel": [
+    ["undefined", null],
+    ["null", null],
+    ["\"\"", null],
+    ["\"dono\"", "DONO"],
+    ["\" Dono \"", "DONO"],
+    ["\"NIVEL_5\"", "NIVEL_5"],
+    ["\"administrador\"", "NIVEL_5"],
+    ["\"ADMIN\"", "NIVEL_5"],
+    ["\"NIVEL_4\"", "NIVEL_4"],
+    ["\"NIVEL_3\"", "NIVEL_3"],
+    ["\"profissional\"", "NIVEL_3"],
+    ["\"NIVEL_2\"", "NIVEL_2"],
+    ["\"recepcionista\"", "NIVEL_2"],
+    ["\"NIVEL_1\"", "NIVEL_1"],
+    ["\"SECRETARIA\"", "SECRETARIA"],
+    ["\"APOIO\"", "APOIO"],
+    ["\"SOCIO\"", "SOCIO"],
+    ["\"PROFISSIONAL_CLINICO\"", "PROFISSIONAL_CLINICO"],
+    ["\"MEDICO\"", "MEDICO"],
+    ["\"cst_abc\"", "CST_ABC"],
+    ["\"xyz\"", "XYZ"],
+    ["123", "123"]
+  ],
+  "roleGuard": [
+    {
+      "caso": "teste1: NIVEL_2 [PACIENTE_VER], requiredPermission=PACIENTE_VER",
+      "props": {
+        "requiredPermission": "PACIENTE_VER"
+      },
+      "mostraFilhos": true,
+      "texto": "FILHOS",
+      "vazio": false
+    },
+    {
+      "caso": "teste2: NIVEL_2 [PACIENTE_VER], requiredPermission=PACIENTE_GALERIA_VER showError",
+      "props": {
+        "requiredPermission": "PACIENTE_GALERIA_VER",
+        "showError": true
+      },
+      "mostraFilhos": false,
+      "texto": "Acesso RestritoVocê não possui permissão para acessar esta funcionalidade.",
+      "vazio": false
+    },
+    {
+      "caso": "teste3: NIVEL_2 [AGENDA_VER], anyPermission=[USUARIO_VER, AGENDA_VER]",
+      "props": {
+        "anyPermission": ["USUARIO_VER", "AGENDA_VER"]
+      },
+      "mostraFilhos": true,
+      "texto": "FILHOS",
+      "vazio": false
+    },
+    {
+      "caso": "teste4: NIVEL_2 [AGENDA_VER], requiredPermissions=[AGENDA_VER, USUARIO_VER] + fallback",
+      "props": {
+        "requiredPermissions": ["AGENDA_VER", "USUARIO_VER"],
+        "fallback": "<elemento>"
+      },
+      "mostraFilhos": false,
+      "texto": "Acesso Negado",
+      "vazio": false
+    },
+    {
+      "caso": "teste5: DONO [], requiredPermission=PERFIL_ACESSO_EDITAR",
+      "props": {
+        "requiredPermission": "PERFIL_ACESSO_EDITAR"
+      },
+      "mostraFilhos": false,
+      "texto": "",
+      "vazio": true
+    },
+    {
+      "caso": "extra: DONO [] sem props",
+      "props": {},
+      "mostraFilhos": true,
+      "texto": "FILHOS",
+      "vazio": false
+    },
+    {
+      "caso": "extra: sem papel, sem props",
+      "props": {},
+      "mostraFilhos": true,
+      "texto": "FILHOS",
+      "vazio": false
+    },
+    {
+      "caso": "extra: DONO [], minLevel=NIVEL_5 (modo legado)",
+      "props": {
+        "minLevel": "NIVEL_5"
+      },
+      "mostraFilhos": true,
+      "texto": "FILHOS",
+      "vazio": false
+    },
+    {
+      "caso": "extra: NIVEL_2 [], minLevel=NIVEL_3",
+      "props": {
+        "minLevel": "NIVEL_3"
+      },
+      "mostraFilhos": false,
+      "texto": "",
+      "vazio": true
+    },
+    {
+      "caso": "extra: NIVEL_3 [], minLevel=NIVEL_3",
+      "props": {
+        "minLevel": "NIVEL_3"
+      },
+      "mostraFilhos": true,
+      "texto": "FILHOS",
+      "vazio": false
+    },
+    {
+      "caso": "extra: CST_X [], minLevel=NIVEL_1",
+      "props": {
+        "minLevel": "NIVEL_1"
+      },
+      "mostraFilhos": false,
+      "texto": "",
+      "vazio": true
+    },
+    {
+      "caso": "extra: SECRETARIA [], allowedRoles=[SECRETARIA]",
+      "props": {
+        "allowedRoles": ["SECRETARIA"]
+      },
+      "mostraFilhos": true,
+      "texto": "FILHOS",
+      "vazio": false
+    },
+    {
+      "caso": "extra: SECRETARIA [], allowedRoles=[DONO] showError",
+      "props": {
+        "allowedRoles": ["DONO"],
+        "showError": true
+      },
+      "mostraFilhos": false,
+      "texto": "Acesso RestritoVocê não possui permissão para acessar esta funcionalidade.",
+      "vazio": false
+    },
+    {
+      "caso": "extra: APOIO [], condition=true",
+      "props": {
+        "condition": true
+      },
+      "mostraFilhos": true,
+      "texto": "FILHOS",
+      "vazio": false
+    },
+    {
+      "caso": "extra: APOIO [], condition=false + fallback FB",
+      "props": {
+        "condition": false,
+        "fallback": "<elemento>"
+      },
+      "mostraFilhos": false,
+      "texto": "FB",
+      "vazio": false
+    },
+    {
+      "caso": "extra: APOIO [AGENDA_VER], condition=true + requiredPermission=PACIENTE_VER (condition vence)",
+      "props": {
+        "condition": true,
+        "requiredPermission": "PACIENTE_VER"
+      },
+      "mostraFilhos": true,
+      "texto": "FILHOS",
+      "vazio": false
+    },
+    {
+      "caso": "extra: APOIO [AGENDA_VER], requiredPermission=[AGENDA_VER,PACIENTE_VER] (array)",
+      "props": {
+        "requiredPermission": ["AGENDA_VER", "PACIENTE_VER"]
+      },
+      "mostraFilhos": false,
+      "texto": "",
+      "vazio": true
+    },
+    {
+      "caso": "extra: APOIO [AGENDA_VER], anyPermission=[] + requiredPermission=AGENDA_VER",
+      "props": {
+        "anyPermission": [],
+        "requiredPermission": "AGENDA_VER"
+      },
+      "mostraFilhos": true,
+      "texto": "FILHOS",
+      "vazio": false
+    },
+    {
+      "caso": "extra: APOIO [AGENDA_VER], requiredPermission=CONFIRMACAO_GERENCIAR (nome-alias, nao o valor)",
+      "props": {
+        "requiredPermission": "CONFIRMACAO_GERENCIAR"
+      },
+      "mostraFilhos": false,
+      "texto": "",
+      "vazio": true
+    }
+  ]
+}

@@ -945,7 +945,8 @@ export const notasApi = {
 };
 
 export const permissoesApi = {
-  list: (opts = {}) => request('/api/v1/permissoes', opts),
+  // options repassa needsOrg e opções de fetch (ex.: signal para cancelar).
+  list: (options = {}) => request('/api/v1/permissoes', options),
 };
 
 // ── Equipe / usuários ──────────────────────────────────────

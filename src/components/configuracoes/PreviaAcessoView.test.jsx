@@ -1,6 +1,5 @@
 import React from "react";
 import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import fixtures from "../../test/fixtures/equipePrototype.json";
 import EquipePessoaView from "./EquipePessoaView";

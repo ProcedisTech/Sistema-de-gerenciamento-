@@ -48,29 +48,22 @@ export function extractOrganizacaoIdFromAuthResponse(data) {
   return null;
 }
 
-export function resolverPapel(roleNome) {
-  if (!roleNome) return null;
-  const roleLimpo = String(roleNome).trim().toUpperCase();
+// Aliases legados e níveis antigos convergem para os níveis; o resto segue em maiúsculas.
+// Map (não objeto) para que papéis como "constructor" não casem com o protótipo.
+const PAPEL_PARA_NIVEL = new Map([
+  ["NIVEL_5", "NIVEL_5"],
+  ["ADMINISTRADOR", "NIVEL_5"],
+  ["ADMIN", "NIVEL_5"],
+  ["NIVEL_4", "NIVEL_4"],
+  ["NIVEL_3", "NIVEL_3"],
+  ["PROFISSIONAL", "NIVEL_3"],
+  ["NIVEL_2", "NIVEL_2"],
+  ["NIVEL_1", "NIVEL_1"],
+]);
 
-  if (roleLimpo === 'DONO') {
-    return 'DONO';
-  }
-  if (roleLimpo === 'NIVEL_5' || roleLimpo === 'ADMINISTRADOR' || roleLimpo === 'ADMIN') {
-    return 'NIVEL_5';
-  }
-  if (roleLimpo === 'NIVEL_4') {
-    return 'NIVEL_4';
-  }
-  if (roleLimpo === 'NIVEL_3' || roleLimpo === 'PROFISSIONAL') {
-    return 'NIVEL_3';
-  }
-  if (roleLimpo === 'NIVEL_2' || roleLimpo === 'RECEPCIONISTA') {
-    return 'NIVEL_2';
-  }
-  if (roleLimpo === 'NIVEL_1') {
-    return 'NIVEL_1';
-  }
-
-  return roleLimpo;
+// RECEPCIONISTA não é mais nível: vira papel sem peso, como qualquer desconhecido.
+export function resolverPapel(nome) {
+  if (!nome) return null;
+  const papel = String(nome).trim().toUpperCase();
+  return PAPEL_PARA_NIVEL.get(papel) ?? papel;
 }
-

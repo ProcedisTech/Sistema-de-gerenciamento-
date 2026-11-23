@@ -943,7 +943,6 @@ export function PatientProfileView({
   mergePatientById,
   refreshPatients,
   roleUserId,
-  isRecepcionista: _isRecepcionista,
   profileNav = null,
   onProfileNavigatePrev,
   onProfileNavigateNext,
@@ -952,7 +951,7 @@ export function PatientProfileView({
   patientListBump,
 }) {
   const toast = useToast();
-  const { canEditPacientes, papel, canStartAnamnese, canSeeRespostasAnamnese, canSeeProntuario, canCreateNotaPaciente, canSeeGaleria, canSeeDocumentos, canSeeOrcamentos } = usePapel();
+  const { canEditPacientes, canInativarPacientes, canStartAnamnese, canSeeRespostasAnamnese, canSeeProntuario, canCreateNotaPaciente, canSeeGaleria, canSeeDocumentos, canSeeOrcamentos } = usePapel();
   const { orgId } = useOrg();
   const { fuso, hojeIso, agoraMs } = useAgoraDaClinica();
   const patient = useMemo(() => selectedPatient || {}, [selectedPatient]);
@@ -2161,8 +2160,8 @@ export function PatientProfileView({
   };
 
   const isPerfilAtivo = (patient.status || 'ativo') !== 'inativo';
-  /** Mesma regra do perfil antes do redesign: só oculta para papel RECEPCIONISTA. */
-  const showInativarPaciente = isPerfilAtivo && String(papel ?? '').trim().toUpperCase() !== 'RECEPCIONISTA';
+  /** Quem pode inativar é decidido pela função PACIENTE_INATIVAR do catálogo, não pelo nome do papel. */
+  const showInativarPaciente = isPerfilAtivo && canInativarPacientes;
 
   const handleConfirmInativar = async () => {
     if (!selectedPatient?.id) return;
