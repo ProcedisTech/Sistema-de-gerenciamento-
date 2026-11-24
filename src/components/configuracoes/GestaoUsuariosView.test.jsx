@@ -1,11 +1,10 @@
-import React from "react";
-import { it, expect, vi, beforeEach, afterEach } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
-  screen,
+  cleanup,
   fireEvent,
+  screen,
   waitFor,
   within,
-  cleanup,
   act,
 } from "@testing-library/react";
 import { GestaoUsuariosView } from "./GestaoUsuariosView";
@@ -17,14 +16,15 @@ import {
 const montar = (props, caminho = "/equipe") =>
   montarComRoteador(<GestaoUsuariosView {...props} />, { caminho });
 
+// Estado que os falsos leem: o que cada teste muda antes de montar a tela.
 const mocks = vi.hoisted(() => ({
   access: {},
-  currentRoleUserId: "owner",
+  logadoId: "owner",
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
   update: vi.fn(),
   buscarPerfil: vi.fn(),
-  reloadOrg: vi.fn(),
-  agenda: vi.fn(),
-  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+  recarregarContexto: vi.fn(),
+  porPeriodo: vi.fn(),
 }));
 vi.mock("../../hooks/usePapel", async (importOriginal) => ({
   ...(await importOriginal()), // papelDe real: o menu da janela Atribuir perfil o usa
@@ -33,158 +33,202 @@ vi.mock("../../hooks/usePapel", async (importOriginal) => ({
 vi.mock("../../contexts/useToast.js", () => ({ useToast: () => mocks.toast }));
 vi.mock("../../contexts/OrgContext", () => ({
   useOrg: () => ({
-    roleUserId: mocks.currentRoleUserId,
-    recarregarContextoOrg: mocks.reloadOrg,
+    roleUserId: mocks.logadoId,
+    recarregarContextoOrg: mocks.recarregarContexto,
+    roleNome: "Dentista",
+    papel: "CLINICO",
+    apareceNaAgenda: false,
   }),
 }));
 vi.mock("../hooks/useAgoraDaClinica.js", () => ({
-  useAgoraDaClinica: () => ({
-    hojeIso: "2026-10-04",
-    fuso: "America/Sao_Paulo",
-  }),
+  useAgoraDaClinica: () => ({ fuso: "America/Sao_Paulo", hojeIso: "2026-10-04" }),
 }));
 vi.mock("../../services/api", () => ({
-  authHeadersForFetch: vi.fn(async () => ({})),
-  configuracoesClinicaApi: { buscar: vi.fn(async () => ({})) },
-  agendasApi: { byRange: mocks.agenda },
-  equipeApi: { update: mocks.update },
-  perfilApi: { buscar: mocks.buscarPerfil },
-  getApiErrorDetail: ({ body }) => body.message,
-  getApiErrorToastMessage: (e, f) => e.message || f,
+  authHeadersForFetch: async () => ({}),
+  getApiErrorToastMessage: (err, padrao) => err?.message || padrao,
+  agendasApi: { byRange: (...args) => mocks.porPeriodo(...args) },
+  equipeApi: { update: (...args) => mocks.update(...args) },
+  perfilApi: { buscar: (...args) => mocks.buscarPerfil(...args) },
 }));
 vi.mock("./InviteModal", () => ({
   InviteModal: ({ onClose }) => (
     <div role="dialog" aria-label="Convidar pessoa">
-      <button onClick={onClose}>Fechar</button>
+      <button type="button" onClick={onClose}>
+        Fechar convite
+      </button>
     </div>
   ),
 }));
-vi.mock("./DisponibilidadeProfissionalModal", () => ({
-  default: () => <div>Disponibilidade</div>,
-}));
-vi.mock("./AuditoriaView", () => ({
-  AuditoriaView: ({ roleUserId }) => (
-    <div>Auditoria: {roleUserId || "clínica"}</div>
-  ),
-}));
+vi.mock("./AuditoriaView", () => ({ AuditoriaView: () => <div>Auditoria: clínica</div> }));
 vi.mock("./GestaoPerfisTab", () => ({
   GestaoPerfisTab: ({ criarNovoNonce, onBack }) => (
     <div>
-      Editor de perfis: {criarNovoNonce}
-      <button onClick={onBack}>Voltar à equipe</button>
+      <p>Editor de perfis: {criarNovoNonce}</p>
+      <button type="button" onClick={() => onBack()}>
+        Voltar à equipe
+      </button>
     </div>
   ),
 }));
-vi.mock("./EquipePessoaView", () => ({
-  default: ({
-    pessoa,
-    permissoesPerfil,
-    canSeeConfigAuditoria,
-    canSeeConfigPerfil,
-    canManageUsers,
-    canDeleteUsers,
-    isSelf,
-    onPerfilAtualizado,
-    onBack,
-  }) => (
-    <div>
-      <h2>{pessoa.nomeCompleto}</h2>
-      {isSelf && (
-        <button
-          onClick={() =>
-            onPerfilAtualizado?.({
-              nomeCompleto: "Nome atualizado",
-              fotoUrl: "foto.webp",
-            })
-          }
-        >
-          Cadastro pessoal
-        </button>
-      )}
-      <button onClick={onBack}>Voltar da pessoa</button>
-      {canSeeConfigAuditoria && <button onClick={() => { }}>Histórico</button>}
-      {canSeeConfigAuditoria && <span>Auditoria: {pessoa.id}</span>}
-      {canSeeConfigPerfil && (
-        <>
-          <button>Acesso</button>
-          <span>{permissoesPerfil.length} de 3 funções habilitadas</span>
-        </>
-      )}
-      {canManageUsers && <button>Editar pessoa</button>}
-      {canDeleteUsers && pessoa.perfilAcessoCodigo !== "DONO" && (
-        <button>Desativar acesso</button>
-      )}
-    </div>
-  ),
-}));
-const equipe = [
+// A ficha da pessoa é de outro lote: o falso mostra só o que a lista repassa e testa.
+vi.mock("./EquipePessoaView", async () => {
+  const { useState } = await import("react");
+  return {
+    default: function FichaFalsa({
+      pessoa,
+      isSelf,
+      perfil,
+      permissoes,
+      permissoesPerfil,
+      canManageUsers,
+      canDeleteUsers,
+      canSeeConfigAuditoria,
+      onBack,
+      onPerfilAtualizado,
+    }) {
+      const [aba, setAba] = useState("");
+      return (
+        <section>
+          <h2>{pessoa.nomeCompleto}</h2>
+          <button type="button" onClick={() => onBack()}>
+            Voltar da pessoa
+          </button>
+          {isSelf && (
+            <button
+              type="button"
+              onClick={() =>
+                onPerfilAtualizado({ nomeCompleto: "Nome atualizado", fotoUrl: "foto-nova.png" })
+              }
+            >
+              Cadastro pessoal
+            </button>
+          )}
+          {canSeeConfigAuditoria && (
+            <button type="button" onClick={() => setAba("historico")}>
+              Histórico
+            </button>
+          )}
+          <button type="button" onClick={() => setAba("acesso")}>
+            Acesso
+          </button>
+          {canManageUsers && <button type="button">Editar pessoa</button>}
+          {canDeleteUsers && perfil?.codigo !== "DONO" && (
+            <button type="button">Desativar acesso</button>
+          )}
+          {aba === "historico" && <p>Auditoria: {pessoa.id}</p>}
+          {aba === "acesso" && (
+            <p>
+              {permissoesPerfil.length} de {permissoes.length} funções habilitadas
+            </p>
+          )}
+        </section>
+      );
+    },
+  };
+});
+
+// ---- Dados e ajudantes comuns ----
+const acessoTotal = () => ({
+  isDono: true,
+  canSeeConfigEquipe: true,
+  canCreateUsers: true,
+  canManageUsers: true,
+  canDeleteUsers: true,
+  canSeeConfigPerfil: true,
+  canEditConfigPerfil: true,
+  canSeeConfigAuditoria: true,
+  canSeeAgenda: true,
+  canSeeAgendaMulti: true,
+  canManageBloqueiosAgenda: true,
+});
+const EQUIPE_BASE = [
   {
     id: "owner",
-    usuarioId: "owner-user",
-    nomeCompleto: "Ana Dono",
-    perfilAcessoId: "dono",
-    perfilAcessoCodigo: "DONO",
-    perfilAcessoNome: "Dono",
-    roleId: "dentista",
+    usuarioId: "u-owner",
+    roleId: "r-den",
     roleName: "DENTISTA",
+    nomeCompleto: "Ana Dono",
+    email: "ana@clinica.test",
     ativo: true,
     apareceNaAgenda: false,
+    perfilAcessoId: "dono",
+    perfilAcessoCodigo: "DONO",
   },
   {
     id: "member",
-    nomeCompleto: "Bruno Silva",
-    email: "bruno@clinica.example",
-    telefone: "11987654321",
-    perfilAcessoId: "clinico",
-    perfilAcessoNome: "Clínico",
-    roleId: "dentista",
+    usuarioId: "u-member",
+    roleId: "r-den",
     roleName: "DENTISTA",
+    nomeCompleto: "Bruno Silva",
+    email: "bruno@clinica.test",
+    telefone: "11987654321",
     ativo: true,
     apareceNaAgenda: true,
+    perfilAcessoId: "clin",
+    perfilAcessoCodigo: "PROFISSIONAL_CLINICO",
   },
 ];
+const PERFIS_BASE = [
+  { id: "dono", nome: "Dono", codigo: "DONO" },
+  { id: "clin", nome: "Clínico", codigo: "PROFISSIONAL_CLINICO" },
+];
+// Três funções, duas de agenda: o Dono só conta as de agenda que estiverem marcadas.
+const catalogoAgendaDono = [
+  { permissaoId: "ag-ap", codigo: "AGENDA_APARECER", nome: "Aparecer na agenda", moduloCodigo: "AGENDA" },
+  { permissaoId: "ag-mv", codigo: "AGENDA_MULTI_VER", nome: "Ver múltiplas agendas", moduloCodigo: "AGENDA" },
+  { permissaoId: "pa-ver", codigo: "PACIENTE_VER", nome: "Ver pacientes", moduloCodigo: "PACIENTES" },
+];
+
+// Responde às chamadas da tela por endereço; o que não é conhecido volta vazio.
+const simularRede = ({ catalogo = [], funcoesPorPerfil = {}, falhaFuncoesDe = [] } = {}) =>
+  fetch.mockImplementation(async (url) => {
+    const u = String(url);
+    const doPerfil = u.match(/\/perfis-acesso\/([^/]+)\/permissoes$/);
+    if (doPerfil) {
+      return falhaFuncoesDe.includes(doPerfil[1])
+        ? { ok: false, json: async () => ({}) }
+        : { ok: true, json: async () => funcoesPorPerfil[doPerfil[1]] || [] };
+    }
+    const corpo = u.endsWith("/api/v1/permissoes")
+      ? catalogo
+      : u.endsWith("/api/v1/equipe")
+        ? EQUIPE_BASE
+        : u.endsWith("/api/v1/perfis-acesso")
+          ? PERFIS_BASE
+          : u.endsWith("/api/v1/dimensoes/roles")
+            ? [{ id: "r-den", nome: "DENTISTA" }]
+            : [];
+    return { ok: true, json: async () => corpo };
+  });
+
+// Clica no perfil pelo nome (o primeiro botão que começa com ele é o do trilho).
+const escolherPerfil = (nome) =>
+  fireEvent.click(screen.getAllByRole("button", { name: new RegExp(`^${nome}`) })[0]);
+const abrirAgendaDoDono = async () => {
+  await screen.findAllByRole("button", { name: /^Dono/ });
+  escolherPerfil("Dono");
+  fireEvent.click(await screen.findByRole("button", { name: /Mais configurações/ }));
+};
+
 beforeEach(() => {
-  mocks.currentRoleUserId = "owner";
-  mocks.update.mockResolvedValue({});
-  mocks.access = {
-    canSeeConfigEquipe: true,
-    canCreateUsers: true,
-    canManageUsers: true,
-    canDeleteUsers: true,
-    canSeeConfigPerfil: true,
-    canEditConfigPerfil: true,
-    canSeeConfigAuditoria: true,
-    canSeeAgenda: true,
-    canSeeAgendaMulti: true,
-  };
-  mocks.agenda.mockResolvedValue([
+  mocks.access = acessoTotal();
+  mocks.logadoId = "owner";
+  mocks.update.mockReset().mockResolvedValue({});
+  mocks.buscarPerfil.mockReset();
+  mocks.recarregarContexto.mockReset();
+  mocks.porPeriodo.mockReset().mockResolvedValue([
     {
-      id: "appointment",
+      id: "ag-1",
       profissionalRoleUserId: "member",
       dataAgendamento: "2026-10-04",
-      horaInicio: "10:00",
-      pacienteNome: "Paciente existente",
-      statusNome: "Agendado",
+      horaInicio: "09:30",
+      statusCodigo: "AGENDADO",
     },
   ]);
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url) => ({
-      ok: true,
-      json: async () =>
-        String(url).endsWith("/equipe")
-          ? equipe
-          : String(url).endsWith("/roles")
-            ? [{ id: "dentista", nome: "DENTISTA" }]
-            : String(url).endsWith("/perfis-acesso")
-              ? [
-                { id: "dono", codigo: "DONO", nome: "Dono" },
-                { id: "clinico", nome: "Clínico" },
-              ]
-              : [],
-    })),
-  );
+  vi.stubGlobal("fetch", vi.fn());
+  simularRede();
 });
+
 afterEach(() => {
   cleanup();
   localStorage.removeItem("procedi_pinned_profiles_undefined"); // fixados gravados por um teste não vazam
@@ -194,26 +238,20 @@ afterEach(() => {
 
 it("busca por e-mail, filtra quem atende por campo real e o card 'Precisam de você' filtra sem toast", async () => {
   montar();
-  await screen.findByRole("button", { name: "Ver Bruno Silva" });
+  await screen.findByRole("button", { name: "Abrir ficha de Bruno Silva" });
   const cardAgenda = screen.getByRole("button", { name: /ATENDEM NA AGENDA/ });
   fireEvent.click(cardAgenda);
   expect(cardAgenda).toHaveAttribute("aria-pressed", "true");
-  expect(
-    screen.getByRole("button", { name: "Ver Bruno Silva" }),
-  ).toBeInTheDocument();
-  expect(
-    screen.queryByRole("button", { name: "Ver Ana Dono" }),
-  ).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Buscar pessoa"), {
-    target: { value: "bruno@clinica" },
-  });
-  expect(
-    screen.getByRole("button", { name: "Ver Bruno Silva" }),
-  ).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Buscar pessoa"), {
-    target: { value: "não existe" },
-  });
+  // só Bruno atende na agenda
+  expect(screen.getByRole("button", { name: "Abrir ficha de Bruno Silva" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Abrir ficha de Ana Dono" })).not.toBeInTheDocument();
+  // a busca casa pelo e-mail; um texto sem ninguém mostra a frase de vazio
+  const busca = screen.getByLabelText("Buscar pessoa");
+  fireEvent.change(busca, { target: { value: "bruno@clinica" } });
+  expect(screen.getByRole("button", { name: "Abrir ficha de Bruno Silva" })).toBeInTheDocument();
+  fireEvent.change(busca, { target: { value: "zzz-ninguem" } });
   expect(screen.getByText("Nenhuma pessoa encontrada")).toBeInTheDocument();
+  fireEvent.change(busca, { target: { value: "" } });
   // "Convites pendentes" saiu; o card "Precisam de você" (ativos sem perfil) filtra, sem aviso
   const cardPrecisam = screen.getByRole("button", { name: /PRECISAM DE VOCÊ/ });
   expect(cardPrecisam).toHaveAttribute("aria-pressed", "false");
@@ -223,449 +261,277 @@ it("busca por e-mail, filtra quem atende por campo real e o card 'Precisam de vo
   expect(screen.getByText("Nenhuma pessoa encontrada")).toBeInTheDocument();
   expect(mocks.toast.info).not.toHaveBeenCalled();
 });
-it("abre histórico individual e protege dono de desativação", async () => {
+
+it("a ficha do Dono não oferece desativar acesso e o histórico abre a auditoria dele", async () => {
   montar();
-  fireEvent.click(await screen.findByRole("button", { name: "Ver Ana Dono" }));
-  expect(
-    screen.queryByRole("button", { name: "Desativar acesso" }),
-  ).not.toBeInTheDocument();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Histórico", exact: true }),
-  );
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir ficha de Ana Dono" }));
+  expect(await screen.findByRole("heading", { name: "Ana Dono" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Desativar acesso" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Histórico" }));
   expect(screen.getByText("Auditoria: owner")).toBeInTheDocument();
 });
-it("mantém navegação novo perfil/convite e não cria contas nos testes", async () => {
+
+it("criar perfil leva ao editor com o contador 1; voltar e convidar abrem o diálogo sem escrever nada", async () => {
   montar();
-  await screen.findByRole("button", { name: "Ver Bruno Silva" });
-  fireEvent.click(
-    screen.getByRole("button", { name: "Criar perfil de acesso" }),
-  );
+  fireEvent.click(await screen.findByRole("button", { name: "Criar perfil de acesso" }));
   expect(screen.getByText("Editor de perfis: 1")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Voltar à equipe" }));
-  fireEvent.click(screen.getByRole("button", { name: "Convidar pessoa" }));
-  expect(
-    screen.getByRole("dialog", { name: "Convidar pessoa" }),
-  ).toBeInTheDocument();
-  expect(
-    fetch.mock.calls.every(
-      ([, options]) => !options?.method || options.method === "GET",
-    ),
-  ).toBe(true);
-});
-it("despolui o cabeçalho removendo .phd e histórico/auditoria avulso, promovendo Convidar pessoa para a toolbar e Criar perfil na lateral", async () => {
-  const { container } = montar();
-  await screen.findByRole("button", { name: "Ver Bruno Silva" });
-  expect(container.querySelector(".phd")).toBeNull();
-  expect(
-    screen.queryByRole("button", { name: "Histórico / Auditoria" }),
-  ).not.toBeInTheDocument();
-  const inviteBtn = container.querySelector(".tool .tool-action-btn");
-  expect(inviteBtn).toBeTruthy();
-  expect(inviteBtn).toHaveTextContent("Convidar pessoa");
-  expect(
-    screen.getByRole("button", { name: "Criar perfil de acesso" }),
-  ).toBeInTheDocument();
-
-  // Verifica cards de KPI limpos e alinhados idênticos a Pacientes (sem subtexto descritivo .kpi-sub, com spacer)
-  const kpiCards = container.querySelectorAll(".kpis .kpi");
-  expect(kpiCards.length).toBe(5);
-  expect(kpiCards[0].classList.contains("on")).toBe(false);
-  expect(kpiCards[0].querySelector(".kpi-top .kpi-label")).toHaveTextContent("ATIVOS");
-  expect(kpiCards[0].querySelector(".kpi-top .kpi-badge")).toBeTruthy();
-  expect(kpiCards[0].querySelector(".kpi-sub-spacer")).toBeTruthy();
-  expect(kpiCards[0].querySelector(".kpi-sub")).toBeNull();
-
-  // Ao clicar no card de ATIVOS, ele ativa o filtro e ganha a classe .on
-  fireEvent.click(kpiCards[0]);
-  expect(kpiCards[0].classList.contains("on")).toBe(true);
-
-  // Verifica que o rail não possui divisores obsoletos de modelos prontos
-  expect(container.querySelectorAll(".rail .rgl")).toHaveLength(0);
-});
-it("mostra falha de carregamento com retry, e não confunde falha com equipe vazia", async () => {
-  fetch.mockResolvedValue({
-    ok: false,
-    json: async () => ({ message: "Falha na equipe" }),
-  });
-  montar();
-  expect(await screen.findByRole("alert")).toHaveTextContent("Falha na equipe");
-  expect(
-    screen.queryByText("Nenhuma pessoa encontrada"),
-  ).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(10));
-});
-it("oculta ações e histórico para acesso apenas de leitura e não consulta agenda sem permissão", async () => {
-  mocks.access = { canSeeConfigEquipe: true };
-  montar();
-  await screen.findByRole("button", { name: "Ver Bruno Silva" });
-  expect(
-    screen.queryByRole("button", { name: "Convidar pessoa" }),
-  ).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("button", { name: "Histórico / Auditoria" }),
-  ).not.toBeInTheDocument();
-  expect(mocks.agenda).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Ver Bruno Silva" }));
-  expect(
-    screen.queryByRole("button", { name: "Editar pessoa" }),
-  ).not.toBeInTheDocument();
-});
-
-it("exibe permissões efetivas do Dono sem inventar concessões configuráveis de agenda", async () => {
-  const original = fetch.getMockImplementation();
-  fetch.mockImplementation(async (url, options) =>
-    String(url).endsWith("/api/v1/permissoes")
-      ? {
-        ok: true,
-        json: async () => [
-          {
-            permissaoId: "view",
-            codigo: "PACIENTE_VER",
-            modulo: "PACIENTES",
-            nome: "Ver pacientes",
-          },
-          {
-            permissaoId: "appear",
-            codigo: "AGENDA_APARECER",
-            modulo: "AGENDA",
-            nome: "Aparecer",
-          },
-          {
-            permissaoId: "multi",
-            codigo: "AGENDA_MULTI_VER",
-            modulo: "AGENDA",
-            nome: "Multi",
-          },
-        ],
-      }
-      : original(url, options),
-  );
-  montar();
-  fireEvent.click(await screen.findByRole("button", { name: "Ver Ana Dono" }));
-  fireEvent.click(screen.getByRole("button", { name: "Acesso", exact: true }));
-  expect(
-    await screen.findByText("1 de 3 funções habilitadas"),
-  ).toBeInTheDocument();
-});
-
-function mockOwnerAgendaCatalog() {
-  const original = fetch.getMockImplementation();
-  fetch.mockImplementation(async (url, options) => {
-    if (
-      String(url).endsWith("/permissoes") &&
-      !String(url).includes("/perfis-acesso/")
-    )
-      return {
-        ok: true,
-        json: async () => [
-          {
-            permissaoId: "appear",
-            codigo: "AGENDA_APARECER",
-            modulo: "AGENDA",
-          },
-          {
-            permissaoId: "multi",
-            codigo: "AGENDA_MULTI_VER",
-            modulo: "AGENDA",
-          },
-          { permissaoId: "view", codigo: "AGENDA_VER", modulo: "AGENDA" },
-        ],
-      };
-    return original(url, options);
-  });
-}
-it("salva somente a opção do Dono escolhida e atualiza a sessão", async () => {
-  mockOwnerAgendaCatalog();
-  montar();
-  fireEvent.click(await screen.findByRole("button", { name: /^Dono / }));
-  const accordionToggle = await screen.findByRole("button", {
-    name: /Mais configurações|Opções de configuração/i,
-  });
-  expect(accordionToggle).toHaveAttribute("aria-expanded", "false");
-  fireEvent.click(accordionToggle);
-  expect(accordionToggle).toHaveAttribute("aria-expanded", "true");
-  const toggle = await screen.findByRole("switch", {
-    name: "Aparecer na agenda",
-  });
-  await waitFor(() => expect(toggle).toBeEnabled());
-  fireEvent.click(toggle);
-  await waitFor(() =>
-    expect(mocks.update).toHaveBeenCalledWith("owner", {
-      usuarioId: "owner-user",
-      roleId: "dentista",
-      apareceNaAgenda: true,
-    }),
-  );
-  await waitFor(() => expect(mocks.reloadOrg).toHaveBeenCalled());
-  expect(mocks.toast.success).toHaveBeenCalled();
-  expect(toggle).toHaveAttribute("aria-checked", "true");
-  expect(
-    screen.getByRole("switch", { name: "Ver múltiplas agendas" }),
-  ).toHaveAttribute("aria-checked", "false");
-  fireEvent.click(toggle);
-  await waitFor(() =>
-    expect(mocks.update).toHaveBeenLastCalledWith("owner", {
-      usuarioId: "owner-user",
-      roleId: "dentista",
-      apareceNaAgenda: false,
-    }),
-  );
-  await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "false"));
-});
-it("mantém o estado anterior quando falha o salvamento da opção do Dono", async () => {
-  mockOwnerAgendaCatalog();
-  mocks.update.mockRejectedValueOnce(new Error("Falha ao salvar"));
-  montar();
-  fireEvent.click(await screen.findByRole("button", { name: /^Dono / }));
-  fireEvent.click(
-    await screen.findByRole("button", {
-      name: /Mais configurações|Opções de configuração/i,
-    }),
-  );
-  const toggle = await screen.findByRole("switch", {
-    name: "Ver múltiplas agendas",
-  });
-  await waitFor(() => expect(toggle).toBeEnabled());
-  fireEvent.click(toggle);
-  await waitFor(() => expect(mocks.toast.error).toHaveBeenCalled());
-  expect(toggle).toHaveAttribute("aria-checked", "false");
-  expect(mocks.reloadOrg).not.toHaveBeenCalled();
-});
-it("não oferece controles do Dono para outro membro autenticado", async () => {
-  mocks.currentRoleUserId = "member";
-  mockOwnerAgendaCatalog();
-  montar();
-  fireEvent.click(await screen.findByRole("button", { name: /^Dono / }));
-  expect(
-    screen.queryByRole("button", {
-      name: /Mais configurações|Opções de configuração/i,
-    }),
-  ).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("switch", { name: "Aparecer na agenda" }),
-  ).not.toBeInTheDocument();
-});
-
-it("bloqueia as opções do Dono quando não consegue carregar permissões", async () => {
-  mockOwnerAgendaCatalog();
-  const original = fetch.getMockImplementation();
-  fetch.mockImplementation(async (url, options) =>
-    String(url).includes("/perfis-acesso/dono/permissoes")
-      ? { ok: false }
-      : original(url, options),
-  );
-  montar();
-  fireEvent.click(await screen.findByRole("button", { name: /^Dono / }));
-  fireEvent.click(
-    await screen.findByRole("button", {
-      name: /Mais configurações|Opções de configuração/i,
-    }),
-  );
-  const toggle = await screen.findByRole("switch", {
-    name: "Aparecer na agenda",
-  });
-  expect(
-    (
-      await screen.findAllByText(
-        "Não foi possível carregar as funções dos perfis.",
-      )
-    )[0],
-  ).toBeInTheDocument();
-  expect(toggle).toBeDisabled();
-  fireEvent.click(toggle);
+  fireEvent.click(await screen.findByRole("button", { name: "Convidar pessoa" }));
+  expect(screen.getByRole("dialog", { name: "Convidar pessoa" })).toBeInTheDocument();
+  // só leituras: nenhuma chamada de escrita
+  const escritas = fetch.mock.calls.filter(([, init]) => init?.method && init.method !== "GET");
+  expect(escritas).toEqual([]);
   expect(mocks.update).not.toHaveBeenCalled();
 });
 
-it("abre e fecha os RNFs da agenda ao clicar para maximizar o espaço", async () => {
-  mockOwnerAgendaCatalog();
-  montar();
-  fireEvent.click(await screen.findByRole("button", { name: /^Dono / }));
-  const accordionToggle = await screen.findByRole("button", {
-    name: /Mais configurações|Opções de configuração/i,
+it("cabeçalho enxuto: botões nos lugares certos, cinco cartões com rótulo e selo, sem divisória no trilho", async () => {
+  const { container } = montar();
+  await screen.findByRole("button", { name: "Abrir ficha de Ana Dono" });
+  expect(container.querySelector(".phd")).toBeNull(); // sem bloco de cabeçalho
+  expect(screen.queryByRole("button", { name: /Histórico/ })).not.toBeInTheDocument();
+  expect(
+    within(container.querySelector(".tool")).getByRole("button", { name: "Convidar pessoa" }),
+  ).toBeInTheDocument();
+  expect(
+    within(container.querySelector(".rail")).getByRole("button", { name: "Criar perfil de acesso" }),
+  ).toBeInTheDocument();
+  const cartoes = [...container.querySelectorAll(".kpis .kpi")];
+  expect(cartoes).toHaveLength(5);
+  cartoes.forEach((c) => {
+    expect(c.querySelector(".kpi-label")).not.toBeNull();
+    expect(c.querySelector(".kpi-badge")).not.toBeNull();
+    expect(c.querySelector(".kpi-sub")).toBeNull(); // sem subtexto
   });
-  expect(accordionToggle).toHaveAttribute("aria-expanded", "false");
-  expect(
-    screen.queryByRole("switch", { name: "Aparecer na agenda" }),
-  ).not.toBeInTheDocument();
-
-  // Abre com clique
-  fireEvent.click(accordionToggle);
-  expect(accordionToggle).toHaveAttribute("aria-expanded", "true");
-  expect(
-    await screen.findByRole("switch", { name: "Aparecer na agenda" }),
-  ).toBeInTheDocument();
-  expect(
-    screen.getByRole("switch", { name: "Ver múltiplas agendas" }),
-  ).toBeInTheDocument();
-
-  // Fecha com clique
-  fireEvent.click(accordionToggle);
-  expect(accordionToggle).toHaveAttribute("aria-expanded", "false");
-  expect(
-    screen.queryByRole("switch", { name: "Aparecer na agenda" }),
-  ).not.toBeInTheDocument();
+  fireEvent.click(cartoes[0]);
+  expect(cartoes[0]).toHaveAttribute("aria-pressed", "true");
+  expect(container.querySelector(".rail hr, .rail [role=separator], .rail .sep")).toBeNull();
 });
 
-it("mantém a referência Agenda sincronizada com os nove módulos ao mudar uma opção", async () => {
-  mockOwnerAgendaCatalog();
-  const original = fetch.getMockImplementation();
-  fetch.mockImplementation(async (url, options) => {
-    const response = await original(url, options);
-    if (
-      String(url).endsWith("/permissoes") &&
-      !String(url).includes("/perfis-acesso/")
-    ) {
-      const catalog = await response.json();
-      return {
-        ...response,
-        json: async () => catalog.filter((p) => p.codigo !== "AGENDA_VER"),
-      };
-    }
-    return response;
-  });
-  const { container } = montar();
-  fireEvent.click(await screen.findByRole("button", { name: /^Dono / }));
-  fireEvent.click(
-    await screen.findByRole("button", {
-      name: /Mais configurações|Opções de configuração/i,
+it("erro ao carregar a equipe: mostra o alerta, não mostra o vazio e 'Tentar novamente' repete a carga", async () => {
+  fetch.mockImplementation(async (url) =>
+    String(url).endsWith("/api/v1/equipe")
+      ? { ok: false, json: async () => ({ message: "Equipe fora do ar" }) }
+      : { ok: true, json: async () => [] },
+  );
+  montar();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Equipe fora do ar");
+  expect(screen.queryByText("Nenhuma pessoa encontrada")).not.toBeInTheDocument();
+  expect(fetch).toHaveBeenCalledTimes(5);
+  fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(10));
+});
+
+it("acesso só de leitura: não convida, não vê histórico, não consulta a agenda e a ficha não tem 'Editar pessoa'", async () => {
+  mocks.access = {
+    ...mocks.access,
+    canCreateUsers: false,
+    canManageUsers: false,
+    canDeleteUsers: false,
+    canSeeConfigAuditoria: false,
+    canSeeAgenda: false,
+  };
+  montar();
+  const linhaBruno = await screen.findByRole("button", { name: "Abrir ficha de Bruno Silva" });
+  expect(screen.queryByRole("button", { name: "Convidar pessoa" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Histórico/ })).not.toBeInTheDocument();
+  expect(mocks.porPeriodo).not.toHaveBeenCalled();
+  fireEvent.click(linhaBruno);
+  expect(await screen.findByRole("heading", { name: "Bruno Silva" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Editar pessoa" })).not.toBeInTheDocument();
+});
+
+it("aba Acesso da ficha do Dono conta as funções do perfil sobre o catálogo (1 de 3)", async () => {
+  simularRede({ catalogo: catalogoAgendaDono, funcoesPorPerfil: { dono: [] } });
+  montar();
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir ficha de Ana Dono" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Acesso" }));
+  expect(await screen.findByText("1 de 3 funções habilitadas")).toBeInTheDocument();
+});
+
+it("agenda do Dono: ligar e desligar 'Aparecer na agenda' grava só esse campo e avisa", async () => {
+  simularRede({ catalogo: catalogoAgendaDono, funcoesPorPerfil: { dono: [] } });
+  montar();
+  await abrirAgendaDoDono();
+  const aparecer = () => screen.getByRole("switch", { name: "Aparecer na agenda" });
+  await waitFor(() => expect(aparecer()).toBeEnabled());
+  expect(aparecer()).not.toBeChecked();
+  expect(screen.getByRole("switch", { name: "Ver múltiplas agendas" })).not.toBeChecked();
+  fireEvent.click(aparecer());
+  await waitFor(() =>
+    expect(mocks.update).toHaveBeenCalledWith("owner", {
+      usuarioId: "u-owner",
+      roleId: "r-den",
+      apareceNaAgenda: true,
     }),
   );
-  const toggle = await screen.findByRole("switch", {
-    name: "Ver múltiplas agendas",
-  });
-  await waitFor(() => expect(toggle).toBeEnabled());
-  const reference = container.querySelector(".rnf-header-top .area");
-  const agendaCard = container.querySelector(".areas .area");
+  await waitFor(() => expect(aparecer()).toBeChecked());
+  expect(mocks.recarregarContexto).toHaveBeenCalled();
+  expect(mocks.toast.success).toHaveBeenCalledWith("Opção da agenda atualizada.");
+  expect(screen.getByRole("switch", { name: "Ver múltiplas agendas" })).not.toBeChecked();
+  await waitFor(() => expect(aparecer()).toBeEnabled());
+  fireEvent.click(aparecer());
+  await waitFor(() =>
+    expect(mocks.update).toHaveBeenLastCalledWith("owner", {
+      usuarioId: "u-owner",
+      roleId: "r-den",
+      apareceNaAgenda: false,
+    }),
+  );
+});
+
+it("agenda do Dono: falha ao gravar 'Ver múltiplas agendas' avisa, mantém o interruptor e não recarrega o contexto", async () => {
+  simularRede({ catalogo: catalogoAgendaDono, funcoesPorPerfil: { dono: [] } });
+  mocks.update.mockRejectedValue(new Error("Agenda indisponível"));
+  montar();
+  await abrirAgendaDoDono();
+  const multi = () => screen.getByRole("switch", { name: "Ver múltiplas agendas" });
+  await waitFor(() => expect(multi()).toBeEnabled());
+  fireEvent.click(multi());
+  await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith("Agenda indisponível"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Agenda indisponível");
+  expect(multi()).not.toBeChecked();
+  expect(mocks.recarregarContexto).not.toHaveBeenCalled();
+});
+
+it("agenda do Dono: quem não é o Dono logado não vê a seção nem os interruptores", async () => {
+  simularRede({ catalogo: catalogoAgendaDono, funcoesPorPerfil: { dono: [] } });
+  mocks.logadoId = "member";
+  montar();
+  await screen.findAllByRole("button", { name: /^Dono/ });
+  escolherPerfil("Dono");
+  expect(await screen.findByText("Fixo: o dono sempre tem acesso total")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Mais configurações/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("switch", { name: "Aparecer na agenda" })).not.toBeInTheDocument();
+});
+
+it("agenda do Dono: se as funções do perfil não carregam, mostra o erro e o interruptor fica travado", async () => {
+  simularRede({ catalogo: catalogoAgendaDono, falhaFuncoesDe: ["dono"] });
+  montar();
+  await abrirAgendaDoDono();
+  const aparecer = screen.getByRole("switch", { name: "Aparecer na agenda" });
   expect(
-    screen.getByText(/Mais configurações|Opções de configuração/i),
-  ).toBeInTheDocument();
+    (await screen.findAllByText("Não foi possível carregar as funções dos perfis.")).length,
+  ).toBeGreaterThan(0);
+  expect(aparecer).toBeDisabled();
+  fireEvent.click(aparecer);
+  expect(mocks.update).not.toHaveBeenCalled();
+});
+
+it("agenda do Dono: a seção começa fechada, abre com um clique e fecha com outro", async () => {
+  simularRede({ catalogo: catalogoAgendaDono, funcoesPorPerfil: { dono: [] } });
+  montar();
+  await screen.findAllByRole("button", { name: /^Dono/ });
+  escolherPerfil("Dono");
+  const abrir = await screen.findByRole("button", { name: /Mais configurações/ });
+  expect(screen.queryByRole("switch", { name: "Aparecer na agenda" })).not.toBeInTheDocument();
+  fireEvent.click(abrir);
+  expect(screen.getByRole("switch", { name: "Aparecer na agenda" })).toBeInTheDocument();
+  expect(screen.getByRole("switch", { name: "Ver múltiplas agendas" })).toBeInTheDocument();
+  fireEvent.click(abrir);
+  expect(screen.queryByRole("switch", { name: "Aparecer na agenda" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("switch", { name: "Ver múltiplas agendas" })).not.toBeInTheDocument();
+});
+
+it("agenda do Dono: o resumo do topo é o mesmo cartão do módulo na lista de nove, antes e depois de ligar a opção", async () => {
+  simularRede({ catalogo: catalogoAgendaDono, funcoesPorPerfil: { dono: [] } });
+  const { container } = montar();
+  await abrirAgendaDoDono();
+  const resumo = () => container.querySelector(".rnf-header-top .area");
+  const mesmoNaLista = () =>
+    [...container.querySelectorAll(".areas .area")].find(
+      (a) => a.querySelector("b").textContent === resumo().querySelector("b").textContent,
+    );
+  const confere = () => {
+    expect(resumo().textContent).toBe(mesmoNaLista().textContent);
+    expect(resumo().className).toBe(mesmoNaLista().className);
+  };
+  const multi = () => screen.getByRole("switch", { name: "Ver múltiplas agendas" });
+  await waitFor(() => expect(multi()).toBeEnabled());
   expect(container.querySelectorAll(".areas .area")).toHaveLength(9);
-  expect(reference.textContent).toBe(agendaCard.textContent);
-  expect(reference.className).toBe(agendaCard.className);
-  expect(reference.lastElementChild.className).toBe(
-    agendaCard.lastElementChild.className,
-  );
-  const initialLevel = reference.lastElementChild.textContent;
-  fireEvent.click(toggle);
-  await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
-  expect(reference.lastElementChild.textContent).not.toBe(initialLevel);
-  expect(reference.textContent).toBe(agendaCard.textContent);
-  expect(reference.className).toBe(agendaCard.className);
-  expect(reference.lastElementChild.className).toBe(
-    agendaCard.lastElementChild.className,
-  );
-  expect(container.querySelectorAll(".areas .area")).toHaveLength(9);
+  confere();
+  const antes = resumo().textContent;
+  fireEvent.click(multi());
+  await waitFor(() => expect(multi()).toBeChecked());
+  confere();
+  expect(resumo().textContent).not.toBe(antes);
 });
 
 it("endereço do próprio perfil abre o cadastro pessoal e propaga atualização para lista e cabeçalho", async () => {
   const onPerfilAtualizado = vi.fn();
   montar({ onPerfilAtualizado }, "/equipe/owner");
-  expect(
-    await screen.findByRole("heading", { name: "Ana Dono" }),
-  ).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Cadastro pessoal" }));
-  expect(
-    screen.getByRole("heading", { name: "Nome atualizado" }),
-  ).toBeInTheDocument();
-  expect(onPerfilAtualizado).toHaveBeenCalledWith(
-    expect.objectContaining({ nomeCompleto: "Nome atualizado" }),
-  );
+  fireEvent.click(await screen.findByRole("button", { name: "Cadastro pessoal" }));
+  expect(onPerfilAtualizado).toHaveBeenCalledWith({
+    nomeCompleto: "Nome atualizado",
+    fotoUrl: "foto-nova.png",
+  });
+  expect(await screen.findByRole("heading", { name: "Nome atualizado" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Voltar da pessoa" }));
   expect(ultimoRoteador().state.location.pathname).toBe("/equipe");
   expect(
     await screen.findByRole("button", { name: "Ver Nome atualizado" }),
   ).toBeInTheDocument();
 });
-it("target de terceiro abre os detalhes sem cadastro pessoal", async () => {
+
+it("a ficha de outra pessoa não tem 'Cadastro pessoal'", async () => {
   montar({}, "/equipe/member");
-  expect(
-    await screen.findByRole("heading", { name: "Bruno Silva" }),
-  ).toBeInTheDocument();
-  expect(
-    screen.queryByRole("button", { name: "Cadastro pessoal" }),
-  ).not.toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Bruno Silva" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Cadastro pessoal" })).not.toBeInTheDocument();
 });
-it("usuário sem USUARIO_VER abre somente a si via perfil, sem buscar equipe ou catálogos protegidos", async () => {
-  mocks.access = { canSeeConfigEquipe: false };
-  mocks.buscarPerfil.mockResolvedValue({
-    id: "owner-user",
-    nomeCompleto: "Ana Pessoal",
-    telefone: "11987654321",
-  });
+
+it("sem permissão de equipe, 'me' abre a própria ficha pelo perfil: uma leitura, nenhuma chamada de rede e sem 'Editar pessoa'", async () => {
+  mocks.access = { ...mocks.access, canSeeConfigEquipe: false };
+  mocks.buscarPerfil.mockResolvedValue({ id: "pf-1", nomeCompleto: "Ana Dono", cargoNome: "Dentista" });
   montar({}, "/equipe/me");
-  expect(
-    await screen.findByRole("heading", { name: "Ana Pessoal" }),
-  ).toBeInTheDocument();
-  expect(
-    screen.getByRole("button", { name: "Cadastro pessoal" }),
-  ).toBeInTheDocument();
-  expect(mocks.buscarPerfil).toHaveBeenCalled();
+  expect(await screen.findByRole("heading", { name: "Ana Dono" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Cadastro pessoal" })).toBeInTheDocument();
+  expect(mocks.buscarPerfil).toHaveBeenCalledTimes(1);
   expect(fetch).not.toHaveBeenCalled();
-  expect(
-    screen.queryByRole("button", { name: "Editar pessoa" }),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Editar pessoa" })).not.toBeInTheDocument();
 });
-it("sem permissão de equipe não abre target de outro membro", async () => {
-  mocks.access = { canSeeConfigEquipe: false };
+
+it("sem permissão de equipe, o endereço de outra pessoa mostra o aviso e não chama nada", async () => {
+  mocks.access = { ...mocks.access, canSeeConfigEquipe: false };
   montar({}, "/equipe/member");
-  expect(
-    screen.getByText("Você não tem permissão para visualizar a equipe."),
-  ).toBeInTheDocument();
+  expect(await screen.findByText("Você não tem permissão para visualizar a equipe.")).toBeInTheDocument();
   expect(mocks.buscarPerfil).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
 });
 
 it("abre a folha 'Filtrar pessoas', filtra por status e agenda, e limpa filtros com badge reativo", async () => {
   const { container } = montar();
-  await screen.findByRole("button", { name: "Ver Bruno Silva" });
-
-  const filterBtn = screen.getByRole("button", { name: "Filtros" });
-  expect(filterBtn).toBeInTheDocument();
+  await screen.findByRole("button", { name: "Abrir ficha de Ana Dono" });
   expect(screen.queryByRole("dialog", { name: "Filtrar pessoas" })).not.toBeInTheDocument();
-
   // Abre a folha (portal no body, fora do container da tela)
-  fireEvent.click(filterBtn);
+  fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
   const folha = screen.getByRole("dialog", { name: "Filtrar pessoas" });
   expect(folha).toBeInTheDocument();
   expect(container.contains(folha)).toBe(false);
   expect(screen.getByRole("button", { name: "Ver 2 pessoas" })).toBeInTheDocument();
-
   // Marca Ativos
   fireEvent.click(within(folha).getByLabelText("Ativos"));
-  expect(filterBtn.querySelector(".filter-btn-count")).toHaveTextContent("1");
-
+  expect(container.querySelector(".filter-btn-count")).toHaveTextContent("1");
   // Filtra por Não atendem na agenda: só Ana Dono
   fireEvent.click(within(folha).getByLabelText("Não atendem"));
-  expect(filterBtn.querySelector(".filter-btn-count")).toHaveTextContent("2");
   expect(screen.getByRole("button", { name: "Ver 1 pessoa" })).toBeInTheDocument();
-
+  expect(container.querySelector(".filter-btn-count")).toHaveTextContent("2");
   // Fecha a folha com o botão Fechar filtros
   fireEvent.click(screen.getByRole("button", { name: "Fechar filtros" }));
   expect(screen.queryByRole("dialog", { name: "Filtrar pessoas" })).not.toBeInTheDocument();
-
-  // Verifica barra de filtros ativos
-  expect(screen.getByLabelText("Filtros ativos")).toBeInTheDocument();
-  expect(screen.getByText(/Status: Ativos/)).toBeInTheDocument();
-  expect(screen.getByText(/Agenda: Não atendem/)).toBeInTheDocument();
-
-  // Limpa individualmente status
-  fireEvent.click(screen.getByLabelText("Remover filtro de status"));
-  expect(screen.queryByText(/Status: Ativos/)).not.toBeInTheDocument();
-
-  // Limpa todos os filtros
+  // as pílulas dos filtros ligados aparecem na barra; cada uma tem o seu ✕
+  expect(screen.getByText("Status: Ativos")).toBeInTheDocument();
+  expect(screen.getByText("Agenda: Não atendem")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Remover filtro de ativos" }));
+  expect(screen.queryByText("Status: Ativos")).not.toBeInTheDocument();
+  expect(screen.getByText("Agenda: Não atendem")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Limpar todos" }));
-  expect(screen.queryByLabelText("Filtros ativos")).not.toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "Filtros ativos" })).not.toBeInTheDocument();
 });
 
-it("abre menu de ordenação e seleciona opções de ordenação", async () => {
+it("menu de ordenação: lista as cinco opções na ordem e cada escolha troca o rótulo do botão e fecha o menu", async () => {
   montar();
-  await screen.findByRole("button", { name: "Ver Bruno Silva" });
-
-  const sortBtn = screen.getByRole("button", { name: "Opções de ordenação" });
-  expect(sortBtn).toHaveTextContent("Hierarquia");
-
+  const sortBtn = await screen.findByRole("button", { name: "Opções de ordenação" });
   fireEvent.click(sortBtn);
+  expect(sortBtn).toHaveTextContent("Hierarquia");
   const menu = screen.getByRole("menu", { name: "Menu de ordenação" });
   expect(
     within(menu).getAllByRole("menuitem").map((i) => i.textContent.trim()),
@@ -676,13 +542,10 @@ it("abre menu de ordenação e seleciona opções de ordenação", async () => {
     expect.stringContaining("Perfil de acesso"),
     expect.stringContaining("Mais atendimentos"),
   ]);
-
-  // Seleciona Nome (Z–A)
-  fireEvent.click(screen.getByRole("menuitem", { name: /Nome \(Z–A\)/ }));
-  expect(screen.queryByRole("menu", { name: "Menu de ordenação" })).not.toBeInTheDocument();
+  // escolher uma opção fecha o menu e troca o rótulo do botão
+  fireEvent.click(within(menu).getByRole("menuitem", { name: /Nome \(Z–A\)/ }));
   expect(sortBtn).toHaveTextContent("Nome (Z–A)");
-
-  // Abre novamente e seleciona Perfil de acesso
+  expect(screen.queryByRole("menu", { name: "Menu de ordenação" })).not.toBeInTheDocument();
   fireEvent.click(sortBtn);
   fireEvent.click(screen.getByRole("menuitem", { name: /Perfil de acesso/ }));
   expect(sortBtn).toHaveTextContent("Perfil de acesso");
@@ -698,222 +561,116 @@ it("abre menu de ordenação e seleciona opções de ordenação", async () => {
 
 it("permite filtrar equipe usando os indicadores (cards) do topo", async () => {
   const { container } = montar();
-  await screen.findByRole("button", { name: "Ver Bruno Silva" });
-
+  await screen.findByRole("button", { name: "Abrir ficha de Ana Dono" });
   const grupo = screen.getByLabelText("Filtros rápidos de status");
   expect(grupo).toBeInTheDocument();
   // os botões rápidos (.quick-chip) saíram: o filtro vive nos indicadores
   expect(container.querySelector(".quick-chip")).toBeNull();
-
   // Clica no card "Ativos"
   const cardAtivos = within(grupo).getByRole("button", { name: /^ATIVOS/ });
   expect(cardAtivos).toHaveAttribute("aria-pressed", "false");
   fireEvent.click(cardAtivos);
-
   expect(cardAtivos).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByText(/Status: Ativos/)).toBeInTheDocument();
-
   // Clica de novo no mesmo card para desligar
   fireEvent.click(cardAtivos);
   expect(cardAtivos).toHaveAttribute("aria-pressed", "false");
-  expect(screen.queryByText(/Status: Ativos/)).not.toBeInTheDocument();
 });
 
 it("aplica filtros de forma acumulativa entre múltiplos indicadores e pílulas ativas", async () => {
   montar();
-  await screen.findByRole("button", { name: "Ver Bruno Silva" });
-
+  await screen.findByRole("button", { name: "Abrir ficha de Ana Dono" });
   const grupo = screen.getByLabelText("Filtros rápidos de status");
   const cardAtivos = within(grupo).getByRole("button", { name: /^ATIVOS/ });
   const cardAgenda = within(grupo).getByRole("button", { name: /ATENDEM NA AGENDA/ });
-
-  // 1. Clica em "Ativos"
   fireEvent.click(cardAtivos);
   expect(cardAtivos).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByText(/Status: Ativos/)).toBeInTheDocument();
-
-  // 2. Clica em "Atendem na agenda" sem desativar "Ativos" (acumulativo)
   fireEvent.click(cardAgenda);
   expect(cardAtivos).toHaveAttribute("aria-pressed", "true");
   expect(cardAgenda).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByText(/Status: Ativos/)).toBeInTheDocument();
-  expect(screen.getByText(/Agenda: Atendem/)).toBeInTheDocument();
-
-  // 3. Remove a pílula de "Status: Ativos" via botão ✕
-  const removeStatusBtn = screen.getByRole("button", { name: "Remover filtro de status" });
-  fireEvent.click(removeStatusBtn);
-  expect(screen.queryByText(/Status: Ativos/)).not.toBeInTheDocument();
+  // tirar a pílula de Ativos deixa só o filtro de agenda
+  fireEvent.click(screen.getByRole("button", { name: "Remover filtro de ativos" }));
   expect(cardAtivos).toHaveAttribute("aria-pressed", "false");
-  // "Agenda: Atendem" continua ativo!
   expect(cardAgenda).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByText(/Agenda: Atendem/)).toBeInTheDocument();
-
-  // 4. Limpar todos limpa o que restava
-  const clearBtn = screen.getByRole("button", { name: "Limpar todos" });
-  fireEvent.click(clearBtn);
-  expect(screen.queryByText(/Agenda: Atendem/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Limpar todos" }));
   expect(cardAgenda).toHaveAttribute("aria-pressed", "false");
 });
 
-it("abre a ficha do usuário ao clicar em qualquer lugar do bloco retangular da linha", async () => {
+it("clicar no bloco da linha abre a ficha da pessoa", async () => {
   montar();
-  await screen.findByRole("button", { name: "Ver Bruno Silva" });
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir ficha de Bruno Silva" }));
+  expect(await screen.findByRole("heading", { name: "Bruno Silva" })).toBeInTheDocument();
+  expect(ultimoRoteador().state.location.pathname).toBe("/equipe/member");
+});
 
-  const row = screen.getByRole("button", { name: "Abrir ficha de Bruno Silva" });
-  expect(row).toBeInTheDocument();
-
-  // Clica no elemento da linha (bloco retangular)
-  fireEvent.click(row);
+it("clicar na célula do perfil da linha também abre a ficha", async () => {
+  montar();
+  const linha = await screen.findByRole("button", { name: "Abrir ficha de Bruno Silva" });
+  fireEvent.click(linha.querySelector(".c-pf"));
   expect(await screen.findByRole("heading", { name: "Bruno Silva" })).toBeInTheDocument();
 });
 
-it("abre a ficha do usuário ao clicar na badge de perfil dentro da linha", async () => {
+it("Enter na linha abre a ficha", async () => {
   montar();
-  await screen.findByRole("button", { name: "Ver Bruno Silva" });
-
-  const row = screen.getByRole("button", { name: "Abrir ficha de Bruno Silva" });
-  const badgeElement = row.querySelector(".c-pf");
-  expect(badgeElement).toBeInTheDocument();
-
-  fireEvent.click(badgeElement);
+  const linha = await screen.findByRole("button", { name: "Abrir ficha de Bruno Silva" });
+  fireEvent.keyDown(linha, { key: "Enter" });
   expect(await screen.findByRole("heading", { name: "Bruno Silva" })).toBeInTheDocument();
 });
 
-it("abre a ficha do usuário via teclado com tecla Enter no bloco retangular", async () => {
+it("clicar no link de WhatsApp não abre a ficha e a lista continua", async () => {
   montar();
-  await screen.findByRole("button", { name: "Ver Bruno Silva" });
-
-  const row = screen.getByRole("button", { name: "Abrir ficha de Bruno Silva" });
-  fireEvent.keyDown(row, { key: "Enter" });
-  expect(await screen.findByRole("heading", { name: "Bruno Silva" })).toBeInTheDocument();
+  const link = await screen.findByRole("link", { name: "Conversar com Bruno Silva no WhatsApp" });
+  link.addEventListener("click", (e) => e.preventDefault()); // o jsdom não navega
+  fireEvent.click(link);
+  expect(screen.queryByRole("heading", { name: "Bruno Silva" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Abrir ficha de Bruno Silva" })).toBeInTheDocument();
 });
 
-it("não abre a ficha do usuário ao clicar no botão do WhatsApp", async () => {
-  montar();
-  await screen.findByRole("button", { name: "Ver Bruno Silva" });
-
-  const row = screen.getByRole("button", { name: "Abrir ficha de Bruno Silva" });
-  const waLink = row.querySelector("a.ib");
-  if (waLink) {
-    fireEvent.click(waLink);
-    // Não deve navegar para a ficha
-    expect(screen.queryByRole("heading", { name: "Bruno Silva" })).not.toBeInTheDocument();
-    // A lista de equipe deve permanecer visível
-    expect(screen.getByRole("button", { name: "Ver Bruno Silva" })).toBeInTheDocument();
-  }
-});
-
-it("renderiza o botão 'Adicionar membros' antes de 'Editar perfil' e abre o modal de vinculação ao clicar", async () => {
+it("escolher o perfil Clínico: 'Adicionar membros' vem antes de 'Usar como base' e o diálogo não lista o Dono", async () => {
   const { container } = montar();
-  await screen.findByRole("button", { name: "Ver Bruno Silva" });
-
-  // Seleciona o perfil "Clínico" no container .pchips
-  const pchips = container.querySelector(".pchips");
-  const profileButton = Array.from(pchips.querySelectorAll("button")).find((b) =>
-    b.textContent.includes("Clínico"),
-  );
-  expect(profileButton).toBeTruthy();
-  fireEvent.click(profileButton);
-
-  // O cabeçalho do perfil selecionado deve exibir "Adicionar membros"
-  const addMembersBtn = await screen.findByRole("button", {
-    name: /Adicionar membros/i,
-  });
-  expect(addMembersBtn).toBeInTheDocument();
-
-  // Verifica que existe o botão de editar ou usar como base
-  const actionBtn = screen.getByRole("button", {
-    name: /(Editar perfil|Usar como base)/i,
-  });
-  expect(actionBtn).toBeInTheDocument();
-
-  // Verifica que "Adicionar membros" precede o botão de edição na ordem do DOM
-  expect(
-    addMembersBtn.compareDocumentPosition(actionBtn) &
-    Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
-
-  // Clica em "Adicionar membros"
-  fireEvent.click(addMembersBtn);
-
-  // Modal deve abrir com o título e lista de membros elegíveis (excluindo Dono)
-  expect(screen.getByRole("dialog")).toBeInTheDocument();
-  expect(
-    screen.getByRole("heading", { name: "Adicionar Membros ao Perfil" }),
-  ).toBeInTheDocument();
-  expect(screen.queryByText("Ana Dono")).not.toBeInTheDocument();
+  await screen.findByRole("button", { name: "Abrir ficha de Ana Dono" });
+  fireEvent.click(within(container.querySelector(".pcw")).getByRole("button", { name: /^Clínico/ }));
+  const faixa = await screen.findByRole("region", { name: "Perfil Clínico" });
+  const adicionar = within(faixa).getByRole("button", { name: "Adicionar membros" });
+  const base = within(faixa).getByRole("button", { name: "Usar como base" });
+  expect(adicionar.compareDocumentPosition(base) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(adicionar);
+  const dialogo = screen.getByRole("dialog", { name: "Adicionar Membros ao Perfil" });
+  expect(within(dialogo).getByText("Bruno Silva")).toBeInTheDocument();
+  expect(within(dialogo).queryByText("Ana Dono")).not.toBeInTheDocument();
 });
 
-
-
-it("abre a ficha do perfil ao clicar no rail, e fechar a ficha (✕) remove o banner e o filtro", async () => {
+it("o perfil Clínico do trilho abre a faixa e a pílula; o ✕ da faixa remove as duas", async () => {
   const { container } = montar();
-  await screen.findByRole("button", { name: "Ver Bruno Silva" });
-
-  // Clica no perfil "Clínico" no Rail lateral
-  const railItems = container.querySelectorAll(".rail .rit");
-  const clinicoItem = Array.from(railItems).find((item) =>
-    item.textContent.includes("Clínico"),
-  );
-  expect(clinicoItem).toBeTruthy();
-  fireEvent.click(clinicoItem);
-
-  // A ficha .pban deve estar visível
-  const pban = container.querySelector(".pban");
-  expect(pban).toBeInTheDocument();
-  expect(pban).toHaveTextContent("Clínico");
-
-  // Barra de pílulas deve exibir filtro ativo do perfil
-  expect(screen.getByText(/Perfil: Clínico/)).toBeInTheDocument();
-
-  // Clica no botão de fechar (✕) da ficha
-  const closePbanBtn = screen.getByRole("button", {
-    name: "Fechar ficha do perfil e remover filtro",
-  });
-  expect(closePbanBtn).toBeInTheDocument();
-  fireEvent.click(closePbanBtn);
-
-  // Banner recolhe e filtro é removido
-  expect(container.querySelector(".pban")).toBeNull();
-  expect(screen.queryByText(/Perfil: Clínico/)).not.toBeInTheDocument();
+  await screen.findByRole("button", { name: "Abrir ficha de Ana Dono" });
+  fireEvent.click(within(container.querySelector(".rail")).getByRole("button", { name: /^Clínico/ }));
+  const faixa = await screen.findByRole("region", { name: "Perfil Clínico" });
+  expect(screen.getByText("Perfil: Clínico")).toBeInTheDocument();
+  fireEvent.click(within(faixa).getByRole("button", { name: "Fechar ficha do perfil e remover filtro" }));
+  expect(screen.queryByRole("region", { name: "Perfil Clínico" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Perfil: Clínico")).not.toBeInTheDocument();
 });
 
 it("abre a janela 'Todos os perfis de acesso', permite busca, fixar/desafixar perfil no rail e abrir ficha", async () => {
   const { container } = montar();
-  await screen.findByRole("button", { name: "Ver Bruno Silva" });
-
-  // Clica no botão de ver todos os perfis
-  const seeAllBtn = screen.getByRole("button", {
-    name: /Ver todos os \d+ perfis/i,
+  await screen.findByRole("button", { name: "Abrir ficha de Ana Dono" });
+  fireEvent.click(screen.getByRole("button", { name: "Todos os perfis (2)" }));
+  // a busca pelo nome deixa uma linha só
+  fireEvent.change(screen.getByLabelText("Buscar perfil na lista completa"), {
+    target: { value: "Clínico" },
   });
-  expect(seeAllBtn).toBeInTheDocument();
-  fireEvent.click(seeAllBtn);
-
-  // Modal aberto
-  const modal = screen.getByRole("dialog", {
+  expect(document.querySelectorAll(".modal-perfil-name")).toHaveLength(1);
+  const janela = screen.getByRole("dialog", {
     name: "Todos os perfis de acesso",
   });
-  expect(modal).toBeInTheDocument();
-
-  // Testa busca no modal
-  const searchInput = screen.getByLabelText("Buscar perfil na lista completa");
-  fireEvent.change(searchInput, { target: { value: "Clínico" } });
-  expect(modal.querySelector(".modal-perfil-name")).toHaveTextContent("Clínico");
-
-  // Testa fixar/desafixar
-  const pinBtn = screen.getByRole("button", { name: /Fixar Clínico|Desafixar Clínico/i });
-  expect(pinBtn).toBeInTheDocument();
+  const pinBtn = within(janela).getByRole("button", { name: /^(Fixar|Desafixar) Clínico$/ });
   const estavaFixado = /^Desafixar/.test(pinBtn.getAttribute("aria-label"));
   fireEvent.click(pinBtn);
   expect(
     screen.getByRole("button", { name: estavaFixado ? "Fixar Clínico" : "Desafixar Clínico" }),
   ).toBeInTheDocument();
-
   // Clica em "Ver ficha de Clínico" para abrir a ficha do perfil
   const fichaBtn = screen.getByRole("button", { name: "Ver ficha de Clínico" });
   fireEvent.click(fichaBtn);
-
-  // Modal fecha e ficha abre na tela principal
   expect(screen.queryByRole("dialog", { name: "Todos os perfis de acesso" })).not.toBeInTheDocument();
   expect(container.querySelector(".pban")).toHaveTextContent("Clínico");
 });
@@ -926,8 +683,8 @@ const catalogo7 = [1, 2, 3, 4, 5, 6].map((n) => ({
   nome: `Função ${n}`,
 }));
 const perfis7 = [
+  { id: "dono", nome: "Dono", codigo: "DONO" },
   { id: "sec3", nome: "Secretaria-3" },
-  { id: "dono", codigo: "DONO", nome: "Dono" },
   { id: "clin", nome: "Profissional Clínico" },
   { id: "sec1", nome: "Secretaria-1" },
   { id: "adm", nome: "Administrador" },
@@ -953,18 +710,18 @@ const ordem7 = [
   "Secretaria-3",
 ];
 function mockSetePerfis() {
-  const original = fetch.getMockImplementation();
-  fetch.mockImplementation(async (url, options) => {
+  fetch.mockImplementation(async (url) => {
     const u = String(url);
-    const id = u.match(/perfis-acesso\/([^/]+)\/permissoes/);
+    const id = u.match(/\/perfis-acesso\/([^/]+)\/permissoes$/);
     if (id) return { ok: true, json: async () => funcoes7[id[1]] || [] };
     if (u.endsWith("/perfis-acesso"))
       return { ok: true, json: async () => perfis7 };
     if (u.endsWith("/permissoes"))
       return { ok: true, json: async () => catalogo7 };
-    return original(url, options);
+    return { ok: true, json: async () => [] };
   });
 }
+
 const nomesBarra = (container) =>
   [...container.querySelectorAll(".pcw button .nm")].map((n) => n.textContent);
 
@@ -1075,9 +832,9 @@ it("janela 'Todos os perfis de acesso' não oferece Criar perfil sem canEditConf
 });
 
 it("cartão do Dono escolhido na barra: ligar 'Aparecer na agenda' faz PUT com apareceNaAgenda:true", async () => {
-  mockOwnerAgendaCatalog();
+  simularRede({ catalogo: catalogoAgendaDono, funcoesPorPerfil: { dono: [] } });
   const { container } = montar();
-  await screen.findByRole("button", { name: "Ver Bruno Silva" });
+  await screen.findAllByRole("button", { name: /^Dono/ });
   const chipDono = [...container.querySelectorAll(".pcw button")].find((b) =>
     b.textContent.includes("Dono"),
   );
@@ -1088,8 +845,8 @@ it("cartão do Dono escolhido na barra: ligar 'Aparecer na agenda' faz PUT com a
   fireEvent.click(toggle);
   await waitFor(() =>
     expect(mocks.update).toHaveBeenCalledWith("owner", {
-      usuarioId: "owner-user",
-      roleId: "dentista",
+      usuarioId: "u-owner",
+      roleId: "r-den",
       apareceNaAgenda: true,
     }),
   );
@@ -1105,7 +862,7 @@ const catalogoO3 = [
   { permissaoId: "f5", codigo: "AGENDA_APARECER", nome: "Aparecer na agenda", moduloCodigo: "AGENDA" },
 ];
 const perfisO3 = [
-  { id: "dono", codigo: "DONO", nome: "Dono" },
+  { id: "dono", nome: "Dono", codigo: "DONO" }, // 4 funções (todas), usada por Ana
   { id: "ger", nome: "Gerente" }, // 3 funções, ninguém usa
   { id: "rec", nome: "Recepção" }, // 2 funções
   { id: "aux", nome: "Auxiliar" }, // 1 função
@@ -1339,7 +1096,7 @@ it("Ordem: 'Perfil de acesso (A–Z)' do menu marca a coluna Perfil de acesso co
 
 it("Item 3 (onda 1): os rotulos .kpi-label dos cartoes existem (5) e nenhum tem classe truncate", async () => {
   const { container } = montar();
-  await screen.findByRole("button", { name: "Ver Bruno Silva" });
+  await screen.findByRole("button", { name: "Abrir ficha de Ana Dono" });
   const rotulos = container.querySelectorAll(".kpis .kpi .kpi-label");
   expect(rotulos).toHaveLength(5); // sinal positivo
   rotulos.forEach((r) => {

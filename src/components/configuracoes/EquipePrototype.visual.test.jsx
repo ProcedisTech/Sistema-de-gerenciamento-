@@ -1,151 +1,166 @@
-/* global process */
+// Passeio completo pela Gestão de equipe com o servidor falso: barra de perfis, fichas, convite e auditoria.
+// Para guardar o HTML de cada etapa, rode com VITE_EQUIPE_VISUAL_DIR apontando para uma pasta.
+import fs from "node:fs";
+import path from "node:path";
 import React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
-  screen,
-  fireEvent,
   cleanup,
+  fireEvent,
+  screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import { writeFileSync } from "node:fs";
 import fixtures from "../../test/fixtures/equipePrototype.json";
 import { GestaoUsuariosView } from "./GestaoUsuariosView";
+import { setOrgId } from "../../services/api";
+import { PERMISSOES } from "../../constants/permissoes";
+import { papelDe } from "../../hooks/usePapel";
+import { assentarMuito } from "../../test/consulta/appConsulta.jsx";
+import {
+  ORG_ID,
+  ROLE_USER_ID,
+  criarServidorEncerrarFalso,
+} from "../../test/encerrar/servidorEncerrarFalso.js";
 import { montarComRoteador } from "../../test/rotas/montarComRoteador.jsx";
-vi.mock("../../contexts/OrgContext", () => ({
-  useOrg: () => ({ roleUserId: "dono-0" }),
+// O que as telas leem do contexto e do toast fica nesta bancada; o teste troca os valores no beforeEach.
+const bancada = vi.hoisted(() => ({ org: null, papel: null, toast: null }));
+vi.mock("../../lib/supabaseClient.js", async () =>
+  (
+    await import("../../test/encerrar/servidorEncerrarFalso.js")
+  ).supabaseFalso(),
+);
+vi.mock("../../contexts/OrgContext", async (importOriginal) => ({
+  ...(await importOriginal()),
+  useOrg: () => bancada.org,
 }));
 vi.mock("../../contexts/useToast.js", () => ({
-  useToast: () => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }),
+  useToast: () => bancada.toast,
 }));
 vi.mock("../../hooks/usePapel", async (importOriginal) => ({
   ...(await importOriginal()),
-  usePapel: () => ({
-    canSeeConfigEquipe: true,
-    canCreateUsers: true,
-    canManageUsers: true,
-    canDeleteUsers: true,
-    canSeeConfigPerfil: true,
-    canEditConfigPerfil: true,
-    canSeeConfigAuditoria: true,
-    canExportPdf: true,
-    canSeeAgenda: true,
-    canSeeAgendaMulti: true,
-  }),
+  usePapel: () => bancada.papel,
 }));
-vi.mock("../hooks/useAgoraDaClinica.js", () => ({
-  useAgoraDaClinica: () => ({
-    hojeIso: "2026-10-01",
-    fuso: "America/Sao_Paulo",
-  }),
-}));
-vi.mock("../../hooks/useEstadosCivis.js", () => ({
-  useEstadosCivis: () => ({ estadosCivis: [], loading: false }),
-}));
-vi.mock("../../services/api", () => ({
-  authHeadersForFetch: async () => ({}),
-  configuracoesClinicaApi: { buscar: async () => ({}) },
-  clinicaApi: { buscar: async () => ({ nome: "Clínica Aurora", cnpj: "11222333000181" }) },
-  agendasApi: {
-    byRange: async () => [
-      {
-        id: "fixture-agenda",
-        profissionalRoleUserId: "prof-0",
-        pacienteId: "fixture-paciente",
-        pacienteNome: "Paciente ilustrativo",
-        dataAgendamento: "2026-10-01",
-        horaInicio: "10:00",
-        horaFim: "10:30",
-        statusCodigo: "REALIZADO",
-        catalogoProcedimentoNome: "Procedimento ilustrativo",
-      },
-    ],
-  },
-  disponibilidadeApi: { buscar: async () => [] },
-  pacientesApi: { listInativos: async () => ({ content: [] }), list: async () => ({ content: [] }) },
-  equipeApi: { list: async () => fixtures.people },
-  auditoriaApi: {
-    list: async () => ({
-      content: [
-        {
-          id: "fixture-audit",
-          roleUserId: "sec1-0",
-          nomeUsuario: "Eduarda Prado",
-          criadoEm: "2026-10-01T13:00:00Z",
-          acao: "PACIENTE_EDITAR",
-          entidade: "PACIENTE",
-          descricao: "Alteração ilustrativa",
-          suspeito: true,
-          dadosAntigos: '{"nome":"Antes"}',
-          dadosNovos: '{"nome":"Depois"}',
-        },
-      ],
-      totalElements: 1,
-    }),
-  },
-  getApiErrorDetail: () => "",
-  getApiErrorToastMessage: (_, msg) => msg,
-}));
-vi.mock("../hooks/useFusoClinica", () => ({
-  useFusoClinica: () => ({ fuso: "America/Sao_Paulo" }),
-}));
-vi.mock("../../config/apiEnv", () => ({ resolveApiUrl: (p) => p }));
-const exportView = (name) => {
-  if (!process.env.PROTOTYPE_VISUAL_EXPORT) return;
-  const styles = [
-    "/src/styles/index.css",
-    ...[
-      "equipePrototypeBase",
-      "gestaoEquipe",
-      "equipePessoa",
-      "gestaoPerfilEditor",
-      "invitePrototype",
-      "auditoria",
-    ].map((n) => `/src/components/configuracoes/${n}.css`),
-  ];
-  writeFileSync(
-    `public/__visual-${name}.html`,
-    `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${styles.map((s) => `<link rel="stylesheet" href="${s}">`).join("")}<style>body{margin:0;background:#f8fafc}.evidence-main{padding:24px 32px;min-width:0}@media(max-width:767px){.evidence-main{padding:16px}}.prototype-perfil-editor .sticky-sum{left:0}</style><body><main class="evidence-main">${document.body.innerHTML}</main></body></html>`,
+
+// A tela conta todas as funções do catálogo, menos AGENDA_APARECER.
+const TOTAL = fixtures.catalog.filter(
+  (p) => p.codigo !== "AGENDA_APARECER",
+).length;
+const PASTA_CAPTURA = import.meta.env.VITE_EQUIPE_VISUAL_DIR;
+const capturar = (etapa) => {
+  if (!PASTA_CAPTURA) return;
+  fs.mkdirSync(PASTA_CAPTURA, { recursive: true });
+  fs.writeFileSync(
+    path.join(PASTA_CAPTURA, `${etapa}.html`),
+    document.documentElement.outerHTML,
   );
 };
+
+const registrosAuditoria = [
+  {
+    id: "aud-1",
+    roleUserId: fixtures.people[0].id,
+    nomeUsuario: "Helena Barros",
+    criadoEm: "2026-11-20T14:05:00Z",
+    acao: "USUARIO_CRIAR",
+    suspeito: false,
+    entidade: "USUARIO",
+    descricao: "Convite enviado para a recepção",
+  },
+  {
+    id: "aud-2",
+    roleUserId: fixtures.people[3].id,
+    nomeUsuario: "Caio Mendonça",
+    criadoEm: "2026-11-21T09:40:00Z",
+    acao: "PACIENTE_EDITAR",
+    suspeito: true,
+    entidade: "PACIENTE",
+    descricao: "Cadastro alterado fora do expediente",
+  },
+];
+
+let servidor;
 beforeEach(() => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url) => ({
-      ok: true,
-      json: async () => {
-        const u = String(url);
-        const id = u.match(/perfis-acesso\/([^/]+)\/permissoes/);
-        if (id) return fixtures.permissions[id[1]] || [];
-        if (u.endsWith("/equipe")) return fixtures.people;
-        if (u.endsWith("/roles"))
-          return [
-            { id: "recepcao", nome: "RECEPCIONISTA" },
-            { id: "dentista", nome: "DENTISTA" },
-          ];
-        if (u.endsWith("/perfis-acesso")) return fixtures.profiles;
-        if (u.endsWith("/permissoes")) return fixtures.catalog;
-        return [];
-      },
-    })),
-  );
+  const permissoes = Object.values(PERMISSOES);
+  bancada.org = {
+    orgId: ORG_ID,
+    roleUserId: ROLE_USER_ID,
+    papel: "DONO",
+    permissoes,
+    fusoHorario: "America/Sao_Paulo",
+    contextStatus: "ready",
+    setOrgId() {},
+    setPapel() {},
+    setPermissoes() {},
+    recarregarContextoOrg() {},
+  };
+  bancada.papel = papelDe({
+    papel: "DONO",
+    permissoes,
+    roleUserId: ROLE_USER_ID,
+  });
+  bancada.toast = {
+    toast: vi.fn(),
+    success: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    info: vi.fn(),
+    dismiss: vi.fn(),
+  };
+  servidor = criarServidorEncerrarFalso({
+    permissoes,
+    rotas: [
+      ["GET", /^\/api\/v1\/equipe$/, () => fixtures.people],
+      ["GET", /^\/api\/v1\/perfis-acesso$/, () => fixtures.profiles],
+      ["GET", /^\/api\/v1\/permissoes$/, () => fixtures.catalog],
+      ["GET", /^\/api\/v1\/dimensoes\/(roles|especialidades)$/, () => []],
+      [
+        "GET",
+        /^\/api\/v1\/perfis-acesso\/[^/]+\/permissoes$/,
+        ({ path: rota }) => fixtures.permissions[rota.split("/")[4]] ?? [],
+      ],
+      [
+        "GET",
+        /^\/api\/v1\/auditoria$/,
+        () => ({
+          content: registrosAuditoria,
+          totalElements: registrosAuditoria.length,
+        }),
+      ],
+    ],
+  });
+  vi.stubGlobal("fetch", servidor.fetchFalso);
+  setOrgId(ORG_ID);
 });
 afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
+  setOrgId(null);
 });
-it("reproduz o painel com dados do HTML e conserva rascunho durante o editor", async () => {
+
+const clicarAguardando = async (alvo) => {
+  fireEvent.click(alvo);
+  await assentarMuito(2);
+};
+
+it("percorre barra de perfis, fichas, convite e auditoria sem gravar nada no servidor", async () => {
   montarComRoteador(<GestaoUsuariosView />, { caminho: "/equipe" });
-  await screen.findByRole("button", { name: "Ver Eduarda Prado" });
+  await screen.findByText("Helena Barros");
   await waitFor(() =>
-    expect(document.querySelector(".rail").textContent).toMatch(/2 de 52/),
+    expect(document.querySelector(".rail").textContent).toMatch(
+      new RegExp(`2 de ${TOTAL}`),
+    ),
   );
-  const rail = document.querySelector(".rail");
-  expect([...rail.querySelectorAll(".rgl")]).toHaveLength(0);
+  capturar("01-barra");
+  expect(
+    document.querySelector(".rail [role='grid'], .rail [role='gridcell']"),
+  ).toBeNull();
   // Ordem de hierarquia (Dono; depois mais funções, sem AGENDA_APARECER; empate pelo nome pt-BR):
-  // Dono, Administrador 52, Sócio / Investidor 52, Profissional Clínico 40,
+  // Dono, Administrador e Sócio / Investidor (total do catálogo), Profissional Clínico 40,
   // Secretaria-3 13, Secretaria-2 7, Secretaria-1 2
-  expect([...rail.querySelectorAll(".dot")].map((n) => n.className)).toEqual([
+  let rail = document.querySelector(".rail");
+  expect(
+    Array.from(rail.querySelectorAll(".rit .dot")).map((d) => d.className),
+  ).toEqual([
     "dot all",
     "dot dono",
     "dot tpl",
@@ -156,7 +171,7 @@ it("reproduz o painel com dados do HTML e conserva rascunho durante o editor", a
     "dot cli",
   ]);
   expect(
-    [...rail.querySelectorAll(".rit .nm b")].map((n) => n.textContent),
+    Array.from(rail.querySelectorAll(".rit .nm b")).map((b) => b.textContent),
   ).toEqual([
     "Toda a equipe",
     "Dono",
@@ -167,83 +182,127 @@ it("reproduz o painel com dados do HTML e conserva rascunho durante o editor", a
     "Secretaria-2",
     "Secretaria-1",
   ]);
-  exportView("equipe");
-  fireEvent.click(within(rail).getByRole("button", { name: /Dono.*52 de 52/ }));
-  exportView("dono");
-  expect(document.querySelector(".gauge b").textContent.replace(/\s+/g, " ")).toBe("52 de 52 funções");
+  capturar("02-rotulos");
   fireEvent.click(
-    within(rail).getByRole("button", { name: /Administrador.*52 de 52/ }),
+    within(rail).getByRole("button", {
+      name: new RegExp(`Dono.*${TOTAL} de ${TOTAL}`),
+    }),
   );
-  exportView("modelo");
-  fireEvent.click(within(rail).getByRole("button", { name: /Toda a equipe/ }));
+  await assentarMuito(2);
+  capturar("03-dono");
+  expect(
+    document.querySelector(".gauge b").textContent.replace(/\s+/g, " "),
+  ).toBe(`${TOTAL} de ${TOTAL} funções`);
   fireEvent.click(
-    screen.getByRole("button", { name: "Ver Profissional Clínico 1" }),
+    within(rail).getByRole("button", {
+      name: new RegExp(`Administrador.*${TOTAL} de ${TOTAL}`),
+    }),
   );
-  exportView("profissional");
-  for (const name of [
+  await assentarMuito(2);
+  capturar("04-modelo");
+  rail = document.querySelector(".rail");
+  await clicarAguardando(
+    within(rail).getByRole("button", { name: /Toda a equipe/ }),
+  );
+  await clicarAguardando(
+    within(rail).getByRole("button", { name: /Secretaria-3/ }),
+  );
+  await screen.findByRole("heading", { name: "Secretaria-3" });
+  capturar("05-perfil-clinica");
+  await clicarAguardando(screen.getByRole("button", { name: "Editar perfil" }));
+  await screen.findByRole("heading", { name: "Editar perfil: Secretaria-3" });
+  for (const area of [
+    "Agenda",
+    "Pacientes",
+    "Atendimento",
+    "Prontuário",
+    "Documentos",
+  ]) {
+    expect(
+      await screen.findByRole("radiogroup", { name: `Nível em ${area}` }),
+    ).toBeInTheDocument();
+    capturar(`06-editor-${area}`);
+  }
+  await clicarAguardando(
+    screen.getByRole("button", { name: /Gestão de Equipe/ }),
+  );
+  rail = document.querySelector(".rail");
+  fireEvent.click(
+    within(rail).getByRole("button", {
+      name: new RegExp(`Secretaria-1.*2 de ${TOTAL}`),
+    }),
+  );
+  await assentarMuito(2);
+  capturar("07-perfil-personalizado");
+  await clicarAguardando(
+    await screen.findByRole("button", { name: /Abrir ficha de Nádia Peixoto/ }),
+  );
+  await screen.findByRole("tablist", { name: "Informações da pessoa" });
+  for (const aba of [
     "Agenda",
     "Atendimentos",
     "Pacientes",
     "Acesso",
     "Histórico",
   ]) {
-    fireEvent.click(screen.getByRole("tab", { name, exact: true }));
-    exportView("profissional-" + name.toLowerCase());
+    await clicarAguardando(screen.getByRole("tab", { name: aba, exact: true }));
+    expect(screen.getByRole("tab", { name: aba, exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    capturar(`08-pessoa-${aba}`);
   }
-  fireEvent.click(
-    screen
-      .getAllByRole("button", { name: "Gestão de Equipe", exact: true })
-      .at(-1),
+  await clicarAguardando(
+    screen.getByRole("button", { name: /Gestão de Equipe/ }),
   );
-
-  fireEvent.click(
-    within(rail).getByRole("button", { name: /Secretaria-1.*2 de 52/ }),
+  await clicarAguardando(
+    await screen.findByRole("button", { name: "Convidar pessoa" }),
   );
-  exportView("perfil-personalizado");
-  fireEvent.click(screen.getByRole("button", { name: "Ver Eduarda Prado" }));
-  exportView("pessoa");
-  for (const name of [
-    "Agenda",
-    "Atendimentos",
-    "Pacientes",
-    "Acesso",
-    "Histórico",
-  ]) {
-    fireEvent.click(screen.getByRole("tab", { name, exact: true }));
-    exportView("pessoa-" + name.toLowerCase());
-  }
-  fireEvent.click(
-    screen
-      .getAllByRole("button", { name: "Gestão de Equipe", exact: true })
-      .at(-1),
-  );
-  fireEvent.click(
-    screen.getByRole("button", { name: "Convidar pessoa", exact: true }),
-  );
-  fireEvent.change(screen.getByLabelText("Nome Completo"), {
-    target: { value: "Rascunho preservado" },
+  fireEvent.change(await screen.findByLabelText("Nome Completo"), {
+    target: { value: "Pessoa Rascunho" },
   });
   fireEvent.change(screen.getByLabelText("Perfil de acesso"), {
-    target: { value: "sec1" },
+    target: { value: "prof" },
   });
-  await screen.findByRole("group", { name: "Módulos do perfil" });
-  exportView("convite");
-  expect(screen.getByLabelText("Nome Completo")).toHaveValue(
-    "Rascunho preservado",
+  const modulos = await screen.findByRole("group", {
+    name: "Módulos do perfil",
+  });
+  capturar("09-convite");
+  await clicarAguardando(
+    within(modulos).getByRole("button", { name: /^Agenda/ }),
   );
-  expect(screen.getByLabelText("Perfil de acesso")).toHaveValue("sec1");
-  fireEvent.click(screen.getByRole("button", { name: "Fechar convite" }));
+  expect(screen.getByLabelText("Nome Completo")).toHaveValue("Pessoa Rascunho");
+  expect(screen.getByLabelText("Perfil de acesso")).toHaveValue("prof");
+  await clicarAguardando(screen.getByRole("button", { name: "Cancelar" }));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "Convidar pessoa" }),
+    ).toBeNull(),
+  );
   cleanup();
   montarComRoteador(<GestaoUsuariosView />, { caminho: "/equipe/auditoria" });
-  await screen.findByRole("button", { name: /Ver detalhes:/ });
-  exportView("auditoria");
-  fireEvent.click(screen.getByRole("button", { name: /Ver detalhes:/ }));
-  exportView("auditoria-detalhes");
-  fireEvent.click(screen.getByRole("button", { name: "Fechar detalhes", exact: true }));
-  fireEvent.click(screen.getByRole("button", { name: "Exportar / PDF", exact: true }));
-  expect(screen.getByRole("dialog", { name: "Relatório de auditoria" })).toBeInTheDocument();
-  exportView("auditoria-relatorio");
-  expect(
-    fetch.mock.calls.every(([, opts]) => !opts.method || opts.method === "GET"),
-  ).toBe(true);
-}, 15000);
+  const linhas = await screen.findAllByRole("button", {
+    name: /Ver detalhes:/,
+  });
+  expect(linhas).toHaveLength(registrosAuditoria.length);
+  capturar("10-auditoria");
+  await clicarAguardando(linhas[0]);
+  await screen.findByRole("dialog", { name: "Detalhes do registro" });
+  capturar("11-detalhes");
+  await clicarAguardando(
+    screen.getByRole("button", { name: "Fechar detalhes" }),
+  );
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "Detalhes do registro" }),
+    ).toBeNull(),
+  );
+  const exportar = screen.getByRole("button", { name: "Exportar / PDF" });
+  await waitFor(() => expect(exportar).toBeEnabled());
+  await clicarAguardando(exportar);
+  await screen.findByRole("dialog", { name: "Relatório de auditoria" });
+  capturar("12-relatorio");
+  expect(servidor.escritas).toEqual([]);
+  expect(servidor.leituras.length).toBeGreaterThan(0);
+  expect(bancada.toast.error).not.toHaveBeenCalled();
+}, 60000);

@@ -1,1476 +1,726 @@
-import React from "react";
-import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+// Convite de pessoa: comportamento da tela (formulário, perfil de acesso, validação, criação) e contrato dos ícones.
+import { createElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import {
-  render,
-  screen,
-  fireEvent,
-  waitFor,
-  cleanup,
-  within,
-  act,
-} from "@testing-library/react";
+  Building2,
+  CalendarCheck,
+  CalendarDays,
+  CalendarOff,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  FileText,
+  Info,
+  Lock,
+  PenLine,
+  Search,
+  Settings,
+  Shield,
+  ShieldCheck,
+  Sparkles,
+  Stethoscope,
+  UserCog,
+  Users,
+  X,
+} from "lucide-react";
+
+const mocks = vi.hoisted(() => ({
+  toast: { success: vi.fn(), error: vi.fn() },
+  signUp: vi.fn(),
+  equipeCreate: vi.fn(),
+}));
+
+vi.mock("../../contexts/useToast.js", () => ({ useToast: () => mocks.toast }));
+vi.mock("../hooks/useAgoraDaClinica.js", () => {
+  const relogio = { hojeIso: "2026-10-04" };
+  return { useAgoraDaClinica: () => relogio };
+});
+vi.mock("../../hooks/useEstadosCivis.js", () => {
+  const retorno = { estadosCivis: [{ id: "civil", nome: "Solteiro(a)" }], loading: false };
+  return { useEstadosCivis: () => retorno };
+});
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: () => ({ auth: { signUp: mocks.signUp } }),
+}));
+vi.mock("../../services/api", () => ({
+  equipeApi: { create: mocks.equipeCreate },
+  getApiErrorToastMessage: (err, padrao) => err?.message || padrao,
+  authHeadersForFetch: vi.fn(),
+}));
+
 import { InviteModal } from "./InviteModal";
 import PrototypeIcon from "./PrototypeIcon";
-import * as Lucide from "lucide-react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { setOrgId } from "../../services/api";
 
-// Regressão prevenida: consulta por módulo e edição de perfis respeitam a seleção e a autorização do convite.
+// Catálogo de 53 funções em 9 módulos; a da agenda "Aparecer na Agenda como Profissional" é a de id 10.
+function funcoes(modulo, prefixo, primeiroId, quantidade) {
+  return Array.from({ length: quantidade }, (_, i) => ({
+    permissaoId: primeiroId + i,
+    codigo: i === 0 ? `${prefixo}_VER` : `${prefixo}_FUNCAO_${i}`,
+    nome: i === 0 ? `Ver ${modulo}` : `Função ${i} de ${modulo}`,
+    modulo,
+  }));
+}
+const catalogo = [
+  { permissaoId: 1, codigo: "AGENDA_VER", nome: "Visualizar Agenda", modulo: "Agenda" },
+  { permissaoId: 2, codigo: "AGENDA_CRIAR", nome: "Criar Agendamento", modulo: "Agenda" },
+  { permissaoId: 3, codigo: "AGENDA_EDITAR", nome: "Editar Agendamento", modulo: "Agenda" },
+  { permissaoId: 4, codigo: "AGENDA_CANCELAR", nome: "Cancelar Agendamento", modulo: "Agenda" },
+  { permissaoId: 5, codigo: "AGENDA_CONFIRMAR", nome: "Confirmar Agendamento", modulo: "Agenda" },
+  { permissaoId: 6, codigo: "AGENDA_MULTI_VER", nome: "Ver múltiplas agendas", modulo: "Agenda" },
+  { permissaoId: 7, codigo: "AGENDA_TROCAR_PROFISSIONAL", nome: "Trocar Profissional", modulo: "Agenda" },
+  { permissaoId: 8, codigo: "AGENDA_BLOQUEIO_GERENCIAR", nome: "Gerenciar Bloqueios", modulo: "Agenda" },
+  { permissaoId: 9, codigo: "AGENDA_REMARCAR", nome: "Remarcar Agendamento", modulo: "Agenda" },
+  { permissaoId: 10, codigo: "AGENDA_APARECER", nome: "Aparecer na Agenda como Profissional", modulo: "Agenda" },
+  ...funcoes("Pacientes", "PACIENTE", 11, 12),
+  ...funcoes("Atendimento", "ATENDIMENTO", 23, 6),
+  ...funcoes("Prontuário", "PRONTUARIO", 29, 5),
+  ...funcoes("Documentos", "DOC", 34, 4),
+  ...funcoes("Catálogo", "CATALOGO", 38, 3),
+  ...funcoes("Equipe", "EQUIPE", 41, 7),
+  ...funcoes("Clínica", "CLINICA", 48, 3),
+  ...funcoes("Sistema", "SISTEMA", 51, 3),
+];
+// Do perfil Clínico: ver a agenda, aparecer na agenda e seis funções de pacientes.
+const IDS_DO_CLINICO = [1, 10, 11, 12, 13, 14, 15, 16];
 
-const toastMocks = {
-  error: vi.fn(),
-  success: vi.fn(),
-};
+const ROLES = [
+  { id: "dentista", nome: "DENTISTA" },
+  { id: "medico", nome: "MEDICO", perfilAcessoPadraoId: "clinico" },
+  { id: "recepcao", nome: "SECRETARIA", perfilAcessoPadraoId: "secretaria" },
+  { id: "outro", nome: "OUTRO", perfilAcessoPadraoId: "dono" },
+];
+const PERFIS = [
+  { id: "dono", nome: "Dono", codigo: "DONO" },
+  { id: "clinico", nome: "Clínico", codigo: "PROFISSIONAL_CLINICO" },
+  { id: "secretaria", nome: "Recepção", codigo: "SECRETARIA" },
+  { id: "custom", nome: "Perfil da clínica", organizacaoSaudeId: "org-1" },
+];
 
-vi.mock("../../contexts/useToast.js", () => ({
-  useToast: () => toastMocks,
-}));
-vi.mock("../hooks/useAgoraDaClinica.js", () => ({
-  useAgoraDaClinica: () => ({ hojeIso: "2026-10-04" }),
-}));
-vi.mock("../../hooks/useEstadosCivis.js", () => ({
-  useEstadosCivis: () => ({
-    estadosCivis: [{ id: "civil", nome: "Solteiro(a)" }],
-    loading: false,
-  }),
-}));
-vi.mock("@supabase/supabase-js", () => ({
-  createClient: vi.fn(() => ({
-    auth: {
-      signUp: vi.fn(async () => ({
-        data: {
-          user: { id: "usr_mock_123" },
-          session: { access_token: "mock_token" },
-        },
-        error: null,
-      })),
-    },
-  })),
-}));
+let fetchMock;
+const chamadas = (metodo, trecho) =>
+  fetchMock.mock.calls.filter(
+    ([url, init]) => (init?.method ?? "GET") === metodo && String(url).includes(trecho),
+  );
+const leituras = () => chamadas("GET", "/permissoes");
+const resposta = (dados, ok = true, status = 200) => ({ ok, status, json: async () => dados });
 
-// Catálogo canônico da V172, sem categorias ilustrativas do showcase.
-const catalog = [
-  [
-    "c0000000-0000-0000-0000-000000000101",
-    "AGENDA_VER",
-    "Visualizar Agenda",
-    "Agenda",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000102",
-    "AGENDA_CRIAR",
-    "Criar Agendamento",
-    "Agenda",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000103",
-    "AGENDA_EDITAR",
-    "Editar/Reagendar",
-    "Agenda",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000104",
-    "AGENDA_EXCLUIR",
-    "Cancelamento de Agendamento do Paciente",
-    "Agenda",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000001",
-    "AGENDA_BLOQUEIO_GERENCIAR",
-    "Gerenciar Bloqueios de Horário",
-    "Agenda",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000002",
-    "CONFIRMACAO_GERENCIAR",
-    "Gerenciar Confirmações",
-    "Agenda",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000017",
-    "AGENDA_MULTI_VER",
-    "Visualizar Grade de Todos os Profissionais",
-    "Agenda",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000018",
-    "AGENDA_PROPRIA_VER",
-    "Visualizar Agenda Própria",
-    "Agenda",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000019",
-    "AGENDA_FORA_DISP_ENCAIXAR",
-    "Encaixar Fora da Disponibilidade",
-    "Agenda",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000020",
-    "AGENDA_APARECER",
-    "Aparecer na Agenda como Profissional",
-    "Agenda",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000105",
-    "PACIENTE_VER",
-    "Ver Dados Cadastrais",
-    "Pacientes",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000106",
-    "PACIENTE_CRIAR",
-    "Cadastrar Paciente",
-    "Pacientes",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000107",
-    "PACIENTE_EDITAR",
-    "Editar Dados Cadastrais",
-    "Pacientes",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000108",
-    "PACIENTE_EXCLUIR",
-    "Inativar/Excluir Paciente",
-    "Pacientes",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000015",
-    "PACIENTE_ORCAMENTO_VER",
-    "Visualizar Orçamentos e Planos",
-    "Pacientes",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000016",
-    "PACIENTE_ORCAMENTO_EDITAR",
-    "Editar Valores e Preços em Orçamentos",
-    "Pacientes",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000111",
-    "ANAMNESE_PREENCHIMENTO_CRIAR",
-    "Realizar Atendimento",
-    "Atendimento",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000010",
-    "HUB_AVALIACAO_VER",
-    "Acessar Avaliação e Fotos Iniciais",
-    "Atendimento",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000011",
-    "HUB_ANAMNESE_VER",
-    "Acessar Anamnese no Atendimento",
-    "Atendimento",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000012",
-    "HUB_TERMOS_VER",
-    "Acessar Termos de Consentimento",
-    "Atendimento",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000013",
-    "HUB_PROCEDIMENTO_EXECUTAR",
-    "Executar e Registrar Procedimento Clínico",
-    "Atendimento",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000014",
-    "HUB_ORIENTACAO_VER",
-    "Acessar Orientações Pós-Procedimento",
-    "Atendimento",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000114",
-    "PRONTUARIO_VER",
-    "Ver Prontuário Clínico",
-    "Prontuário",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000115",
-    "PRONTUARIO_CRIAR",
-    "Lançar Procedimento",
-    "Prontuário",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000116",
-    "PACIENTE_NOTA_VER",
-    "Ver Notas Clínicas",
-    "Prontuário",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000117",
-    "PACIENTE_NOTA_CRIAR",
-    "Criar Notas Clínicas",
-    "Prontuário",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000118",
-    "PACIENTE_NOTA_EDITAR",
-    "Editar Notas Clínicas",
-    "Prontuário",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000006",
-    "EVOLUCAO_GERENCIAR",
-    "Gerenciar Evoluções e Relatos",
-    "Prontuário",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000007",
-    "ORIENTACAO_GERENCIAR",
-    "Gerenciar Orientações Pós",
-    "Prontuário",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000109",
-    "PACIENTE_GALERIA_VER",
-    "Ver Fotos em Anexo do Paciente",
-    "Prontuário",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000110",
-    "ANAMNESE_PREENCHIMENTO_VER",
-    "Ver Anamnese do Paciente",
-    "Prontuário",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000119",
-    "PACIENTE_DOCUMENTO_VER",
-    "Ver Documentos Assinados",
-    "Documentos",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000121",
-    "DOC_MODELO_VER",
-    "Ver Modelos de Documentos",
-    "Documentos",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000122",
-    "DOC_MODELO_EDITAR",
-    "Configurar Modelos de Documentos",
-    "Documentos",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000112",
-    "ANAMNESE_MODELO_VER",
-    "Ver Modelos de Anamnese",
-    "Documentos",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000113",
-    "ANAMNESE_MODELO_EDITAR",
-    "Configurar Modelos de Anamnese",
-    "Documentos",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000136",
-    "PDF_EXPORTAR",
-    "Exportar Fichas e Prontuários em PDF",
-    "Documentos",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000123",
-    "CATALOGO_VER",
-    "Ver Catálogo de Procedimentos",
-    "Catálogo",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000124",
-    "CATALOGO_EDITAR",
-    "Configurar Procedimentos",
-    "Catálogo",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000125",
-    "PRECOS_EDITAR",
-    "Editar Preços e Valores",
-    "Catálogo",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000129",
-    "USUARIO_VER",
-    "Ver Lista de Colaboradores",
-    "Equipe",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000130",
-    "USUARIO_CRIAR",
-    "Convidar Colaborador",
-    "Equipe",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000131",
-    "USUARIO_EDITAR",
-    "Editar Cargos e Níveis",
-    "Equipe",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000132",
-    "USUARIO_EXCLUIR",
-    "Desativar Colaborador",
-    "Equipe",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000133",
-    "PERFIL_ACESSO_VER",
-    "Ver Perfis de Acesso",
-    "Equipe",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000134",
-    "PERFIL_ACESSO_EDITAR",
-    "Configurar Perfis de Acesso",
-    "Equipe",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000008",
-    "ESPECIALIDADE_GERENCIAR",
-    "Configurar Especialidades",
-    "Equipe",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000126",
-    "CLINICA_EDITAR",
-    "Configurar Dados da Clínica",
-    "Clínica",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000127",
-    "HORARIO_EDITAR",
-    "Configurar Horários da Clínica",
-    "Clínica",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000128",
-    "FERIADO_EDITAR",
-    "Gerenciar Feriados",
-    "Clínica",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000135",
-    "AUDITORIA_VER",
-    "Acessar Auditoria Geral",
-    "Sistema",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000137",
-    "NOTIFICACAO_VER",
-    "Ver Notificações",
-    "Sistema",
-  ],
-  [
-    "c0000000-0000-0000-0000-000000000009",
-    "MSG_TEMPLATE_GERENCIAR",
-    "Configurar Templates de Mensagem",
-    "Sistema",
-  ],
-].map(([permissaoId, codigo, nome, modulo]) => ({
-  permissaoId,
-  codigo,
-  nome,
-  modulo,
-}));
-const permissionIds = (...codes) =>
-  catalog.filter((p) => codes.includes(p.codigo)).map((p) => p.permissaoId);
-const selectedIds = permissionIds(
-  "AGENDA_VER",
-  "AGENDA_APARECER",
-  "PACIENTE_VER",
-  "PACIENTE_CRIAR",
-  "PACIENTE_EDITAR",
-  "PACIENTE_EXCLUIR",
-  "PACIENTE_ORCAMENTO_VER",
-  "PACIENTE_ORCAMENTO_EDITAR",
-);
+function props(extra = {}) {
+  return {
+    roles: ROLES,
+    perfisAcesso: PERFIS,
+    permissoes: catalogo,
+    especialidadesList: [{ id: "esp-1", nome: "Odontologia" }],
+    fetchHeaders: async () => ({}),
+    onClose: vi.fn(),
+    onSuccess: vi.fn(),
+    ...extra,
+  };
+}
 
-const defaultProps = {
-  roles: [
-    { id: "dentista", nome: "DENTISTA" },
-    { id: "recepcao", nome: "RECEPCIONISTA" },
-  ],
-  perfisAcesso: [
-    { id: "dono", codigo: "DONO", nome: "Dono" },
-    { id: "clinico", codigo: "PROFISSIONAL_CLINICO", nome: "Clínico" },
-    { id: "custom", nome: "Perfil da clínica", organizacaoSaudeDonaId: "org" },
-  ],
-  permissoes: catalog,
-  canEditConfigPerfil: true,
-  especialidadesList: [{ id: "odonto", nome: "Odontologia" }],
-  onClose: vi.fn(),
-  onSuccess: vi.fn(),
-  fetchHeaders: vi.fn(async () => ({})),
-  onEditarPerfilNaAba: vi.fn(),
-};
+function montar(extra = {}) {
+  const p = props(extra);
+  const user = userEvent.setup();
+  const utils = render(<InviteModal {...p} />);
+  return { p, user, ...utils };
+}
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  setOrgId("d0000000-0000-0000-0000-0000000000aa");
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => ({ ok: true, json: async () => selectedIds })),
-  );
+  fetchMock = vi.fn(async (url, init) => {
+    const metodo = init?.method ?? "GET";
+    if (String(url).includes("/permissoes") && metodo === "GET") return resposta(IDS_DO_CLINICO);
+    return resposta({});
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  mocks.signUp.mockResolvedValue({
+    data: { user: { id: "u-1" }, session: { access_token: "tok" } },
+    error: null,
+  });
+  mocks.equipeCreate.mockResolvedValue({});
 });
+
 afterEach(() => {
   cleanup();
-  setOrgId(null);
   vi.unstubAllGlobals();
+  vi.clearAllMocks();
 });
 
-describe("InviteModal", () => {
-  it("mantém o cadastro completo e cargo independente do perfil, sem oferecer Dono", async () => {
-    render(<InviteModal {...defaultProps} />);
-    expect(
-      screen.getByRole("dialog", { name: "Convidar pessoa" }),
-    ).toHaveFocus();
-    expect(screen.getByLabelText("CPF")).toBeRequired();
-    expect(screen.getByLabelText(/Senha inicial/)).toHaveAttribute(
-      "minlength",
-      "8",
-    );
-    expect(screen.getByLabelText(/Estado Civil/)).toBeInTheDocument();
-    expect(screen.getByLabelText("CEP")).toBeInTheDocument();
-    expect(screen.getByLabelText("Odontologia")).toBeInTheDocument();
-    const profile = screen.getByLabelText("Perfil de acesso");
-    expect(profile.querySelector('option[value="dono"]')).toBeNull();
-    fireEvent.change(profile, { target: { value: "clinico" } });
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    fireEvent.change(screen.getByLabelText("Cargo na Clínica"), {
-      target: { value: "recepcao" },
-    });
-    expect(profile).toHaveValue("clinico");
-    expect(defaultProps.onSuccess).not.toHaveBeenCalled();
-  });
+const escolherPerfil = (user, id) => user.selectOptions(screen.getByLabelText("Perfil de acesso"), id);
+const escolherCargo = (user, id) => user.selectOptions(screen.getByLabelText("Cargo na Clínica"), id);
+const botaoDoModulo = (nome) => screen.findByRole("button", { name: new RegExp(`^${nome}`) });
+const regiaoDoModulo = (nome) => screen.getByRole("region", { name: `Funções de ${nome}` });
+// Região de funções de um módulo (o resumo do perfil também é uma região).
+const regiaoAberta = () => screen.queryByRole("region", { name: /^Funções de / });
+const modulosDoPerfil = () => screen.queryByRole("group", { name: "Módulos do perfil" });
+const aguardarModulos = () => screen.findByRole("group", { name: "Módulos do perfil" });
 
-  it("limita Tab ao diálogo, permite Escape e devolve foco ao gatilho", () => {
-    const trigger = document.createElement("button");
-    document.body.append(trigger);
-    trigger.focus();
-    const { unmount } = render(<InviteModal {...defaultProps} />);
-    const dialog = screen.getByRole("dialog");
-    fireEvent.keyDown(dialog, { key: "Tab" });
-    expect(
-      screen.getByRole("button", { name: "Fechar convite" }),
-    ).toHaveFocus();
-    fireEvent.keyDown(document.activeElement, { key: "Tab", shiftKey: true });
-    expect(screen.getByRole("button", { name: "Criar acesso" })).toHaveFocus();
-    fireEvent.keyDown(document.activeElement, { key: "Tab" });
-    expect(
-      screen.getByRole("button", { name: "Fechar convite" }),
-    ).toHaveFocus();
-    fireEvent.keyDown(dialog, { key: "Escape" });
-    expect(defaultProps.onClose).toHaveBeenCalledOnce();
-    unmount();
-    expect(trigger).toHaveFocus();
-    trigger.remove();
-  });
-
-  it("não renderiza botões de mutação de perfil no rodapé do card", async () => {
-    render(<InviteModal {...defaultProps} />);
-    fireEvent.change(screen.getByLabelText("Perfil de acesso"), {
-      target: { value: "clinico" },
-    });
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    expect(
-      screen.queryByRole("button", {
-        name: /Editar este perfil|Criar (perfil|novo) com base/,
-      }),
-    ).not.toBeInTheDocument();
-  });
-  it("mostra erro de permissões sem apresentar acesso vazio", async () => {
-    fetch.mockResolvedValue({ ok: false });
-    render(<InviteModal {...defaultProps} />);
-    fireEvent.change(screen.getByLabelText("Perfil de acesso"), {
-      target: { value: "clinico" },
-    });
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Não foi possível carregar as permissões",
-    );
-    expect(screen.getByRole("button", { name: "Criar acesso" })).toBeDisabled();
-  });
-
-  it("exibe o <select> canônico agrupado por perfis da clínica e modelos prontos do sistema", () => {
-    render(<InviteModal {...defaultProps} />);
-    const perfilSelect = screen.getByLabelText(/Perfil de acesso/);
-    expect(perfilSelect).toBeInTheDocument();
-    expect(perfilSelect).toHaveClass("select-control");
-
-    expect(
-      perfilSelect.querySelector('optgroup[label="Perfis da sua clínica"]'),
-    ).toBeInTheDocument();
-    expect(
-      perfilSelect.querySelector('optgroup[label="Modelos prontos do sistema"]'),
-    ).toBeInTheDocument();
-    expect(within(perfilSelect).getByRole("option", { name: "Clínico" })).toBeInTheDocument();
-    expect(within(perfilSelect).getByRole("option", { name: "Perfil da clínica" })).toBeInTheDocument();
-    expect(within(perfilSelect).queryByRole("option", { name: /^Dono$/i })).not.toBeInTheDocument();
-  });
-
-  it("seleciona perfil pelo <select> canônico e atualiza o card de governança e funções", async () => {
-    render(<InviteModal {...defaultProps} />);
-    const perfilSelect = screen.getByLabelText(/Perfil de acesso/);
-
-    fireEvent.change(perfilSelect, { target: { value: "clinico" } });
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    expect(screen.getByText("Modelo pronto · protegido")).toBeInTheDocument();
-    expect(screen.getByText(/funções liberadas/)).toBeInTheDocument();
-
-    fireEvent.change(perfilSelect, { target: { value: "custom" } });
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-    expect(screen.getByText("Perfil da sua Clínica")).toBeInTheDocument();
-  });
-
-  it("renderiza o seletor visual idêntico ao protótipo com botão vazio, dropdown e botão alterar perfil", async () => {
-    render(<InviteModal {...defaultProps} />);
-
-    // 1. Botão Vazio de Destaque
-    expect(
-      screen.getByText("Escolha um perfil para conferir o acesso desta pessoa"),
-    ).toBeInTheDocument();
-    const btnSelecionar = screen.getByText("Selecionar perfil");
-    expect(btnSelecionar).toBeInTheDocument();
-
-    const dropdown = screen.getByRole("listbox", { name: "Perfis Disponíveis" });
-    expect(dropdown).not.toHaveClass("open");
-
-    // 2. Abrir Dropdown
-    fireEvent.click(btnSelecionar);
-    expect(dropdown).toHaveClass("open");
-
-    // 3. Selecionar Perfil no Dropdown
-    const optClinico = within(dropdown).getByRole("option", { name: /Clínico/ });
-    fireEvent.click(optClinico);
-
-    await waitFor(() => expect(fetch).toHaveBeenCalled());
-    expect(dropdown).not.toHaveClass("open");
-    expect(
-      screen.queryByText("Escolha um perfil para conferir o acesso desta pessoa"),
-    ).not.toBeInTheDocument();
-
-    // 4. Card do Perfil Selecionado com Botão Alterar Perfil
-    const btnAlterar = screen.getByText("Alterar perfil");
-    expect(btnAlterar).toBeInTheDocument();
-
-    // 5. Reabrir Dropdown pelo Alterar Perfil
-    fireEvent.click(btnAlterar);
-    expect(dropdown).toHaveClass("open");
-  });
-
-  it("fecha o modal de convite ao pressionar Escape quando não há sub-modal aberto", () => {
-    render(<InviteModal {...defaultProps} />);
-    const dialog = screen.getByRole("dialog");
-
-    fireEvent.keyDown(dialog, { key: "Escape" });
-    expect(defaultProps.onClose).toHaveBeenCalledOnce();
-  });
-});
-
-it("sugere o perfil configurado no cargo e atualiza sua prévia", async () => {
-  render(
-    <InviteModal
-      {...defaultProps}
-      roles={[
-        { id: "medico", nome: "MEDICO", perfilAcessoPadraoId: "clinico" },
-        {
-          id: "recepcao",
-          nome: "RECEPCIONISTA",
-          perfilAcessoPadraoId: "secretaria",
-        },
-      ]}
-      perfisAcesso={[
-        ...defaultProps.perfisAcesso,
-        { id: "secretaria", codigo: "SECRETARIA", nome: "Recepção" },
-      ]}
-    />,
-  );
-  fireEvent.change(screen.getByLabelText("Cargo na Clínica"), {
-    target: { value: "medico" },
-  });
-  expect(screen.getByLabelText("Perfil de acesso")).toHaveValue("clinico");
-  await waitFor(() =>
-    expect(fetch).toHaveBeenCalledWith(
-      expect.stringContaining("/clinico/permissoes"),
-      expect.anything(),
-    ),
-  );
-  fireEvent.change(screen.getByLabelText("Cargo na Clínica"), {
-    target: { value: "recepcao" },
-  });
-  expect(screen.getByLabelText("Perfil de acesso")).toHaveValue("secretaria");
-  await waitFor(() =>
-    expect(fetch).toHaveBeenCalledWith(
-      expect.stringContaining("/secretaria/permissoes"),
-      expect.anything(),
-    ),
-  );
-});
-
-it("preserva o perfil escolhido manualmente ao trocar cargo com sugestão", () => {
-  render(
-    <InviteModal
-      {...defaultProps}
-      roles={[
-        { id: "medico", nome: "MEDICO", perfilAcessoPadraoId: "clinico" },
-      ]}
-      perfisAcesso={[
-        ...defaultProps.perfisAcesso,
-        { id: "custom", nome: "Personalizado", organizacaoSaudeDonaId: 1 },
-      ]}
-    />,
-  );
-  fireEvent.change(screen.getByLabelText("Perfil de acesso"), {
-    target: { value: "custom" },
-  });
-  fireEvent.change(screen.getByLabelText("Cargo na Clínica"), {
-    target: { value: "medico" },
-  });
-  expect(screen.getByLabelText("Perfil de acesso")).toHaveValue("custom");
-});
-
-it("remove sugestão automática quando novo cargo não tem padrão disponível e nunca sugere Dono", () => {
-  render(
-    <InviteModal
-      {...defaultProps}
-      roles={[
-        { id: "medico", nome: "MEDICO", perfilAcessoPadraoId: "clinico" },
-        { id: "outro", nome: "OUTRO", perfilAcessoPadraoId: "dono" },
-      ]}
-    />,
-  );
-  fireEvent.change(screen.getByLabelText("Cargo na Clínica"), {
-    target: { value: "medico" },
-  });
-  expect(screen.getByLabelText("Perfil de acesso")).toHaveValue("clinico");
-  fireEvent.change(screen.getByLabelText("Cargo na Clínica"), {
-    target: { value: "outro" },
-  });
-  expect(screen.getByLabelText("Perfil de acesso")).toHaveValue("");
-});
-
-const moduleButton = (name) =>
-  screen.getByRole("button", { name: new RegExp(`^${name} `) });
-const chooseProfile = async (id = "clinico") => {
-  fireEvent.change(screen.getByLabelText("Perfil de acesso"), {
-    target: { value: id },
-  });
-  await screen.findByRole("button", { name: /^Agenda / });
+const PREENCHIDO = {
+  cargo: "dentista",
+  perfil: "clinico",
+  nome: "Dra. Ana Silva",
+  email: "ana.silva@clinica.com",
+  cpf: "52998224725",
+  senha: "senhaSegura123",
+  nascimento: "1990-05-15",
+  estadoCivil: "civil",
+  telefone: "11987654321",
 };
 
-describe("matriz canônica de funções do convite", () => {
-  // Regressão prevenida: a prévia aprovada mantém resumo e personalização antes da consulta de módulos.
-  it("apresenta a cobertura real e a personalização antes dos módulos e dados complementares", async () => {
-    render(<InviteModal {...defaultProps} />);
-    await chooseProfile();
-    const summary = screen.getByRole("region", {
-      name: "Resumo do perfil de acesso",
-    });
-    expect(summary).toHaveTextContent("8 / 53");
-    expect(summary).toHaveTextContent("funções liberadas");
-    expect(
-      within(summary).queryByRole("button", {
-        name: "Criar perfil com base neste modelo",
-      }),
-    ).not.toBeInTheDocument();
-    const heading = screen.getByRole("heading", {
-      name: "O que este perfil pode fazer",
-    });
-    expect(heading.parentElement).not.toHaveTextContent("8 de 53");
-    expect(heading.parentElement).toHaveTextContent(
-      "Toque em um módulo para detalhar",
-    );
-    const matrix = screen.getByRole("group", { name: "Módulos do perfil" });
-    expect(
-      summary.compareDocumentPosition(matrix) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      screen.getByLabelText("CPF").compareDocumentPosition(matrix) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+// Preenche o convite inteiro; `trocas` muda um campo, e "" deixa o campo vazio.
+async function preencher(user, trocas = {}) {
+  const v = { ...PREENCHIDO, ...trocas };
+  if (v.cargo) await escolherCargo(user, v.cargo);
+  if (v.perfil) {
+    await escolherPerfil(user, v.perfil);
+    await aguardarModulos();
+  }
+  // Os campos de texto entram de uma vez (a digitação tecla a tecla é testada nos casos próprios).
+  const digitar = (rotulo, valor) => fireEvent.change(screen.getByLabelText(rotulo), { target: { value: valor } });
+  if (v.nome) digitar("Nome Completo", v.nome);
+  if (v.email) digitar("E-mail", v.email);
+  if (v.cpf) digitar("CPF", v.cpf);
+  if (v.senha) digitar("Senha inicial", v.senha);
+  if (v.nascimento) {
+    fireEvent.change(screen.getByLabelText("Data de Nascimento"), { target: { value: v.nascimento } });
+  }
+  if (v.estadoCivil) await user.selectOptions(screen.getByLabelText("Estado Civil"), v.estadoCivil);
+  if (v.telefone) digitar("Telefone Celular", v.telefone);
+}
+
+const enviar = (user) => user.click(screen.getByRole("button", { name: "Criar acesso" }));
+const contador = (n) => screen.getByText(`${n} de 9 campos obrigatórios preenchidos`);
+
+// Erro de validação: toast com a mensagem, campo marcado, mensagem junto do campo e nada sai para a rede.
+async function esperarRecusa({ campo, mensagem }) {
+  await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(mensagem));
+  expect(screen.getByLabelText(campo)).toHaveClass("has-error");
+  expect(screen.getByText(mensagem)).toBeInTheDocument();
+  expect(mocks.signUp).not.toHaveBeenCalled();
+  expect(chamadas("POST", "/api/auth/completar-perfil")).toHaveLength(0);
+}
+
+describe("convite de pessoa", () => {
+  it("abre pedindo cadastro completo, sem oferecer Dono, e o cargo não mexe no perfil escolhido", async () => {
+    const { p, user } = montar();
+    const dialogo = screen.getByRole("dialog", { name: "Convidar pessoa" });
+    expect(dialogo).toHaveFocus();
+    expect(screen.getByLabelText("CPF")).toBeInTheDocument();
+    expect(screen.getByLabelText("Senha inicial")).toBeInTheDocument();
+    expect(screen.getByLabelText("Estado Civil")).toBeInTheDocument();
+    expect(screen.getByLabelText("CEP")).toBeInTheDocument();
+    expect(screen.getByText("Odontologia")).toBeInTheDocument();
+    const perfis = screen.getByLabelText("Perfil de acesso");
+    expect(within(perfis).queryByRole("option", { name: "Dono" })).not.toBeInTheDocument();
+
+    await escolherPerfil(user, "clinico");
+    await aguardarModulos();
+    expect(leituras()).toHaveLength(1);
+    await escolherCargo(user, "recepcao");
+    expect(perfis).toHaveValue("clinico");
+    expect(p.onSuccess).not.toHaveBeenCalled();
   });
 
-  it("mostra os nove módulos com cobertura e consulta somente o módulo expandido", async () => {
-    render(<InviteModal {...defaultProps} />);
-    await chooseProfile();
-    const matrix = screen.getByRole("group", { name: "Módulos do perfil" });
-    expect(within(matrix).getAllByRole("button")).toHaveLength(9);
-    expect(
-      within(matrix)
-        .getAllByRole("button")
-        .map((b) => b.textContent),
-    ).toEqual([
-      "Agenda1/9 liberadasParcial",
-      "Pacientes6/12 liberadasParcial",
-      "Atendimento0/6 liberadasSem acesso",
-      "Prontuário0/5 liberadasSem acesso",
-      "Documentos0/4 liberadasSem acesso",
-      "Catálogo0/3 liberadasSem acesso",
-      "Equipe0/7 liberadasSem acesso",
-      "Clínica0/3 liberadasSem acesso",
-      "Sistema0/3 liberadasSem acesso",
-    ]);
-    expect(screen.getByText("Atende na agenda")).toBeInTheDocument();
-    const agenda = moduleButton("Agenda");
-    expect(agenda).toHaveAttribute("type", "button");
-    expect(agenda).toHaveAttribute("aria-controls", "module-detail");
-    expect(agenda).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(agenda);
-    expect(agenda).toHaveAttribute("aria-expanded", "true");
-    const panel = screen.getByRole("region", { name: "Funções de Agenda" });
-    expect(panel).toHaveAttribute("id", "module-detail");
-    expect(within(panel).getAllByRole("checkbox")).toHaveLength(9);
-    expect(
-      within(panel).getByRole("checkbox", { name: "Visualizar Agenda" }),
-    ).toBeChecked();
-    expect(
-      within(panel).getByRole("checkbox", { name: "Criar Agendamento" }),
-    ).not.toBeChecked();
-    expect(
-      within(panel).queryByText("Aparecer na Agenda como Profissional"),
-    ).not.toBeInTheDocument();
-    fireEvent.click(moduleButton("Documentos"));
-    expect(
-      screen.queryByRole("region", { name: "Funções de Agenda" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("region", { name: "Funções de Documentos" }),
-    ).toHaveTextContent("Ver Modelos de Anamnese");
-    expect(agenda).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(moduleButton("Documentos"));
-    expect(
-      screen.queryByRole("region", { name: /^Funções de / }),
-    ).not.toBeInTheDocument();
-    expect(defaultProps.onSuccess).not.toHaveBeenCalled();
+  it("Tab fica preso no convite, Escape fecha e o foco volta a quem abriu", async () => {
+    const gatilho = document.createElement("button");
+    document.body.appendChild(gatilho);
+    gatilho.focus();
+    const { p, user, unmount } = montar();
+
+    await user.keyboard("{Tab}");
+    expect(screen.getByRole("button", { name: "Fechar convite" })).toHaveFocus();
+    await user.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(screen.getByRole("button", { name: "Criar acesso" })).toHaveFocus();
+    await user.keyboard("{Tab}");
+    expect(screen.getByRole("button", { name: "Fechar convite" })).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(p.onClose).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(gatilho).toHaveFocus();
+    gatilho.remove();
   });
 
-  it.each(["custom", "clinico"])(
-    "exibe informativo de proteção do perfil sem botões redundantes (%s)",
-    async (profile) => {
-      render(<InviteModal {...defaultProps} />);
-      await chooseProfile(profile);
-      expect(
-        screen.queryByRole("button", {
-          name: /Editar este perfil|Criar (perfil|novo) com base/,
-        }),
-      ).not.toBeInTheDocument();
-      if (profile === "custom") {
-        expect(
-          screen.getByText(/Perfil da sua clínica\. Personalize as permissões diretamente nos seletores acima\./),
-        ).toBeInTheDocument();
-        expect(
-          screen.queryByText(/alterações afetam os colaboradores/),
-        ).not.toBeInTheDocument();
-      } else {
-        expect(
-          screen.getByText(/Modelo protegido pelo sistema\. Personalize as permissões diretamente nos seletores acima\./),
-        ).toBeInTheDocument();
-      }
-    },
-  );
-
-  it("recolhe ao trocar ou limpar perfil e ao fechar o convite", async () => {
-    render(<InviteModal {...defaultProps} />);
-    await chooseProfile();
-    fireEvent.click(moduleButton("Agenda"));
-    await chooseProfile("custom");
-    expect(
-      screen.queryByRole("region", { name: /^Funções de / }),
-    ).not.toBeInTheDocument();
-    expect(moduleButton("Agenda")).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(moduleButton("Agenda"));
-    fireEvent.change(screen.getByLabelText("Perfil de acesso"), {
-      target: { value: "" },
-    });
-    expect(
-      screen.queryByRole("group", { name: "Módulos do perfil" }),
-    ).not.toBeInTheDocument();
-    await chooseProfile("clinico");
-    expect(
-      screen.queryByRole("region", { name: /^Funções de / }),
-    ).not.toBeInTheDocument();
-    fireEvent.click(moduleButton("Agenda"));
-    fireEvent.click(screen.getByRole("button", { name: "Fechar convite" }));
-    expect(defaultProps.onClose).toHaveBeenCalledOnce();
-    expect(
-      screen.queryByRole("region", { name: /^Funções de / }),
-    ).not.toBeInTheDocument();
+  it("o cartão do perfil não traz botões de mexer no perfil", async () => {
+    const { user } = montar();
+    await escolherPerfil(user, "clinico");
+    await aguardarModulos();
+    expect(leituras()).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Editar este perfil/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Criar perfil|novo com base/ })).not.toBeInTheDocument();
   });
 
-  it("recolhe na sugestão automática ao trocar de cargo", async () => {
-    render(
-      <InviteModal
-        {...defaultProps}
-        roles={[
-          { id: "medico", nome: "MEDICO", perfilAcessoPadraoId: "clinico" },
-          {
-            id: "recepcao",
-            nome: "RECEPCIONISTA",
-            perfilAcessoPadraoId: "custom",
-          },
-        ]}
-      />,
-    );
-    fireEvent.change(screen.getByLabelText("Cargo na Clínica"), {
-      target: { value: "medico" },
-    });
-    await screen.findByRole("button", { name: /^Agenda / });
-    fireEvent.click(moduleButton("Agenda"));
-    fireEvent.change(screen.getByLabelText("Cargo na Clínica"), {
-      target: { value: "recepcao" },
-    });
-    await screen.findByRole("button", { name: /^Agenda / });
+  it("falha ao carregar as funções do perfil mostra o erro e não deixa criar o acesso", async () => {
+    const silencio = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      fetchMock.mockImplementation(async () => resposta({}, false, 500));
+      const { user } = montar();
+      await escolherPerfil(user, "clinico");
+      expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível carregar as permissões");
+      expect(screen.getByRole("button", { name: "Criar acesso" })).toBeDisabled();
+    } finally {
+      silencio.mockRestore();
+    }
+  });
+
+  it("o seletor de perfil agrupa os perfis da clínica e os modelos do sistema, sem Dono", () => {
+    montar();
+    const seletor = screen.getByLabelText("Perfil de acesso");
+    expect(seletor).toHaveClass("select-control");
+    const grupos = [...seletor.querySelectorAll("optgroup")].map((g) => g.getAttribute("label"));
+    expect(grupos).toEqual(["Perfis da sua clínica", "Modelos prontos do sistema"]);
+    expect(within(seletor).getByRole("option", { name: "Clínico" })).toBeInTheDocument();
+    expect(within(seletor).getByRole("option", { name: "Perfil da clínica" })).toBeInTheDocument();
+    expect(within(seletor).queryByRole("option", { name: "Dono" })).not.toBeInTheDocument();
+  });
+
+  it("escolher o perfil no seletor troca o cartão e pede as funções de cada perfil", async () => {
+    const { user } = montar();
+    await escolherPerfil(user, "clinico");
+    expect(await screen.findByText("Modelo pronto · protegido")).toBeInTheDocument();
+    expect(await screen.findByText("funções liberadas")).toBeInTheDocument();
+    expect(leituras()).toHaveLength(1);
+
+    await escolherPerfil(user, "custom");
+    expect(await screen.findByText("Perfil da sua Clínica")).toBeInTheDocument();
+    expect(leituras()).toHaveLength(2);
+  });
+
+  it("o seletor visual começa vazio, abre a lista de perfis e passa a oferecer Alterar perfil", async () => {
+    const { user } = montar();
+    expect(screen.getByText("Escolha um perfil para conferir o acesso desta pessoa")).toBeInTheDocument();
+    expect(screen.queryByRole("listbox", { name: "Perfis Disponíveis" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Selecionar perfil" }));
+    const lista = screen.getByRole("listbox", { name: "Perfis Disponíveis" });
+    expect(lista.closest(".profile-dropdown-menu")).toHaveClass("open");
+    await user.click(within(lista).getByRole("option", { name: "Clínico" }));
+
+    expect(screen.queryByRole("listbox", { name: "Perfis Disponíveis" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Escolha um perfil para conferir o acesso desta pessoa")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Perfil de acesso")).toHaveValue("clinico");
+    await user.click(screen.getByRole("button", { name: "Alterar perfil" }));
+    expect(screen.getByRole("listbox", { name: "Perfis Disponíveis" })).toBeInTheDocument();
+  });
+
+  it("Escape sem janela aberta fecha o convite", async () => {
+    const { p, user } = montar();
+    await user.keyboard("{Escape}");
+    expect(p.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("trocar o cargo sugere o perfil padrão dele e carrega as funções desse perfil", async () => {
+    const { user } = montar();
+    const perfis = screen.getByLabelText("Perfil de acesso");
+
+    await escolherCargo(user, "medico");
+    expect(perfis).toHaveValue("clinico");
+    await waitFor(() => expect(chamadas("GET", "/perfis-acesso/clinico/permissoes")).toHaveLength(1));
+
+    await escolherCargo(user, "recepcao");
+    expect(perfis).toHaveValue("secretaria");
+    await waitFor(() => expect(chamadas("GET", "/perfis-acesso/secretaria/permissoes")).toHaveLength(1));
+  });
+
+  it("o perfil escolhido à mão não é trocado quando o cargo muda", async () => {
+    const { user } = montar();
+    await escolherPerfil(user, "custom");
+    await escolherCargo(user, "medico");
     expect(screen.getByLabelText("Perfil de acesso")).toHaveValue("custom");
-    expect(
-      screen.queryByRole("region", { name: /^Funções de / }),
-    ).not.toBeInTheDocument();
   });
 
-  it("esconde dados anteriores em loading/erro e permite tentar novamente sem reabrir painel", async () => {
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => { });
-    render(<InviteModal {...defaultProps} />);
-    await chooseProfile();
-    fireEvent.click(moduleButton("Agenda"));
-    let finishRequest;
-    fetch.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finishRequest = resolve;
-        }),
-    );
-    fireEvent.change(screen.getByLabelText("Perfil de acesso"), {
-      target: { value: "custom" },
-    });
-    expect(screen.getByRole("status")).toHaveTextContent("Carregando funções");
-    expect(
-      screen.queryByRole("group", { name: "Módulos do perfil" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("region", { name: /^Funções de / }),
-    ).not.toBeInTheDocument();
-    await waitFor(() => expect(finishRequest).toBeTypeOf("function"));
-    await act(async () => finishRequest({ ok: false }));
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Não foi possível carregar",
-    );
-    expect(
-      screen.queryByRole("group", { name: "Módulos do perfil" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("region", { name: /^Funções de / }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Criar acesso" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-    await screen.findByRole("button", { name: /^Agenda / });
-    expect(
-      screen.queryByRole("region", { name: /^Funções de / }),
-    ).not.toBeInTheDocument();
-    consoleError.mockRestore();
+  it("cargo sem perfil padrão, ou com Dono como padrão, deixa o perfil vazio", async () => {
+    const { user } = montar();
+    const perfis = screen.getByLabelText("Perfil de acesso");
+    await escolherCargo(user, "medico");
+    expect(perfis).toHaveValue("clinico");
+    await escolherCargo(user, "outro");
+    expect(perfis).toHaveValue("");
   });
 
-  it("ignora resposta tardia de outro perfil sem sobrescrever a matriz atual", async () => {
-    let finishOldRequest;
-    fetch.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finishOldRequest = resolve;
-        }),
-    );
-    render(<InviteModal {...defaultProps} />);
-    fireEvent.change(screen.getByLabelText("Perfil de acesso"), {
-      target: { value: "clinico" },
-    });
-    await waitFor(() => expect(finishOldRequest).toBeTypeOf("function"));
-    fetch.mockResolvedValueOnce({ ok: true, json: async () => [] });
-    await chooseProfile("custom");
-    fireEvent.click(moduleButton("Agenda"));
-    await act(async () =>
-      finishOldRequest({ ok: true, json: async () => selectedIds }),
-    );
-    expect(moduleButton("Agenda")).toHaveTextContent("0/9 liberadasSem acesso");
-    expect(screen.getByText("Não atende na agenda")).toBeInTheDocument();
-    expect(
-      screen.getByRole("region", { name: "Funções de Agenda" }),
-    ).not.toHaveTextContent("Liberada");
+  it("o resumo mostra a cobertura e a personalização vem antes dos módulos", async () => {
+    const { user } = montar();
+    await escolherPerfil(user, "clinico");
+    const resumo = await screen.findByRole("region", { name: "Resumo do perfil de acesso" });
+    expect(within(resumo).getByText("funções liberadas")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Criar perfil com base neste modelo" })).not.toBeInTheDocument();
+    expect(screen.getByText("O que este perfil pode fazer")).toBeInTheDocument();
+    expect(screen.getByText("Toque em um módulo para detalhar")).toBeInTheDocument();
+    expect(screen.queryByText(/8 de 53/)).not.toBeInTheDocument();
+    const modulos = await aguardarModulos();
+    const depois = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(depois(resumo, modulos)).toBe(true);
+    expect(depois(screen.getByLabelText("CPF"), modulos)).toBe(true);
+    expect(within(resumo).getByText("8 / 53")).toBeInTheDocument();
   });
-});
 
-describe("contrato compartilhado dos ícones Lucide", () => {
+  it("mostra os nove módulos com a cobertura e detalha só o módulo aberto", async () => {
+    const { p, user } = montar();
+    await escolherPerfil(user, "clinico");
+    await aguardarModulos();
+    const esperados = [
+      "Agenda 1/9 liberadas Parcial",
+      "Pacientes 6/12 liberadas Parcial",
+      "Atendimento 0/6 liberadas Sem acesso",
+      "Prontuário 0/5 liberadas Sem acesso",
+      "Documentos 0/4 liberadas Sem acesso",
+      "Catálogo 0/3 liberadas Sem acesso",
+      "Equipe 0/7 liberadas Sem acesso",
+      "Clínica 0/3 liberadas Sem acesso",
+      "Sistema 0/3 liberadas Sem acesso",
+    ];
+    for (const nome of esperados) expect(screen.getByRole("button", { name: nome })).toBeInTheDocument();
+    expect(screen.getByText("Atende na agenda")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: esperados[0] }));
+    const agenda = regiaoDoModulo("Agenda");
+    expect(agenda).toHaveAttribute("id", "module-detail");
+    expect(within(agenda).getAllByRole("checkbox")).toHaveLength(9);
+    expect(within(agenda).getByRole("checkbox", { name: "Visualizar Agenda" })).toBeChecked();
+    expect(within(agenda).getByRole("checkbox", { name: "Criar Agendamento" })).not.toBeChecked();
+    expect(within(agenda).queryByRole("checkbox", { name: "Aparecer na Agenda como Profissional" })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Aparecer na Agenda como Profissional" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Documentos 0/4 liberadas Sem acesso" }));
+    expect(screen.getByRole("region", { name: "Funções de Documentos" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Funções de Agenda" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Documentos 0/4 liberadas Sem acesso" }));
+    expect(regiaoAberta()).not.toBeInTheDocument();
+    expect(p.onSuccess).not.toHaveBeenCalled();
+  });
+
   it.each([
-    ["cal", "CalendarDays"],
-    ["calok", "CalendarCheck"],
-    ["caloff", "CalendarOff"],
-    ["users", "Users"],
-    ["ucog", "UserCog"],
-    ["gear", "Settings"],
-    ["steth", "Stethoscope"],
-    ["file", "FileText"],
-    ["fold", "FileText"],
-    ["book", "Sparkles"],
-    ["sparkles", "Sparkles"],
-    ["bld", "Building2"],
-    ["lock", "Lock"],
-    ["copy", "Copy"],
-    ["pen", "PenLine"],
-    ["shield", "Shield"],
-    ["shield-check", "ShieldCheck"],
-    ["info", "Info"],
-    ["check", "Check"],
-    ["x", "X"],
-    ["search", "Search"],
-    ["cr", "ChevronRight"],
-    ["cd", "ChevronDown"],
-    ["cl", "ChevronLeft"],
-  ])("%s preserva os traçados oficiais de %s", (name, officialName) => {
-    const paths = (markup) =>
-      markup.slice(markup.indexOf(">") + 1, markup.lastIndexOf("</svg>"));
-    expect(paths(renderToStaticMarkup(<PrototypeIcon name={name} />))).toBe(
-      paths(renderToStaticMarkup(React.createElement(Lucide[officialName]))),
-    );
+    ["perfil da clínica", "custom", "Perfil da sua clínica. Personalize as permissões diretamente nos seletores acima."],
+    ["modelo do sistema", "clinico", "Modelo protegido pelo sistema. Personalize as permissões diretamente nos seletores acima."],
+  ])("o aviso de proteção de %s não vem com botões de mexer no perfil", async (_nome, perfil, aviso) => {
+    const { user } = montar();
+    await escolherPerfil(user, perfil);
+    expect(await screen.findByText(aviso)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Editar este perfil/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Criar perfil|novo com base/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/alterações afetam os colaboradores/)).not.toBeInTheDocument();
   });
 
-  it("preserva tamanhos, classe, props e fallback para nome desconhecido", () => {
-    const { rerender } = render(
-      <PrototypeIcon
-        name="check"
-        size="s"
-        className="custom"
-        aria-label="Estado"
-      />,
-    );
-    expect(screen.getByLabelText("Estado")).toHaveAttribute("width", "16");
-    expect(screen.getByLabelText("Estado")).toHaveClass(
-      "prototype-icon",
-      "custom",
-    );
-    rerender(<PrototypeIcon name="check" size="l" aria-label="Estado" />);
-    expect(screen.getByLabelText("Estado")).toHaveAttribute("height", "22");
-    rerender(<PrototypeIcon name="check" size={30} aria-label="Estado" />);
-    expect(screen.getByLabelText("Estado")).toHaveAttribute("width", "30");
-    rerender(<PrototypeIcon name="missing" aria-label="Estado" />);
-    expect(screen.getByLabelText("Estado")).toHaveAttribute("width", "18");
-    expect(screen.getByLabelText("Estado")).toHaveAttribute(
-      "viewBox",
-      "0 0 24 24",
-    );
-    expect(screen.getByLabelText("Estado").innerHTML).toBe(
-      renderToStaticMarkup(<PrototypeIcon name="shield" />).replace(
-        /^<svg[^>]*>|<\/svg>$/g,
-        "",
-      ),
-    );
-  });
-});
+  it("o módulo aberto recolhe ao trocar ou limpar o perfil e ao fechar o convite", async () => {
+    const { p, user } = montar();
+    await escolherPerfil(user, "clinico");
+    await user.click(await botaoDoModulo("Agenda"));
+    expect(screen.getByRole("region", { name: "Funções de Agenda" })).toBeInTheDocument();
 
-describe("Validação de Integridade Estrita de Campos Obrigatórios", () => {
-  const fillValidBasicsExcept = async (override = {}) => {
-    // Cargo e Perfil
-    const roleSelect = screen.getByLabelText(/Cargo na Clínica/);
-    fireEvent.change(roleSelect, { target: { value: "dentista" } });
+    await escolherPerfil(user, "custom");
+    expect(await botaoDoModulo("Agenda")).toHaveAttribute("aria-expanded", "false");
+    expect(regiaoAberta()).not.toBeInTheDocument();
 
-    const perfilSelect = screen.getByLabelText(/Perfil de acesso/);
-    fireEvent.change(perfilSelect, { target: { value: "clinico" } });
+    await user.click(await botaoDoModulo("Agenda"));
+    await escolherPerfil(user, "");
+    expect(modulosDoPerfil()).not.toBeInTheDocument();
 
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: /Criar acesso/i }),
-      ).not.toBeDisabled(),
-    );
+    await escolherPerfil(user, "clinico");
+    await aguardarModulos();
+    expect(regiaoAberta()).not.toBeInTheDocument();
 
-    // Nome
-    const nomeInput = screen.getByLabelText(/Nome Completo/);
-    fireEvent.change(nomeInput, {
-      target: { value: override.nome !== undefined ? override.nome : "Dra. Ana Silva" },
-    });
-
-    // Email
-    const emailInput = screen.getByLabelText(/E-mail/);
-    fireEvent.change(emailInput, {
-      target: { value: override.email !== undefined ? override.email : "ana.silva@clinica.com" },
-    });
-
-    // CPF (529.982.247-25 é matematicamente válido)
-    const cpfInput = screen.getByLabelText(/CPF/);
-    fireEvent.change(cpfInput, {
-      target: { value: override.cpf !== undefined ? override.cpf : "529.982.247-25" },
-    });
-
-    // Senha
-    const senhaInput = screen.getByLabelText(/Senha inicial/);
-    fireEvent.change(senhaInput, {
-      target: { value: override.senha !== undefined ? override.senha : "senhaSegura123" },
-    });
-
-    // Data de Nascimento
-    const dataNascInput = screen.getByLabelText(/Data de Nascimento/);
-    fireEvent.change(dataNascInput, {
-      target: { value: override.dataNascimento !== undefined ? override.dataNascimento : "1990-05-15" },
-    });
-
-    // Estado Civil
-    const estadoCivilSelect = screen.getByLabelText(/Estado Civil/);
-    fireEvent.change(estadoCivilSelect, {
-      target: { value: override.estadoCivilId !== undefined ? override.estadoCivilId : "civil" },
-    });
-
-    // Telefone
-    const telInput = screen.getByLabelText(/Telefone Celular/);
-    fireEvent.change(telInput, {
-      target: { value: override.telefone !== undefined ? override.telefone : "(11) 98765-4321" },
-    });
-  };
-
-  it("bloqueia submit quando o número de celular for incompleto ou incorreto", async () => {
-    render(<InviteModal {...defaultProps} />);
-    await fillValidBasicsExcept({ telefone: "(11) 9" });
-
-    const submitBtn = screen.getByRole("button", { name: /Criar acesso/i });
-    fireEvent.click(submitBtn);
-
-    expect(toastMocks.error).toHaveBeenCalledWith(
-      "Informe um número de telefone celular completo e válido.",
-    );
-    const telInput = screen.getByLabelText(/Telefone Celular/);
-    expect(telInput).toHaveClass("has-error");
-    expect(
-      screen.getByText("Informe um número de telefone celular completo e válido."),
-    ).toBeInTheDocument();
+    await user.click(await botaoDoModulo("Agenda"));
+    await user.click(screen.getByRole("button", { name: "Fechar convite" }));
+    expect(p.onClose).toHaveBeenCalledTimes(1);
+    expect(regiaoAberta()).not.toBeInTheDocument();
   });
 
-  it("exibe erro inline com borda vermelha ao sair do campo (onBlur) com telefone inválido", async () => {
-    render(<InviteModal {...defaultProps} />);
-    const telInput = screen.getByLabelText(/Telefone Celular/);
+  it("o módulo aberto também recolhe quando o cargo sugere outro perfil", async () => {
+    const { user } = montar({
+      roles: [
+        { id: "medico", nome: "MEDICO", perfilAcessoPadraoId: "clinico" },
+        { id: "recepcao", nome: "SECRETARIA", perfilAcessoPadraoId: "custom" },
+      ],
+    });
+    await escolherCargo(user, "medico");
+    await user.click(await botaoDoModulo("Agenda"));
+    expect(screen.getByRole("region", { name: "Funções de Agenda" })).toBeInTheDocument();
 
-    fireEvent.change(telInput, { target: { value: "1198" } });
-    fireEvent.blur(telInput);
-
-    expect(telInput).toHaveClass("has-error");
-    expect(
-      screen.getByText("Informe um número de telefone celular completo e válido."),
-    ).toBeInTheDocument();
+    await escolherCargo(user, "recepcao");
+    expect(screen.getByLabelText("Perfil de acesso")).toHaveValue("custom");
+    await aguardarModulos();
+    expect(regiaoAberta()).not.toBeInTheDocument();
   });
 
-  it("bloqueia submit quando o CPF for matematicamente inválido (dígitos verificadores falsos)", async () => {
-    render(<InviteModal {...defaultProps} />);
-    await fillValidBasicsExcept({ cpf: "111.111.111-11" });
+  it("esconde os dados anteriores enquanto carrega ou falha e permite tentar de novo", async () => {
+    const silencio = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { user } = montar();
+      await escolherPerfil(user, "clinico");
+      await user.click(await botaoDoModulo("Agenda"));
 
-    const submitBtn = screen.getByRole("button", { name: /Criar acesso/i });
-    fireEvent.click(submitBtn);
+      let responder;
+      fetchMock.mockImplementationOnce(() => new Promise((resolve) => (responder = resolve)));
+      await escolherPerfil(user, "custom");
+      expect(await screen.findByRole("status")).toHaveTextContent("Carregando funções");
+      expect(modulosDoPerfil()).not.toBeInTheDocument();
+      expect(regiaoAberta()).not.toBeInTheDocument();
 
-    expect(toastMocks.error).toHaveBeenCalledWith(
-      "CPF inválido. Verifique os números digitados.",
-    );
-    const cpfInput = screen.getByLabelText(/CPF/);
-    expect(cpfInput).toHaveClass("has-error");
-    expect(
-      screen.getByText("CPF inválido. Verifique os números digitados."),
-    ).toBeInTheDocument();
+      await act(async () => responder(resposta({}, false, 500)));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível carregar");
+      expect(modulosDoPerfil()).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Criar acesso" })).toBeDisabled();
+
+      await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+      expect(await botaoDoModulo("Agenda")).toBeInTheDocument();
+      expect(regiaoAberta()).not.toBeInTheDocument();
+    } finally {
+      silencio.mockRestore();
+    }
   });
 
-  it("bloqueia submit e destaca campo quando o CPF já pertencer a um colaborador da equipe", async () => {
-    render(
-      <InviteModal
-        {...defaultProps}
-        equipeMembros={[
-          { id: "mem-1", nomeCompleto: "João Silva", cpf: "529.982.247-25" },
-        ]}
-      />,
-    );
-    await fillValidBasicsExcept({ cpf: "529.982.247-25" });
+  it("a resposta que chega atrasada de outro perfil não sobrescreve a matriz atual", async () => {
+    const { user } = montar();
+    let responderClinico;
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => (responderClinico = resolve)));
+    await escolherPerfil(user, "clinico");
+    fetchMock.mockImplementationOnce(async () => resposta([]));
+    await escolherPerfil(user, "custom");
+    await user.click(await botaoDoModulo("Agenda"));
 
-    const submitBtn = screen.getByRole("button", { name: /Criar acesso/i });
-    fireEvent.click(submitBtn);
+    await act(async () => responderClinico(resposta(IDS_DO_CLINICO)));
 
-    expect(toastMocks.error).toHaveBeenCalledWith(
-      "Já existe um usuário cadastrado com este CPF.",
-    );
-    const cpfInput = screen.getByLabelText(/CPF/);
-    expect(cpfInput).toHaveClass("has-error");
-    expect(
-      screen.getByText("Já existe um usuário cadastrado com este CPF."),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Agenda 0/9 liberadas Sem acesso" })).toBeInTheDocument();
+    expect(screen.getByText("Não atende na agenda")).toBeInTheDocument();
+    expect(within(regiaoDoModulo("Agenda")).queryByText("Liberada")).not.toBeInTheDocument();
   });
 
-  it("não incrementa contador de progresso quando o CPF for duplicado na equipe", async () => {
-    render(
-      <InviteModal
-        {...defaultProps}
-        equipeMembros={[
-          { id: "mem-1", nomeCompleto: "João Silva", cpf: "529.982.247-25" },
-        ]}
-      />,
-    );
-    const cpfInput = screen.getByLabelText(/CPF/);
-    fireEvent.change(cpfInput, { target: { value: "529.982.247-25" } });
-    expect(screen.getByText(/0 de 9 campos obrigatórios/)).toBeInTheDocument();
+  it("bloqueia o envio com celular incompleto", async () => {
+    const { user } = montar();
+    await preencher(user, { telefone: "119" });
+    await enviar(user);
+    await esperarRecusa({
+      campo: "Telefone Celular",
+      mensagem: "Informe um número de telefone celular completo e válido.",
+    });
   });
 
-  it("trata retorno 409 do backend destacando o campo CPF sem fechar o modal", async () => {
-    fetch.mockImplementation((url) => {
-      if (String(url).includes("/api/auth/completar-perfil")) {
-        return Promise.resolve({
-          ok: false,
-          status: 409,
-          json: () =>
-            Promise.resolve({
-              message: "Já existe um usuário cadastrado com este CPF.",
-            }),
-        });
-      }
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve([]),
-      });
-    });
-
-    render(<InviteModal {...defaultProps} />);
-    await fillValidBasicsExcept({});
-
-    const submitBtn = screen.getByRole("button", { name: /Criar acesso/i });
-    await act(async () => {
-      fireEvent.click(submitBtn);
-    });
-
-    expect(toastMocks.error).toHaveBeenCalledWith(
-      "Já existe um usuário cadastrado com este CPF.",
-    );
-    const cpfInput = screen.getByLabelText(/CPF/);
-    expect(cpfInput).toHaveClass("has-error");
-    expect(defaultProps.onSuccess).not.toHaveBeenCalled();
-    expect(defaultProps.onClose).not.toHaveBeenCalled();
+  it("mostra o erro do telefone ao sair do campo com número inválido", async () => {
+    const { user } = montar();
+    const campo = screen.getByLabelText("Telefone Celular");
+    await user.type(campo, "1198");
+    fireEvent.blur(campo);
+    expect(campo).toHaveClass("has-error");
+    expect(screen.getByText("Informe um número de telefone celular completo e válido.")).toBeInTheDocument();
   });
 
-  it("bloqueia submit quando a data de nascimento for futura", async () => {
-    render(<InviteModal {...defaultProps} />);
-    await fillValidBasicsExcept({ dataNascimento: "2099-01-01" });
-
-    const submitBtn = screen.getByRole("button", { name: /Criar acesso/i });
-    fireEvent.click(submitBtn);
-
-    expect(toastMocks.error).toHaveBeenCalledWith(
-      "A data de nascimento não pode ser no futuro.",
-    );
-    const dataInput = screen.getByLabelText(/Data de Nascimento/);
-    expect(dataInput).toHaveClass("has-error");
-    expect(
-      screen.getByText("A data de nascimento não pode ser no futuro."),
-    ).toBeInTheDocument();
+  it("bloqueia o envio com CPF de dígitos inválidos", async () => {
+    const { user } = montar();
+    await preencher(user, { cpf: "11111111111" });
+    await enviar(user);
+    await esperarRecusa({ campo: "CPF", mensagem: "CPF inválido. Verifique os números digitados." });
   });
 
-  it("bloqueia submit quando o e-mail não possuir domínio válido", async () => {
-    render(<InviteModal {...defaultProps} />);
-    await fillValidBasicsExcept({ email: "usuario@dominioincompleto" });
-
-    const submitBtn = screen.getByRole("button", { name: /Criar acesso/i });
-    fireEvent.click(submitBtn);
-
-    expect(toastMocks.error).toHaveBeenCalledWith(
-      "Informe um e-mail profissional válido.",
-    );
-    const emailInput = screen.getByLabelText(/E-mail/);
-    expect(emailInput).toHaveClass("has-error");
-    expect(
-      screen.getByText("Informe um e-mail profissional válido."),
-    ).toBeInTheDocument();
+  it("bloqueia o envio quando o CPF já é de alguém da equipe", async () => {
+    const { user } = montar({ equipeMembros: [{ cpf: "529.982.247-25" }] });
+    await preencher(user);
+    await enviar(user);
+    await esperarRecusa({ campo: "CPF", mensagem: "Já existe um usuário cadastrado com este CPF." });
   });
 
-  it("sincroniza a contagem da barra de progresso (X de 9) exigindo validação estrita", async () => {
-    render(<InviteModal {...defaultProps} />);
-
-    // Inicia com 0 de 9
-    expect(
-      screen.getByText("0 de 9 campos obrigatórios preenchidos"),
-    ).toBeInTheDocument();
-
-    const telInput = screen.getByLabelText(/Telefone Celular/);
-
-    // Telefone incompleto -> não incrementa
-    fireEvent.change(telInput, { target: { value: "9" } });
-    expect(
-      screen.getByText("0 de 9 campos obrigatórios preenchidos"),
-    ).toBeInTheDocument();
-
-    // Telefone completo válido -> incrementa para 1 de 9
-    fireEvent.change(telInput, { target: { value: "(11) 98765-4321" } });
-    expect(
-      screen.getByText("1 de 9 campos obrigatórios preenchidos"),
-    ).toBeInTheDocument();
-
-    // CPF com checksum falso -> não incrementa
-    const cpfInput = screen.getByLabelText(/CPF/);
-    fireEvent.change(cpfInput, { target: { value: "111.111.111-11" } });
-    expect(
-      screen.getByText("1 de 9 campos obrigatórios preenchidos"),
-    ).toBeInTheDocument();
-
-    // CPF válido -> incrementa para 2 de 9
-    fireEvent.change(cpfInput, { target: { value: "529.982.247-25" } });
-    expect(
-      screen.getByText("2 de 9 campos obrigatórios preenchidos"),
-    ).toBeInTheDocument();
+  it("CPF de alguém da equipe não conta no contador de campos preenchidos", async () => {
+    const { user } = montar({ equipeMembros: [{ cpf: "529.982.247-25" }] });
+    expect(contador(0)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("CPF"), "52998224725");
+    expect(contador(0)).toBeInTheDocument();
   });
-});
 
-describe("Edição Interativa de Permissões e Criação de Novo Perfil", () => {
-  const fillValidBasicsExcept = async (override = {}) => {
-    const roleSelect = screen.getByLabelText(/Cargo na Clínica/);
-    fireEvent.change(roleSelect, { target: { value: "dentista" } });
-
-    const perfilSelect = screen.getByLabelText(/Perfil de acesso/);
-    fireEvent.change(perfilSelect, { target: { value: "clinico" } });
-
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: /Criar acesso/i }),
-      ).not.toBeDisabled(),
-    );
-
-    const nomeInput = screen.getByLabelText(/Nome Completo/);
-    fireEvent.change(nomeInput, {
-      target: { value: override.nome !== undefined ? override.nome : "Dra. Ana Silva" },
+  it("409 do servidor no CPF marca o campo, avisa e mantém o convite aberto", async () => {
+    const mensagem = "Já existe um usuário cadastrado com este CPF.";
+    fetchMock.mockImplementation(async (url) => {
+      if (String(url).includes("/api/auth/completar-perfil")) return resposta({ message: mensagem }, false, 409);
+      return resposta([]);
     });
+    const { p, user } = montar();
+    await preencher(user);
+    await enviar(user);
 
-    const emailInput = screen.getByLabelText(/E-mail/);
-    fireEvent.change(emailInput, {
-      target: { value: override.email !== undefined ? override.email : "ana.silva@clinica.com" },
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(mensagem));
+    expect(screen.getByLabelText("CPF")).toHaveClass("has-error");
+    expect(p.onSuccess).not.toHaveBeenCalled();
+    expect(p.onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Convidar pessoa" })).toBeInTheDocument();
+  });
+
+  it("bloqueia o envio com nascimento no futuro", async () => {
+    const { user } = montar();
+    await preencher(user, { nascimento: "2099-01-01" });
+    await enviar(user);
+    await esperarRecusa({
+      campo: "Data de Nascimento",
+      mensagem: "A data de nascimento não pode ser no futuro.",
     });
+  });
 
-    const cpfInput = screen.getByLabelText(/CPF/);
-    fireEvent.change(cpfInput, {
-      target: { value: override.cpf !== undefined ? override.cpf : "529.982.247-25" },
-    });
+  it("bloqueia o envio com e-mail sem domínio válido", async () => {
+    const { user } = montar();
+    await preencher(user, { email: "usuario@dominioincompleto" });
+    await enviar(user);
+    await esperarRecusa({ campo: "E-mail", mensagem: "Informe um e-mail profissional válido." });
+  });
 
-    const senhaInput = screen.getByLabelText(/Senha inicial/);
-    fireEvent.change(senhaInput, {
-      target: { value: override.senha !== undefined ? override.senha : "senhaSegura123" },
-    });
+  it("o contador só avança com campo realmente válido", async () => {
+    const { user } = montar();
+    expect(contador(0)).toBeInTheDocument();
+    const telefone = screen.getByLabelText("Telefone Celular");
+    await user.type(telefone, "9");
+    expect(contador(0)).toBeInTheDocument();
+    await user.clear(telefone);
+    await user.type(telefone, "11987654321");
+    expect(contador(1)).toBeInTheDocument();
 
-    const dataNascInput = screen.getByLabelText(/Data de Nascimento/);
-    fireEvent.change(dataNascInput, {
-      target: { value: override.dataNascimento !== undefined ? override.dataNascimento : "1990-05-15" },
-    });
+    const cpf = screen.getByLabelText("CPF");
+    await user.type(cpf, "11111111111");
+    expect(contador(1)).toBeInTheDocument();
+    await user.clear(cpf);
+    await user.type(cpf, "52998224725");
+    expect(contador(2)).toBeInTheDocument();
+  });
 
-    const estadoCivilSelect = screen.getByLabelText(/Estado Civil/);
-    fireEvent.change(estadoCivilSelect, {
-      target: { value: override.estadoCivilId !== undefined ? override.estadoCivilId : "civil" },
-    });
-
-    const telInput = screen.getByLabelText(/Telefone Celular/);
-    fireEvent.change(telInput, {
-      target: { value: override.telefone !== undefined ? override.telefone : "(11) 98765-4321" },
-    });
-  };
-
-  it("renderiza o card de governança com badges e contagem de funções ao selecionar perfil", async () => {
-    render(<InviteModal {...defaultProps} />);
-    const perfilSelect = screen.getByLabelText(/Perfil de acesso/);
-    fireEvent.change(perfilSelect, { target: { value: "clinico" } });
-
-    await waitFor(() =>
-      expect(
-        screen.getByRole("region", { name: "Resumo do perfil de acesso" }),
-      ).toBeInTheDocument(),
-    );
+  it("escolher um perfil mostra o resumo com selo e contagem de funções", async () => {
+    const { user } = montar();
+    await escolherPerfil(user, "clinico");
+    expect(await screen.findByRole("region", { name: "Resumo do perfil de acesso" })).toBeInTheDocument();
     expect(await screen.findByText(/funções liberadas/)).toBeInTheDocument();
     expect(screen.getByText("Modelo pronto · protegido")).toBeInTheDocument();
   });
 
-  it("marca o perfil como customizado e exibe o banner custom-profile-alert ao alterar permissão", async () => {
-    render(<InviteModal {...defaultProps} />);
-    const perfilSelect = screen.getByLabelText(/Perfil de acesso/);
-    fireEvent.change(perfilSelect, { target: { value: "clinico" } });
+  it("mexer numa função marca o perfil como personalizado e mostra o aviso", async () => {
+    const { user } = montar();
+    await escolherPerfil(user, "clinico");
+    await aguardarModulos();
+    await user.click(await botaoDoModulo("Agenda"));
+    await user.click(within(regiaoDoModulo("Agenda")).getByRole("checkbox", { name: "Visualizar Agenda" }));
 
-    await waitFor(() =>
-      expect(screen.getByRole("group", { name: "Módulos do perfil" })).toBeInTheDocument(),
-    );
-
-    // Expande o módulo Agenda
-    const agendaBtn = screen.getByRole("button", { name: /Agenda .* liberadas/ });
-    fireEvent.click(agendaBtn);
-
-    const permDetail = screen.getByLabelText("Funções de Agenda");
-    expect(permDetail).toBeInTheDocument();
-
-    // Encontra o checkbox de uma permissão liberada
-    const checkbox = within(permDetail).getAllByRole("checkbox")[0];
-    expect(checkbox).toBeChecked();
-
-    // Desmarca a permissão
-    fireEvent.click(checkbox);
-
-    // O banner de personalização deve aparecer
-    expect(
-      screen.getByText("Você está personalizando as permissões deste colaborador"),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/-1 desmarcadas/)).toBeInTheDocument();
+    expect(screen.getByText("Você está personalizando as permissões deste colaborador")).toBeInTheDocument();
+    expect(screen.getByText("-1 desmarcadas")).toBeInTheDocument();
   });
 
-  it("reverte as permissões para o modelo base ao clicar em Restaurar", async () => {
-    render(<InviteModal {...defaultProps} />);
-    const perfilSelect = screen.getByLabelText(/Perfil de acesso/);
-    fireEvent.change(perfilSelect, { target: { value: "clinico" } });
+  it("Restaurar volta ao modelo base e some com o aviso", async () => {
+    const { user } = montar();
+    await escolherPerfil(user, "clinico");
+    await aguardarModulos();
+    await user.click(await botaoDoModulo("Agenda"));
+    await user.click(within(regiaoDoModulo("Agenda")).getByRole("checkbox", { name: "Visualizar Agenda" }));
+    await user.click(screen.getByRole("button", { name: "Restaurar" }));
 
-    await waitFor(() =>
-      expect(screen.getByRole("group", { name: "Módulos do perfil" })).toBeInTheDocument(),
-    );
-
-    const agendaBtn = screen.getByRole("button", { name: /Agenda .* liberadas/ });
-    fireEvent.click(agendaBtn);
-
-    const permDetail = screen.getByLabelText("Funções de Agenda");
-    const checkbox = within(permDetail).getAllByRole("checkbox")[0];
-    fireEvent.click(checkbox);
-
-    expect(
-      screen.getByText("Você está personalizando as permissões deste colaborador"),
-    ).toBeInTheDocument();
-
-    // Clica em Restaurar
-    const undoBtn = screen.getByRole("button", { name: "Restaurar" });
-    fireEvent.click(undoBtn);
-
-    expect(toastMocks.success).toHaveBeenCalledWith(
-      "Permissões restauradas para o modelo base.",
-    );
-    expect(
-      screen.queryByText("Você está personalizando as permissões deste colaborador"),
-    ).toBeNull();
+    expect(mocks.toast.success).toHaveBeenCalledWith("Permissões restauradas para o modelo base.");
+    expect(screen.queryByText("Você está personalizando as permissões deste colaborador")).not.toBeInTheDocument();
   });
 
-  it("aplica ações rápidas em lote no módulo (Sem acesso e Tudo)", async () => {
-    render(<InviteModal {...defaultProps} />);
-    const perfilSelect = screen.getByLabelText(/Perfil de acesso/);
-    fireEvent.change(perfilSelect, { target: { value: "clinico" } });
+  it("os atalhos de nível do módulo aplicam o nível a todas as funções de uma vez", async () => {
+    const { user } = montar();
+    await escolherPerfil(user, "clinico");
+    await aguardarModulos();
+    await user.click(await botaoDoModulo("Agenda"));
+    const agenda = regiaoDoModulo("Agenda");
 
-    await waitFor(() =>
-      expect(screen.getByRole("group", { name: "Módulos do perfil" })).toBeInTheDocument(),
-    );
+    await user.click(within(agenda).getByRole("button", { name: "Sem acesso" }));
+    expect(screen.getByText("Você está personalizando as permissões deste colaborador")).toBeInTheDocument();
+    within(agenda).getAllByRole("checkbox").forEach((c) => expect(c).not.toBeChecked());
 
-    const agendaBtn = screen.getByRole("button", { name: /Agenda .* liberadas/ });
-    fireEvent.click(agendaBtn);
-
-    // Clica em Sem acesso
-    const semAcessoBtn = screen.getByRole("button", { name: "Sem acesso" });
-    fireEvent.click(semAcessoBtn);
-
-    expect(
-      screen.getByText("Você está personalizando as permissões deste colaborador"),
-    ).toBeInTheDocument();
-
-    // Clica em Tudo
-    const tudoBtn = screen.getByRole("button", { name: "Tudo" });
-    fireEvent.click(tudoBtn);
-
-    // Verifica que todas as funções do módulo estão liberadas
-    const permDetail = screen.getByLabelText("Funções de Agenda");
-    const allCheckboxes = within(permDetail).getAllByRole("checkbox");
-    expect(allCheckboxes.every((cb) => cb.checked)).toBe(true);
+    await user.click(within(agenda).getByRole("button", { name: "Tudo" }));
+    within(agenda).getAllByRole("checkbox").forEach((c) => expect(c).toBeChecked());
   });
 
-  it("abre o modal Salvar Novo Perfil de Acesso ao clicar em Criar acesso com perfil customizado", async () => {
-    render(<InviteModal {...defaultProps} />);
-    await fillValidBasicsExcept();
+  it("criar acesso com perfil personalizado abre a janela de salvar o novo perfil", async () => {
+    const { user } = montar();
+    await preencher(user);
+    await user.click(await botaoDoModulo("Agenda"));
+    await user.click(within(regiaoDoModulo("Agenda")).getByRole("checkbox", { name: "Visualizar Agenda" }));
+    await enviar(user);
 
-    // Expande módulo e desmarca uma função
-    const agendaBtn = screen.getByRole("button", { name: /Agenda .* liberadas/ });
-    fireEvent.click(agendaBtn);
-
-    const permDetail = screen.getByLabelText("Funções de Agenda");
-    const checkbox = within(permDetail).getAllByRole("checkbox")[0];
-    fireEvent.click(checkbox);
-
-    // Submete o formulário
-    const submitBtn = screen.getByRole("button", { name: /Criar acesso/i });
-    fireEvent.click(submitBtn);
-
-    // Abre o sub-modal de salvar novo perfil
-    expect(
-      screen.getByRole("dialog", { name: "Salvar Novo Perfil de Acesso" }),
-    ).toBeInTheDocument();
-
-    const nomePerfilInput = screen.getByLabelText(/Nome do Novo Perfil/);
-    expect(nomePerfilInput).toBeInTheDocument();
-    expect(nomePerfilInput).toHaveValue("Dentista Personalizado");
+    const janela = await screen.findByRole("dialog", { name: "Salvar Novo Perfil de Acesso" });
+    expect(within(janela).getByLabelText("Nome do Novo Perfil")).toHaveValue("Dentista Personalizado");
+    expect(mocks.signUp).not.toHaveBeenCalled();
   });
 
-  it("cria o novo perfil na API e vincula o colaborador ao confirmar no modal", async () => {
-    const novoPerfilMock = {
-      id: "cli-novo-uuid-123",
-      nome: "Dentista Personalizado",
-    };
-
-    fetch.mockImplementation(async (url, opts) => {
-      const urlStr = String(url);
-      if (urlStr.includes("signup") || urlStr.includes("/auth/v1/")) {
-        return {
-          ok: true,
-          json: async () => ({
-            user: { id: "usr_mock_123" },
-            session: { access_token: "mock_token" },
-          }),
-        };
-      }
-      if (urlStr.includes("/api/v1/equipe")) {
-        return {
-          ok: true,
-          json: async () => ({ ok: true }),
-        };
-      }
-      if (urlStr.includes("/api/v1/perfis-acesso") && opts?.method === "POST") {
-        return {
-          ok: true,
-          json: async () => novoPerfilMock,
-        };
-      }
-      if (urlStr.includes("/permissoes") && opts?.method === "PUT") {
-        return {
-          ok: true,
-          json: async () => ({}),
-        };
-      }
-      if (urlStr.includes("/api/auth/completar-perfil")) {
-        return {
-          ok: true,
-          json: async () => ({ ok: true }),
-        };
-      }
-      return {
-        ok: true,
-        json: async () => selectedIds,
-      };
+  it("confirmar o novo perfil cria o perfil na API e vincula a pessoa a ele", async () => {
+    fetchMock.mockImplementation(async (url, init) => {
+      const metodo = init?.method ?? "GET";
+      const rota = String(url);
+      if (rota.includes("/permissoes") && metodo === "GET") return resposta(IDS_DO_CLINICO);
+      if (rota.endsWith("/api/v1/perfis-acesso") && metodo === "POST") return resposta({ id: "cli-novo-uuid-123" });
+      return resposta({});
     });
+    const { p, user } = montar();
+    await preencher(user);
+    await user.click(await botaoDoModulo("Agenda"));
+    await user.click(within(regiaoDoModulo("Agenda")).getByRole("checkbox", { name: "Visualizar Agenda" }));
+    await enviar(user);
+    const janela = await screen.findByRole("dialog", { name: "Salvar Novo Perfil de Acesso" });
+    await user.click(within(janela).getByRole("button", { name: "Salvar perfil e criar acesso" }));
 
-    render(<InviteModal {...defaultProps} />);
-    await fillValidBasicsExcept();
-
-    const agendaBtn = screen.getByRole("button", { name: /Agenda .* liberadas/ });
-    fireEvent.click(agendaBtn);
-
-    const permDetail = screen.getByLabelText("Funções de Agenda");
-    const checkbox = within(permDetail).getAllByRole("checkbox")[0];
-    fireEvent.click(checkbox);
-
-    const submitBtn = screen.getByRole("button", { name: /Criar acesso/i });
-    fireEvent.click(submitBtn);
-
-    expect(
-      screen.getByRole("dialog", { name: "Salvar Novo Perfil de Acesso" }),
-    ).toBeInTheDocument();
-
-    const salvarPerfilBtn = screen.getByRole("button", {
-      name: "Salvar perfil e criar acesso",
+    await waitFor(() => expect(p.onSuccess).toHaveBeenCalledTimes(1));
+    expect(mocks.toast.success).toHaveBeenCalledWith("Acesso criado com sucesso!");
+    expect(chamadas("POST", "/api/v1/perfis-acesso")).toHaveLength(1);
+    const gravacao = chamadas("PUT", "/api/v1/perfis-acesso/cli-novo-uuid-123/permissoes");
+    expect(gravacao).toHaveLength(1);
+    expect(JSON.parse(gravacao[0][1].body)).toEqual([10, 11, 12, 13, 14, 15, 16]);
+    expect(chamadas("POST", "/api/auth/completar-perfil")).toHaveLength(1);
+    expect(mocks.equipeCreate).toHaveBeenCalledWith({
+      usuarioId: "u-1",
+      roleId: "dentista",
+      perfilAcessoId: "cli-novo-uuid-123",
     });
-    fireEvent.click(salvarPerfilBtn);
+  });
+});
 
-    await waitFor(() => {
-      expect(toastMocks.success).toHaveBeenCalledWith(
-        "Acesso criado com sucesso!",
-      );
-    });
-    expect(defaultProps.onSuccess).toHaveBeenCalled();
+// Os 24 nomes de ícone que as telas usam têm de desenhar exatamente o traço do ícone oficial do lucide.
+const ICONES_OFICIAIS = [
+  ["cal", CalendarDays],
+  ["calok", CalendarCheck],
+  ["caloff", CalendarOff],
+  ["users", Users],
+  ["ucog", UserCog],
+  ["gear", Settings],
+  ["steth", Stethoscope],
+  ["file", FileText],
+  ["fold", FileText],
+  ["book", Sparkles],
+  ["sparkles", Sparkles],
+  ["bld", Building2],
+  ["lock", Lock],
+  ["copy", Copy],
+  ["pen", PenLine],
+  ["shield", Shield],
+  ["shield-check", ShieldCheck],
+  ["info", Info],
+  ["check", Check],
+  ["x", X],
+  ["search", Search],
+  ["cr", ChevronRight],
+  ["cd", ChevronDown],
+  ["cl", ChevronLeft],
+];
+
+const desenhoDe = (elemento) => render(elemento).container.querySelector("svg");
+
+describe("contrato dos ícones do protótipo", () => {
+  it.each(ICONES_OFICIAIS)("o ícone %s desenha o mesmo traço do lucide", (nome, Oficial) => {
+    const meu = desenhoDe(<PrototypeIcon name={nome} />);
+    const oficial = desenhoDe(createElement(Oficial));
+    expect(meu.innerHTML).toBe(oficial.innerHTML);
+  });
+
+  it("respeita tamanho, classe, props repassadas e cai no escudo para nome desconhecido", () => {
+    expect(desenhoDe(<PrototypeIcon name="check" size="s" className="custom" />)).toHaveAttribute("width", "16");
+    cleanup();
+    const comClasse = desenhoDe(<PrototypeIcon name="check" size="s" className="custom" />);
+    expect(comClasse).toHaveClass("prototype-icon", "custom");
+    cleanup();
+    expect(desenhoDe(<PrototypeIcon name="check" size="l" />)).toHaveAttribute("height", "22");
+    cleanup();
+    expect(desenhoDe(<PrototypeIcon name="check" size={30} />)).toHaveAttribute("width", "30");
+    cleanup();
+
+    const desconhecido = desenhoDe(<PrototypeIcon name="nao-existe" />);
+    expect(desconhecido).toHaveAttribute("width", "18");
+    expect(desconhecido).toHaveAttribute("viewBox", "0 0 24 24");
+    const escudo = desenhoDe(<PrototypeIcon name="shield" />);
+    expect(desconhecido.innerHTML).toBe(escudo.innerHTML);
   });
 });

@@ -956,7 +956,6 @@ export const equipeApi = {
   get: (id) => request(`/api/v1/equipe/${id}`),
   create: (data) => request('/api/v1/equipe', { method: 'POST', body: JSON.stringify(data) }),
   update: (id, data) => request(`/api/v1/equipe/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-  remove: (id) => request(`/api/v1/equipe/${id}`, { method: 'DELETE' }),
 };
 
 export const usuariosApi = {
@@ -1007,19 +1006,19 @@ export const orientacoesApi = {
     request(`/api/v1/procedimentos/${encodeURIComponent(String(procedimentoFeitoId))}/orientacoes`),
 };
 
-/** Cadastro pessoal do usuário autenticado, assinatura e templates de orientação. */
+/** Perfil pessoal de quem está logado: cadastro, foto, assinatura padrão e templates de orientação. */
 export const perfilApi = {
+  // opts repassa opções de fetch (ex.: signal).
   buscar: (opts = {}) => request('/api/v1/perfil', opts),
   atualizar: (data) => request('/api/v1/perfil', { method: 'PUT', body: JSON.stringify(data) }),
-  uploadFoto: (file) => {
-    const body = new FormData();
-    body.append('file', file);
-    return requestForm('/api/v1/perfil/foto', { body });
+  uploadFoto: (arquivo) => {
+    const fd = new FormData();
+    fd.append('file', arquivo);
+    return requestForm('/api/v1/perfil/foto', { method: 'POST', body: fd });
   },
   buscarAssinatura: () => request('/api/v1/perfil/assinatura'),
-  salvarAssinatura: (assinaturaPadrao) => request('/api/v1/perfil/assinatura', {
-    method: 'PUT', body: JSON.stringify({ assinaturaPadrao }),
-  }),
+  salvarAssinatura: (assinaturaPadrao) =>
+    request('/api/v1/perfil/assinatura', { method: 'PUT', body: JSON.stringify({ assinaturaPadrao }) }),
   getOrientacoesTemplate: (procedimentoNome) => {
     const q = encodeURIComponent(String(procedimentoNome || '').trim());
     return request(`/api/v1/perfil/orientacoes-template?procedimentoNome=${q}`);

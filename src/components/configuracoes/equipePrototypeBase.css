@@ -1,9 +1,13 @@
-.prototype-equipe {
+/* Base das telas de equipe, convite e editor de perfil: cores, fonte e botões comuns. */
+.prototype-equipe,
+.equipe-pessoa,
+.prototype-invite,
+.prototype-perfil-editor {
   --app-accent: #00a88e;
   --app-accent-hover: #00977f;
   --app-accent-deep: #007f6b;
-  --app-accent-soft: #e6f7f5;
-  --app-nav-active: #ecfdf5;
+  --app-accent-soft: #e6f6f2;
+  --app-nav-active: #e8f7f3;
   --app-ink: #0f172a;
   --app-ink-2: #1e293b;
   --app-muted: #64748b;
@@ -11,193 +15,401 @@
   --app-border: #e2e8f0;
   --app-bg: #f8fafc;
   --app-card: #ffffff;
-  --app-violet: #7c3aed;
-  --app-violet-soft: #f3f0ff;
-  --app-gold: #f59e0b;
-  --app-gold-soft: #fffbeb;
-  --app-gold-ink: #b45309;
+  --app-violet: #6d28d9;
+  --app-violet-soft: #ede9fe;
+  --app-gold: #d4900a;
+  --app-gold-soft: #fef3c7;
+  --app-gold-ink: #92400e;
   --app-red: #ef4444;
   --app-red-soft: #fef2f2;
-  --app-orange: #c2410c;
+  --app-orange: #f97316;
+  --sidebar-w: 220px;
+  box-sizing: border-box;
+  color: var(--app-ink);
   font-family: inherit;
   font-size: 14px;
   line-height: 1.45;
-  color: var(--app-ink);
-  min-width: 0;
 }
-.prototype-equipe button,
-.prototype-equipe input,
-.prototype-equipe select,
-.prototype-equipe textarea {
+@media (max-width: 1023px) {
+  .prototype-equipe,
+  .equipe-pessoa,
+  .prototype-invite,
+  .prototype-perfil-editor {
+    --sidebar-w: 0px;
+  }
+}
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  *,
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  *::before,
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  *::after {
+  box-sizing: border-box;
+}
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  button,
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  input,
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  select,
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  textarea {
   font: inherit;
   color: inherit;
 }
-.prototype-equipe button {
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  button {
   cursor: pointer;
 }
-.prototype-icon {
-  flex: none;
-  vertical-align: middle;
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
-.prototype-equipe .btn-p {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: var(--app-accent);
-  color: #fff;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  padding: 0 16px;
-  height: 40px;
-  font-weight: 700;
-  font-size: 13px;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  cursor: pointer;
-  user-select: none;
-  box-shadow:
-    0 1px 2px rgba(0, 168, 142, 0.24),
-    0 1px 3px rgba(15, 23, 42, 0.08);
-  box-sizing: border-box;
-  transition:
-    background-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1),
-    transform 150ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-.prototype-equipe .btn-p:hover {
-  background: var(--app-accent-hover);
-  transform: translateY(-1px);
-  box-shadow:
-    0 4px 12px rgba(0, 168, 142, 0.28),
-    0 2px 4px rgba(0, 168, 142, 0.16);
-}
-.prototype-equipe .btn-p:active {
-  background: var(--app-accent-deep);
-  transform: translateY(0) scale(0.98);
-  box-shadow: 0 1px 2px rgba(0, 168, 142, 0.2);
-}
-.prototype-equipe .btn-p:focus-visible {
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  button:focus-visible {
   outline: 2px solid var(--app-accent);
   outline-offset: 2px;
-  box-shadow: 0 0 0 4px rgba(0, 168, 142, 0.22);
 }
-.prototype-equipe .btn-s {
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  ::placeholder {
+  color: var(--app-faint);
+}
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  svg,
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .prototype-icon {
+  flex-shrink: 0;
+}
+/* Botões: principal (verde), secundário (branco), fantasma e de perigo. */
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .btn-p,
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .btn-s,
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .btn-g,
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .btn-d {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  background: #fff;
-  color: var(--app-ink-2);
-  border: 1px solid var(--app-border);
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid transparent;
   border-radius: 10px;
-  padding: 0 14px;
-  height: 40px;
-  font-weight: 600;
   font-size: 13px;
+  font-weight: 700;
   white-space: nowrap;
-  cursor: pointer;
-  box-sizing: border-box;
+  text-decoration: none;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
 }
-.prototype-equipe .btn-s:hover {
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .btn-p {
+  background: var(--app-accent);
+  border-color: var(--app-accent);
+  color: #fff;
+}
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .btn-p:hover:not(:disabled) {
+  background: var(--app-accent-hover);
+  border-color: var(--app-accent-hover);
+  box-shadow: 0 6px 16px rgba(0, 168, 142, 0.28);
+  transform: translateY(-1px);
+}
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .btn-p:active:not(:disabled) {
+  box-shadow: none;
+  transform: translateY(0) scale(0.98);
+}
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .btn-s {
+  background: var(--app-card);
+  border-color: var(--app-border);
+  color: var(--app-ink-2);
+  font-weight: 600;
+}
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .btn-s:hover:not(:disabled) {
   border-color: var(--app-accent);
   color: var(--app-accent-deep);
 }
-.prototype-equipe .btn-g {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: none;
-  border: 0;
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .btn-g {
+  min-height: 34px;
+  padding: 0 10px;
+  background: transparent;
   color: var(--app-accent-deep);
-  font-weight: 600;
-  cursor: pointer;
-  padding: 8px;
-  border-radius: 8px;
-  min-height: 40px;
+  font-size: 12.5px;
 }
-.prototype-equipe .btn-g:hover {
-  background: var(--app-nav-active);
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .btn-g:hover:not(:disabled) {
+  background: var(--app-accent-soft);
 }
-.prototype-equipe .btn-d {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: none;
-  border: 0;
-  color: #b91c1c;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 8px;
-  border-radius: 8px;
-  min-height: 40px;
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .btn-d {
+  background: #e11d48;
+  border-color: #e11d48;
+  color: #fff;
 }
-.prototype-equipe .av {
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .btn-d:hover:not(:disabled) {
+  background: #be123c;
+  border-color: #be123c;
+}
+/* Avatar com iniciais. */
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .av {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
   width: 40px;
   height: 40px;
   border-radius: 999px;
-  display: grid;
-  place-items: center;
-  font-weight: 700;
-  color: #fff;
-  flex: none;
   background: var(--app-accent);
+  color: #fff;
   font-size: 14px;
-  position: relative;
+  font-weight: 700;
 }
-.prototype-equipe .av.ph {
-  background: radial-gradient(circle at 35% 35%, #fdba74, #9a3412 70%);
-}
-.prototype-equipe .trunc {
+/* Texto que corta com reticências. */
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .trunc {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.prototype-equipe button:focus-visible,
-.prototype-equipe a:focus-visible,
-.prototype-equipe input:focus-visible,
-.prototype-equipe select:focus-visible {
-  outline: 2px solid var(--app-accent);
-  outline-offset: 3px;
-}
-
-.prototype-equipe h1,
-.prototype-equipe h2,
-.prototype-equipe h3,
-.prototype-equipe h4,
-.prototype-equipe h5 {
-  font-weight: 700;
-}
-
-.prototype-icon {
-  display: inline-block;
-}
-.prototype-equipe .tab {
-  display: flex;
+/* Aba. */
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .tab {
+  display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 8px;
-  padding: 12px 14px;
+  gap: 6px;
   min-height: 46px;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
   color: var(--app-muted);
   font-weight: 600;
-  border: 0;
-  background: none;
-  border-bottom: 3px solid transparent;
-  cursor: pointer;
   white-space: nowrap;
 }
-.prototype-equipe .tab.on {
-  color: var(--app-accent-deep);
-  border-bottom-color: var(--app-accent);
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .tab:hover {
+  color: var(--app-ink);
 }
-
+:is(
+    .prototype-equipe,
+    .equipe-pessoa,
+    .prototype-invite,
+    .prototype-perfil-editor
+  )
+  .tab.on {
+  border-bottom-color: var(--app-accent);
+  color: var(--app-accent-deep);
+}
 @media (prefers-reduced-motion: reduce) {
-  .prototype-equipe .btn-p {
+  :is(
+      .prototype-equipe,
+      .equipe-pessoa,
+      .prototype-invite,
+      .prototype-perfil-editor
+    )
+    .btn-p,
+  :is(
+      .prototype-equipe,
+      .equipe-pessoa,
+      .prototype-invite,
+      .prototype-perfil-editor
+    )
+    .btn-s,
+  :is(
+      .prototype-equipe,
+      .equipe-pessoa,
+      .prototype-invite,
+      .prototype-perfil-editor
+    )
+    .btn-g,
+  :is(
+      .prototype-equipe,
+      .equipe-pessoa,
+      .prototype-invite,
+      .prototype-perfil-editor
+    )
+    .btn-d {
     transition: none;
-    transform: none;
   }
-  .prototype-equipe .btn-p:hover,
-  .prototype-equipe .btn-p:active {
+  :is(
+      .prototype-equipe,
+      .equipe-pessoa,
+      .prototype-invite,
+      .prototype-perfil-editor
+    )
+    .btn-p:hover:not(:disabled),
+  :is(
+      .prototype-equipe,
+      .equipe-pessoa,
+      .prototype-invite,
+      .prototype-perfil-editor
+    )
+    .btn-p:active:not(:disabled) {
     transform: none;
   }
 }

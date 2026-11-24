@@ -23,7 +23,7 @@ async function comHorarioSujo() {
   await assentarMuito();
   fireEvent.click(screen.getAllByText(/Horários de funcionamento/)[0]);
   await assentarMuito();
-  fireEvent.click(screen.getByRole('switch', { name: 'Terça-feira inativo' }));
+  fireEvent.click(await screen.findByRole('switch', { name: 'Terça-feira inativo' }));
   await assentarMuito();
   await waitFor(() => expect(noHorarios()).toBe(true));
 }

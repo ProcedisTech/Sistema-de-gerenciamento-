@@ -1,303 +1,112 @@
 import React from "react";
+import {
+  ArrowUpDown,
+  Bell,
+  Building2,
+  CalendarCheck,
+  CalendarDays,
+  CalendarOff,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Crown,
+  FileText,
+  Filter,
+  History,
+  Info,
+  Lightbulb,
+  Lock,
+  LogOut,
+  Mail,
+  MessageCircle,
+  Paperclip,
+  PenLine,
+  Phone,
+  Pin,
+  Plus,
+  Search,
+  Settings,
+  Shield,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Stethoscope,
+  Trash2,
+  UserCog,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
 
-// Traçados oficiais de lucide-react@0.577.0; aliases do protótipo preservados.
-const ICONS = {
-  users: (
-    <>
-      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-      <path d="M16 3.128a4 4 0 0 1 0 7.744" />
-      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-      <circle cx="9" cy="7" r="4" />
-    </>
-  ),
-  cal: (
-    <>
-      <path d="M8 2v4" />
-      <path d="M16 2v4" />
-      <rect width="18" height="18" x="3" y="4" rx="2" />
-      <path d="M3 10h18" />
-      <path d="M8 14h.01" />
-      <path d="M12 14h.01" />
-      <path d="M16 14h.01" />
-      <path d="M8 18h.01" />
-      <path d="M12 18h.01" />
-      <path d="M16 18h.01" />
-    </>
-  ),
-  calok: (
-    <>
-      <path d="M8 2v4" />
-      <path d="M16 2v4" />
-      <rect width="18" height="18" x="3" y="4" rx="2" />
-      <path d="M3 10h18" />
-      <path d="m9 16 2 2 4-4" />
-    </>
-  ),
-  caloff: (
-    <>
-      <path d="M4.2 4.2A2 2 0 0 0 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 1.82-1.18" />
-      <path d="M21 15.5V6a2 2 0 0 0-2-2H9.5" />
-      <path d="M16 2v4" />
-      <path d="M3 10h7" />
-      <path d="M21 10h-5.5" />
-      <path d="m2 2 20 20" />
-    </>
-  ),
-  ucog: (
-    <>
-      <path d="M10 15H6a4 4 0 0 0-4 4v2" />
-      <path d="m14.305 16.53.923-.382" />
-      <path d="m15.228 13.852-.923-.383" />
-      <path d="m16.852 12.228-.383-.923" />
-      <path d="m16.852 17.772-.383.924" />
-      <path d="m19.148 12.228.383-.923" />
-      <path d="m19.53 18.696-.382-.924" />
-      <path d="m20.772 13.852.924-.383" />
-      <path d="m20.772 16.148.924.383" />
-      <circle cx="18" cy="15" r="3" />
-      <circle cx="9" cy="7" r="4" />
-    </>
-  ),
-  gear: (
-    <>
-      <path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
-      <circle cx="12" cy="12" r="3" />
-    </>
-  ),
-  out: (
-    <>
-      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-      <path d="m16 17 5-5-5-5M21 12H9" />
-    </>
-  ),
-  bell: (
-    <>
-      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-    </>
-  ),
-  search: (
-    <>
-      <path d="m21 21-4.34-4.34" />
-      <circle cx="11" cy="11" r="8" />
-    </>
-  ),
-  filter: (
-    <>
-      <path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" />
-    </>
-  ),
-  cr: (
-    <>
-      <path d="m9 18 6-6-6-6" />
-    </>
-  ),
-  cd: (
-    <>
-      <path d="m6 9 6 6 6-6" />
-    </>
-  ),
-  cl: (
-    <>
-      <path d="m15 18-6-6 6-6" />
-    </>
-  ),
-  plus: (
-    <>
-      <path d="M12 5v14M5 12h14" />
-    </>
-  ),
-  check: (
-    <>
-      <path d="M20 6 9 17l-5-5" />
-    </>
-  ),
-  x: (
-    <>
-      <path d="M18 6 6 18" />
-      <path d="m6 6 12 12" />
-    </>
-  ),
-  crown: (
-    <>
-      <path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7z" />
-    </>
-  ),
-  wa: (
-    <>
-      <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
-    </>
-  ),
-  shield: (
-    <>
-      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-    </>
-  ),
-  sort: (
-    <>
-      <path d="m3 16 4 4 4-4M7 20V4M21 8l-4-4-4 4M17 4v16" />
-    </>
-  ),
-  sliders: (
-    <>
-      <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
-    </>
-  ),
-  pen: (
-    <>
-      <path d="M13 21h8" />
-      <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
-    </>
-  ),
-  copy: (
-    <>
-      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
-      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-    </>
-  ),
-  trash: (
-    <>
-      <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-    </>
-  ),
-  info: (
-    <>
-      <circle cx="12" cy="12" r="10" />
-      <path d="M12 16v-4" />
-      <path d="M12 8h.01" />
-    </>
-  ),
-  lock: (
-    <>
-      <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-    </>
-  ),
-  uplus: (
-    <>
-      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-      <circle cx="9" cy="7" r="4" />
-      <path d="M19 8v6M22 11h-6" />
-    </>
-  ),
-  hist: (
-    <>
-      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-      <path d="M3 3v5h5M12 7v5l4 2" />
-    </>
-  ),
-  mail: (
-    <>
-      <rect x="2" y="4" width="20" height="16" rx="2" />
-      <path d="m22 7-10 5L2 7" />
-    </>
-  ),
-  phone: (
-    <>
-      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />
-    </>
-  ),
-  clip: (
-    <>
-      <rect x="8" y="2" width="8" height="4" rx="1" />
-      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-    </>
-  ),
-  steth: (
-    <>
-      <path d="M11 2v2" />
-      <path d="M5 2v2" />
-      <path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1" />
-      <path d="M8 15a6 6 0 0 0 12 0v-3" />
-      <circle cx="20" cy="10" r="2" />
-    </>
-  ),
-  book: (
-    <>
-      <path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" />
-      <path d="M20 2v4" />
-      <path d="M22 4h-4" />
-      <circle cx="4" cy="20" r="2" />
-    </>
-  ),
-  bld: (
-    <>
-      <path d="M10 12h4" />
-      <path d="M10 8h4" />
-      <path d="M14 21v-3a2 2 0 0 0-4 0v3" />
-      <path d="M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2" />
-      <path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16" />
-    </>
-  ),
-  file: (
-    <>
-      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
-      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
-      <path d="M10 9H8" />
-      <path d="M16 13H8" />
-      <path d="M16 17H8" />
-    </>
-  ),
-  fold: (
-    <>
-      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
-      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
-      <path d="M10 9H8" />
-      <path d="M16 13H8" />
-      <path d="M16 17H8" />
-    </>
-  ),
-  bulb: (
-    <>
-      <path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z" />
-    </>
-  ),
-  sparkles: (
-    <>
-      <path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" />
-      <path d="M20 2v4" />
-      <path d="M22 4h-4" />
-      <circle cx="4" cy="20" r="2" />
-    </>
-  ),
-  "shield-check": (
-    <>
-      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-      <path d="m9 12 2 2 4-4" />
-    </>
-  ),
-  pin: (
-    <>
-      <line x1="12" y1="17" x2="12" y2="22" />
-      <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z" />
-    </>
-  ),
+// Chave curta (herdada do protótipo de Equipe) -> ícone do lucide-react.
+// "book" e "sparkles" desenham o mesmo ícone, "fold" e "file" também (o teste de contrato fixa isso).
+const ICONES = {
+  users: Users,
+  cal: CalendarDays,
+  calok: CalendarCheck,
+  caloff: CalendarOff,
+  ucog: UserCog,
+  gear: Settings,
+  out: LogOut,
+  bell: Bell,
+  search: Search,
+  filter: Filter,
+  cr: ChevronRight,
+  cd: ChevronDown,
+  cl: ChevronLeft,
+  plus: Plus,
+  check: Check,
+  x: X,
+  crown: Crown,
+  wa: MessageCircle,
+  shield: Shield,
+  sort: ArrowUpDown,
+  sliders: SlidersHorizontal,
+  pen: PenLine,
+  copy: Copy,
+  trash: Trash2,
+  info: Info,
+  lock: Lock,
+  uplus: UserPlus,
+  hist: History,
+  mail: Mail,
+  phone: Phone,
+  clip: Paperclip,
+  steth: Stethoscope,
+  book: Sparkles,
+  bld: Building2,
+  file: FileText,
+  fold: FileText,
+  bulb: Lightbulb,
+  sparkles: Sparkles,
+  "shield-check": ShieldCheck,
+  pin: Pin,
 };
-export function PrototypeIcon({ name, size, className = "", ...props }) {
-  const dimension =
-    typeof size === "number"
-      ? size
-      : size === "s"
-        ? 16
-        : size === "l"
-          ? 22
-          : 18;
+
+const TAMANHOS = { s: 16, l: 22 };
+const TAMANHO_PADRAO = 18;
+
+function pixels(size) {
+  if (typeof size === "number") return size;
+  return TAMANHOS[size] ?? TAMANHO_PADRAO;
+}
+
+/**
+ * Ícone pequeno das telas de Equipe. `size`: número em px, "s" (16), "l" (22) ou omitido (18).
+ * Nome que não existe cai no escudo. Demais props vão para o svg.
+ */
+export function PrototypeIcon({ name, size, className = "", ...rest }) {
+  const Icone = ICONES[name] || Shield;
   return (
-    <svg
-      className={`prototype-icon ${className}`}
-      width={dimension}
-      height={dimension}
-      viewBox="0 0 24 24"
+    <Icone
+      size={pixels(size)}
+      className={`prototype-icon ${className}`.trim()}
       aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...props}
-    >
-      {ICONS[name] || ICONS.shield}
-    </svg>
+      {...rest}
+    />
   );
 }
+
 export default PrototypeIcon;

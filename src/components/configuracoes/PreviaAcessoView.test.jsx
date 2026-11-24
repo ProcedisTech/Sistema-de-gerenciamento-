@@ -1,10 +1,10 @@
 import React from "react";
-import { MemoryRouter } from "react-router";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import fixtures from "../../test/fixtures/equipePrototype.json";
-import EquipePessoaView from "./EquipePessoaView";
+import { MemoryRouter } from "react-router";
 import PreviaAcessoView from "./PreviaAcessoView";
 import { PreviaAcessoProvider } from "../../contexts/PreviaAcessoContext";
+import EquipePessoaView from "./EquipePessoaView";
+import fixtures from "../../test/fixtures/equipePrototype.json";
 
 const api = vi.hoisted(() => ({ buscar: vi.fn(), get: vi.fn(), list: vi.fn() }));
 vi.mock("../../services/api", () => ({
@@ -81,7 +81,7 @@ describe("PreviaAcessoView", () => {
     expect(screen.queryByText("Gestão de Equipe")).not.toBeInTheDocument();
     expect(screen.getByText("Botões do topo")).toBeInTheDocument();
     expect(screen.getByText("Não aparece para Bruno")).toBeInTheDocument();
-    expect(screen.getByTestId("previa-area-agenda")).toHaveTextContent("2 de 8");
+    expect(screen.getByTestId("previa-area-agenda")).toHaveTextContent(`2 de ${fixtures.catalog.filter((p) => p.codigo.startsWith("AGENDA_") && p.codigo !== "AGENDA_APARECER").length}`);
   });
 });
 

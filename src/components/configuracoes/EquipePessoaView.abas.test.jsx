@@ -1,55 +1,30 @@
-import React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  render,
-  screen,
-  fireEvent,
-  waitFor,
-  cleanup,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import EquipePessoaView from "./EquipePessoaView";
 
-const api = vi.hoisted(() => ({
-  buscar: vi.fn(),
-  atualizar: vi.fn(),
-  update: vi.fn(),
-  get: vi.fn(),
-  inativos: vi.fn(),
-  list: vi.fn(),
-}));
+const api = vi.hoisted(() => ({ buscar: vi.fn(), inativos: vi.fn(), list: vi.fn(), get: vi.fn() }));
 vi.mock("../../services/api", () => ({
-  disponibilidadeApi: { buscar: api.buscar, atualizar: api.atualizar },
-  equipeApi: { update: api.update, get: api.get },
-  pacientesApi: {
-    inativos: api.inativos,
-    listInativos: api.inativos,
-    list: api.list,
-    get: api.get,
-  },
-  authHeadersForFetch: vi.fn(async () => ({ Authorization: "Bearer token" })),
-  getApiErrorToastMessage: (error, fallback) => error.message || fallback,
-  getOrgId: () => "test-org",
+  disponibilidadeApi: { buscar: api.buscar, atualizar: vi.fn() },
+  equipeApi: { update: vi.fn(), get: api.get },
+  pacientesApi: { inativos: api.inativos, listInativos: api.inativos, list: api.list, get: api.get },
+  authHeadersForFetch: vi.fn(async () => ({})),
+  getApiErrorToastMessage: (err, fallback) => err?.message || fallback,
+  getOrgId: () => "org-teste",
   setOrgId: () => {},
 }));
 vi.mock("./gestaoUsuariosUtils", () => ({
-  formatCargoLabel: (c) => c,
+  formatCargoLabel: (nome) => nome || "",
   criarPerfilComPermissoes: vi.fn(),
   atualizarPermissoesDoPerfil: vi.fn(),
 }));
-vi.mock("../../contexts/useToast.js", () => ({
-  useToast: () => ({ success: vi.fn(), error: vi.fn() }),
-}));
+vi.mock("../../contexts/useToast.js", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock("./AuditoriaView", () => ({ AuditoriaView: () => <div /> }));
 vi.mock("./UsuarioCadastroModal", () => ({ default: () => <div /> }));
 
 beforeEach(() => {
   api.buscar.mockResolvedValue([]);
-  api.atualizar.mockResolvedValue([]);
-  api.update.mockResolvedValue({});
-  api.get.mockResolvedValue({ usuarioId: "usuario-id", roleId: "dentista" });
   api.inativos.mockResolvedValue([]);
   api.list.mockResolvedValue([]);
+  api.get.mockResolvedValue({});
 });
 afterEach(() => {
   cleanup();
@@ -66,7 +41,6 @@ const pessoa = {
   apareceNaAgenda: true,
 };
 const props = {
-  tipoOrg: "clinica",
   pessoa,
   perfil: { id: "clinico", nome: "Clínico", codigo: "CLINICO", organizacaoSaudeDonaId: "org" },
   roles: [{ id: "dentista", nome: "DENTISTA" }],
@@ -74,9 +48,6 @@ const props = {
   hojeIso: "2026-10-05",
   canManageUsers: true,
   canSeeAgenda: true,
-  onSalvarAcesso: vi.fn(async () => {}),
-  onDesativar: vi.fn(),
-  onPeriodoChange: vi.fn(),
   agenda: [],
 };
 const ag = (id, pacienteId, pacienteNome, dataAgendamento, statusCodigo, extra = {}) => ({
@@ -102,7 +73,7 @@ describe("EquipePessoaView · abas", () => {
         ]}
       />,
     );
-    fireEvent.click(screen.getByRole("tab", { name: "Pacientes", exact: true }));
+    fireEvent.click(screen.getByRole("tab", { name: "Pacientes" }));
     expect(screen.getByText("Pacientes atendidos · Este mês")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Abrir histórico de Bia Recente" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Abrir histórico de Ana Antiga" })).not.toBeInTheDocument();
@@ -128,7 +99,7 @@ describe("EquipePessoaView · abas", () => {
         ]}
       />,
     );
-    fireEvent.click(screen.getByRole("tab", { name: "Pacientes", exact: true }));
+    fireEvent.click(screen.getByRole("tab", { name: "Pacientes" }));
     fireEvent.click(screen.getByRole("button", { name: "Abrir histórico de Maria" }));
     expect(onSelectPatient).not.toHaveBeenCalled();
     const linhas = screen.getAllByRole("listitem");
@@ -204,7 +175,7 @@ describe("EquipePessoaView · abas", () => {
         ]}
       />,
     );
-    fireEvent.click(screen.getByRole("tab", { name: "Atendimentos", exact: true }));
+    fireEvent.click(screen.getByRole("tab", { name: "Atendimentos" }));
     const totais = () => screen.getByRole("group", { name: "Totais" });
     // 3 realizados (60+30+45 = 135 min), 2 pacientes, 1 falta
     expect(totais()).toHaveTextContent("3 realizados");
@@ -334,7 +305,7 @@ describe("EquipePessoaView · abas", () => {
     );
     const topo = () => screen.getByText("Pacientes atendidos", { exact: true }).parentElement;
     expect(topo()).toHaveTextContent("1");
-    fireEvent.click(screen.getByRole("tab", { name: "Pacientes", exact: true }));
+    fireEvent.click(screen.getByRole("tab", { name: "Pacientes" }));
     fireEvent.click(screen.getByRole("button", { name: "Últimos 3 meses" }));
     expect(screen.getByRole("button", { name: "Abrir histórico de Ana Antiga" })).toBeInTheDocument();
     expect(topo()).toHaveTextContent("1");

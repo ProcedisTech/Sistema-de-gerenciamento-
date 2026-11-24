@@ -13,13 +13,13 @@ vi.mock('../../components/hooks/useAgoraDaClinica.js', () => ({
   useAgoraDaClinica: () => ({ hojeIso: '2026-11-07', fuso: 'America/Sao_Paulo' }),
 }));
 vi.mock('../../services/api', () => ({
-  authHeadersForFetch: vi.fn(async () => ({})),
-  configuracoesClinicaApi: { buscar: vi.fn(async () => ({})) },
   agendasApi: { byRange: vi.fn(async () => []) },
   equipeApi: { update: vi.fn() },
+  authHeadersForFetch: vi.fn(async () => ({})),
+  configuracoesClinicaApi: { buscar: vi.fn(async () => ({})) },
   perfilApi: { buscar: mocks.buscarPerfil },
-  getApiErrorDetail: ({ body }) => body.message,
-  getApiErrorToastMessage: (e, f) => e.message || f,
+  getApiErrorDetail: (err, fallback) => err?.message || fallback,
+  getApiErrorToastMessage: (err, fallback) => err?.message || fallback,
 }));
 vi.mock('../../components/configuracoes/InviteModal', () => ({ InviteModal: () => null }));
 vi.mock('../../components/configuracoes/DisponibilidadeProfissionalModal', () => ({ default: () => null }));

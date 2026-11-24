@@ -1,24 +1,24 @@
-import React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import fixtures from "../../test/fixtures/equipePrototype.json";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import EquipePessoaView from "./EquipePessoaView";
+import fixtures from "../../test/fixtures/equipePrototype.json";
+
+const nomeDe = (codigo) => fixtures.catalog.find((p) => p.codigo === codigo).nome;
 
 const api = vi.hoisted(() => ({
   buscar: vi.fn(),
-  atualizar: vi.fn(),
   update: vi.fn(),
   get: vi.fn(),
   inativos: vi.fn(),
   list: vi.fn(),
 }));
 vi.mock("../../services/api", () => ({
-  disponibilidadeApi: { buscar: api.buscar, atualizar: api.atualizar },
+  disponibilidadeApi: { buscar: api.buscar, atualizar: vi.fn() },
   equipeApi: { update: api.update, get: api.get },
   pacientesApi: { inativos: api.inativos, listInativos: api.inativos, list: api.list, get: api.get },
-  authHeadersForFetch: vi.fn(async () => ({ Authorization: "Bearer token" })),
-  getApiErrorToastMessage: (error, fallback) => error.message || fallback,
-  getOrgId: () => "test-org",
+  authHeadersForFetch: vi.fn(async () => ({})),
+  getApiErrorToastMessage: (err, fallback) => err?.message || fallback,
+  getOrgId: () => "org-teste",
   setOrgId: () => {},
 }));
 vi.mock("../../contexts/useToast.js", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
@@ -36,11 +36,10 @@ vi.mock("./UsuarioCadastroModal", () => ({ default: () => null }));
 beforeEach(() => {
   previaMock.valor = previaMock.inativa;
   api.buscar.mockResolvedValue([]);
-  api.atualizar.mockResolvedValue([]);
-  api.update.mockResolvedValue({});
-  api.get.mockResolvedValue({ usuarioId: "usuario-id", roleId: "dentista" });
   api.inativos.mockResolvedValue([]);
   api.list.mockResolvedValue([]);
+  api.get.mockResolvedValue({ usuarioId: "usuario-id", roleId: "dentista" });
+  api.update.mockResolvedValue({});
 });
 afterEach(() => {
   cleanup();
@@ -56,25 +55,19 @@ const pessoa = {
   perfilAcessoId: "clinico",
   ativo: true,
   apareceNaAgenda: true,
+  agendaMultiVer: false,
 };
 const props = {
-  tipoOrg: "clinica",
   pessoa,
-  perfil: { id: "clinico", nome: "Clínico", codigo: "CLINICO", organizacaoSaudeDonaId: "org" },
-  roles: [
-    { id: "dentista", nome: "DENTISTA" },
-    { id: "recepcao", nome: "RECEPCIONISTA" },
-  ],
+  roles: [{ id: "dentista", nome: "DENTISTA" }],
   perfisAcesso: [
     { id: "clinico", nome: "Clínico", codigo: "CLINICO" },
     { id: "recepcao", nome: "Recepção", codigo: "RECEPCAO" },
-    { id: "dono", nome: "Dono", codigo: "DONO" },
   ],
   hojeIso: "2026-10-05",
   canManageUsers: true,
+  perfil: { id: "clinico", nome: "Clínico", codigo: "CLINICO", organizacaoSaudeDonaId: "org" },
   canSeeAgenda: true,
-  canSeeConfigAuditoria: true,
-  onSalvarAcesso: vi.fn(async () => {}),
   onPeriodoChange: vi.fn(),
   agenda: [],
   permissoes: fixtures.catalog,
@@ -134,12 +127,12 @@ describe("aba Acesso (Onda 5)", () => {
     abrirAcesso();
     expect(screen.getByRole("combobox", { name: "Perfil Base" })).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: /^Agenda .*liberadas/ })[0]);
-    expect(screen.getByRole("checkbox", { name: "Ver agenda" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: nomeDe("AGENDA_VER") })).toBeDisabled();
     view.unmount();
     render(<EquipePessoaView {...props} canEditPerfis />);
     abrirAcesso();
     fireEvent.click(screen.getAllByRole("button", { name: /^Agenda .*liberadas/ })[0]);
-    expect(screen.getByRole("checkbox", { name: "Ver agenda" })).toBeEnabled();
+    expect(screen.getByRole("checkbox", { name: nomeDe("AGENDA_VER") })).toBeEnabled();
   });
 
   it("sem perfil: aviso e Atribuir perfil só grava depois de confirmar", async () => {
@@ -213,8 +206,8 @@ describe("aba Acesso (Onda 5)", () => {
     rerender(
       <EquipePessoaView
         {...props}
-        permissoes={[...fixtures.catalog, { permissaoId: "cfg", codigo: "ACESSO_CONFIGURACOES_VER", nome: "Ver configurações", modulo: "Acesso" }]}
-        permissoesPerfil={["agenda:VER", "cfg"]}
+        permissoes={fixtures.catalog}
+        permissoesPerfil={["agenda:VER", "ACESSO_CONFIGURACOES_VER"]}
       />,
     );
     expect(within(screen.getByRole("complementary", { name: /O menu de/ })).queryByText("Gestão de Equipe")).toBeInTheDocument();
@@ -257,9 +250,9 @@ describe("aba Acesso: prévia, descartar e Ver como (onda 1)", () => {
     expect(screen.getByRole("combobox", { name: "Perfil Base" })).toHaveValue("clinico");
     await act(async () => { responder({ ok: true, json: async () => ["agenda:VER", "AGENDA_CRIAR", "AGENDA_EDITAR", "AGENDA_CANCELAR"] }); });
     expect(screen.getByRole("combobox", { name: "Perfil Base" })).toHaveValue("clinico");
-    expect(checkAgenda("Criar agendamentos")).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Editar e reagendar" })).not.toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Cancelar agendamentos" })).not.toBeChecked();
+    expect(checkAgenda(nomeDe("AGENDA_CRIAR"))).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: nomeDe("AGENDA_EDITAR") })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: nomeDe("AGENDA_EXCLUIR") })).not.toBeChecked();
     expect(screen.queryByRole("region", { name: "Salvar acesso" })).not.toBeInTheDocument();
   });
 
@@ -268,10 +261,10 @@ describe("aba Acesso: prévia, descartar e Ver como (onda 1)", () => {
     previaMock.valor = { ...previaMock.inativa, entrar };
     render(<EquipePessoaView {...props} viewerIsDono canEditPerfis />);
     abrirAcesso();
-    const extra = checkAgenda("Editar e reagendar");
+    const extra = checkAgenda(nomeDe("AGENDA_EDITAR"));
     expect(extra).not.toBeChecked();
     fireEvent.click(extra);
-    expect(screen.getByRole("checkbox", { name: "Editar e reagendar" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: nomeDe("AGENDA_EDITAR") })).toBeChecked();
     expect(screen.getByRole("region", { name: "Salvar acesso" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Ver como Bruno" }));
     expect(entrar).toHaveBeenCalledTimes(1);

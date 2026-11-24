@@ -1,25 +1,20 @@
-// Utilitários compartilhados entre InviteModal e EditRoleModal.
+// Apoio da gestão de usuários: ordem e rótulo de cargos e chamadas de perfil de acesso (usado pelo convite e pela ficha).
 import { resolveApiUrl } from '../../config/apiEnv';
 
-// Ordenação clínica canônica para os perfis de acesso do sistema
+// Posição de cada perfil de acesso (por código) nas listas; código fora daqui vai para o fim.
 export const CODIGO_ORDER = {
   DONO: 1,
   ADMINISTRADOR: 2,
-  NIVEL_5: 2,
   SOCIO: 3,
   PROFISSIONAL_CLINICO: 4,
-  MEDICO: 4,
-  NIVEL_4: 4,
-  ENFERMEIRO: 4,
-  BIOMEDICO: 4,
-  NIVEL_3: 4,
-  SECRETARIA: 5,
-  NIVEL_2: 5,
-  APOIO: 6,
-  NIVEL_1: 6,
+  MEDICO: 5,
+  ENFERMEIRO: 6,
+  BIOMEDICO: 7,
+  SECRETARIA: 8,
+  APOIO: 9,
 };
 
-// Ordenação clínica canônica para os cargos do sistema
+// Posição de cada cargo (nome em maiúsculas) na lista do convite; cargo fora daqui vai para o fim.
 export const ROLE_DISPLAY_ORDER = {
   ADMINISTRADOR: 1,
   GERENTE: 2,
@@ -29,86 +24,68 @@ export const ROLE_DISPLAY_ORDER = {
   BIOMEDICO: 6,
   ESTETICISTA: 7,
   ENFERMEIRO: 8,
-  RECEPCIONISTA: 9,
   SECRETARIA: 10,
   APOIO: 11,
-  OUTRO: 12,
 };
 
+// Só os nomes que precisam de acento; os demais usam a primeira maiúscula.
 const CARGO_DISPLAY_LABELS = {
-  ADMINISTRADOR: 'Administrador',
-  GERENTE: 'Gerente',
-  SOCIO: 'Sócio / Investidor',
-  MEDICO: 'Médico',
-  DENTISTA: 'Dentista',
   BIOMEDICO: 'Biomédico',
-  ESTETICISTA: 'Esteticista',
-  ENFERMEIRO: 'Enfermeiro(a)',
-  RECEPCIONISTA: 'Recepcionista',
-  SECRETARIA: 'Secretária',
-  APOIO: 'Auxiliar / Apoio',
-  OUTRO: 'Outro',
-  PROFISSIONAL: 'Profissional / Médico',
+  MEDICO: 'Médico',
+  SOCIO: 'Sócio',
 };
 
-/** Formata o nome de um Cargo (ex.: "medico") para exibição (ex.: "Médico"). */
-export const formatCargoLabel = (nome) => {
-  if (!nome || typeof nome !== 'string') return '';
-  const trimmed = nome.trim();
-  if (trimmed.toUpperCase().startsWith('CST_')) return '';
-  const label = CARGO_DISPLAY_LABELS[trimmed.toUpperCase()];
-  if (label) return label;
-  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
-};
+/** Nome do cargo pronto para a tela. Vazio para valor inválido e para códigos de sistema (CST_...). */
+export function formatCargoLabel(nome) {
+  if (typeof nome !== 'string') return '';
+  const limpo = nome.trim();
+  if (!limpo || limpo.toUpperCase().startsWith('CST_')) return '';
+  const rotulo = CARGO_DISPLAY_LABELS[limpo.toUpperCase()];
+  if (rotulo) return rotulo;
+  return limpo.charAt(0).toUpperCase() + limpo.slice(1).toLowerCase();
+}
 
 /**
- * Cria um novo Perfil de Acesso (POST) e atribui a ele o conjunto de permissões
- * informado (PUT), usado pelo pop-up de "permissões customizadas" ao salvar um
- * membro com o checklist divergente do template do Nível selecionado.
+ * Cria um perfil de acesso e, em seguida, grava as permissões dele (duas chamadas, sem transação:
+ * se a segunda falhar o perfil já existe). Devolve o perfil criado.
  */
-export const criarPerfilComPermissoes = async ({ nome, descricao, permissoes, fetchHeaders }) => {
-  const res = await fetch(resolveApiUrl('/api/v1/perfis-acesso'), {
+export async function criarPerfilComPermissoes({ nome, descricao, permissoes, fetchHeaders }) {
+  const criar = await fetch(resolveApiUrl('/api/v1/perfis-acesso'), {
     method: 'POST',
+    credentials: 'include',
     headers: { ...(await fetchHeaders()), 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify({
-      nome,
-      descricao: descricao || '',
-    })
+    body: JSON.stringify({ nome, descricao: descricao || '' }),
   });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body?.message || 'Erro ao criar o novo perfil de acesso.');
+  if (!criar.ok) {
+    const corpo = await criar.json().catch(() => ({}));
+    throw new Error(corpo.message || 'Erro ao criar o novo perfil de acesso.');
   }
-  const perfilCriado = await res.json();
+  const perfil = await criar.json();
 
-  const putRes = await fetch(resolveApiUrl(`/api/v1/perfis-acesso/${perfilCriado.id}/permissoes`), {
+  const gravar = await fetch(resolveApiUrl(`/api/v1/perfis-acesso/${perfil.id}/permissoes`), {
     method: 'PUT',
+    credentials: 'include',
     headers: { ...(await fetchHeaders()), 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify(permissoes || [])
-  });
-  if (!putRes.ok) {
-    throw new Error('Perfil criado, mas houve erro ao atribuir as permissões.');
-  }
-
-  return perfilCriado;
-};
-
-/**
- * Atualiza o conjunto de permissões de um perfil de acesso existente (PUT).
- */
-export const atualizarPermissoesDoPerfil = async ({ perfilId, permissoes, fetchHeaders }) => {
-  const headers = typeof fetchHeaders === 'function' ? await fetchHeaders() : fetchHeaders;
-  const res = await fetch(resolveApiUrl(`/api/v1/perfis-acesso/${perfilId}/permissoes`), {
-    method: 'PUT',
-    headers: { ...headers, 'Content-Type': 'application/json' },
-    credentials: 'include',
     body: JSON.stringify(permissoes || []),
   });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body?.message || 'Erro ao atualizar as permissões do perfil.');
+  if (!gravar.ok) {
+    throw new Error('Perfil criado, mas houve erro ao atribuir as permissões.');
+  }
+  return perfil;
+}
+
+/** Substitui as permissões de um perfil existente. fetchHeaders pode ser função ou objeto de cabeçalhos. */
+export async function atualizarPermissoesDoPerfil({ perfilId, permissoes, fetchHeaders }) {
+  const cabecalhos = typeof fetchHeaders === 'function' ? await fetchHeaders() : fetchHeaders;
+  const resposta = await fetch(resolveApiUrl(`/api/v1/perfis-acesso/${perfilId}/permissoes`), {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { ...cabecalhos, 'Content-Type': 'application/json' },
+    body: JSON.stringify(permissoes || []),
+  });
+  if (!resposta.ok) {
+    const corpo = await resposta.json().catch(() => ({}));
+    throw new Error(corpo.message || 'Erro ao atualizar as permissões do perfil.');
   }
   return true;
-};
+}
