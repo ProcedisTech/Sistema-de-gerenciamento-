@@ -1,261 +1,551 @@
-import React, { useEffect, useRef } from 'react';
-import { PrototypeIcon } from './PrototypeIcon';
-import './equipePrototypeBase.css';
-import './auditoria.css';
-import { formatData, formatarEntidade, ACOES_MAP, auditReportClinic } from './AuditoriaUtils';
-import { useFusoClinica } from '../hooks/useFusoClinica';
+import { useEffect, useRef } from "react";
+import { useFusoClinica } from "../hooks/useFusoClinica";
+import { PrototypeIcon } from "./PrototypeIcon";
+import {
+  auditReportClinic,
+  formatarEntidade,
+  formatData,
+  rotuloDaAcao,
+} from "./AuditoriaUtils";
+import "./equipePrototypeBase.css";
+import "./auditoria.css";
 
-function tryParseJSON(jsonString) {
-  try {
-    const o = JSON.parse(jsonString);
-    if (o && typeof o === "object") {
-        return o;
-    }
-  } catch (e) { // eslint-disable-line no-unused-vars
-    // ignorar
-  }
-  return false;
-}
+const FOCAVEIS = 'button, input, select, textarea, a[href], [tabindex="0"]';
 
-const FIELD_LABELS = {
-  nome: 'Nome',
-  nomeCompleto: 'Nome Completo',
-  nome_completo: 'Nome Completo',
-  cpf: 'CPF',
-  email: 'E-mail',
-  telefone: 'Telefone',
-  celular: 'Celular',
-  dataNascimento: 'Data de Nascimento',
-  data_nascimento: 'Data de Nascimento',
-  estadoCivil: 'Estado Civil',
-  estadoCivilId: 'Estado Civil',
-  estado_civil_id: 'Estado Civil',
-  profissao: 'Profissão',
-  profissaoId: 'Profissão',
-  profissao_id: 'Profissão',
-  role: 'Cargo',
-  roleId: 'Cargo',
-  role_id: 'Cargo',
-  perfilAcesso: 'Perfil de Acesso',
-  perfilAcessoId: 'Perfil de Acesso',
-  perfil_acesso_id: 'Perfil de Acesso',
-  especialidades: 'Especialidades',
-  ativo: 'Status',
-  cep: 'CEP',
-  logradouro: 'Endereço / Logradouro',
-  enderecoRua: 'Rua',
-  numero: 'Número',
-  enderecoNumero: 'Número',
-  complemento: 'Complemento',
-  bairro: 'Bairro',
-  enderecoBairro: 'Bairro',
-  cidade: 'Cidade',
-  enderecoCidade: 'Cidade',
-  uf: 'UF / Estado',
-  enderecoEstado: 'UF / Estado',
-  observacoes: 'Observações',
-  observacao: 'Observação',
-  horaInicio: 'Horário de Início',
-  horaFim: 'Horário de Término',
-  dataAgendamento: 'Data do Agendamento',
-  descricao: 'Descrição',
-  titulo: 'Título',
-  preco: 'Preço / Valor',
-  valor: 'Valor'
+const ROTULOS_CAMPO = {
+  nome: "Nome",
+  nomeCompleto: "Nome Completo",
+  nome_completo: "Nome Completo",
+  cpf: "CPF",
+  email: "E-mail",
+  telefone: "Telefone",
+  celular: "Celular",
+  dataNascimento: "Data de Nascimento",
+  data_nascimento: "Data de Nascimento",
+  estadoCivil: "Estado Civil",
+  estadoCivilId: "Estado Civil",
+  estado_civil_id: "Estado Civil",
+  profissao: "Profissão",
+  profissaoId: "Profissão",
+  profissao_id: "Profissão",
+  role: "Cargo",
+  roleId: "Cargo",
+  role_id: "Cargo",
+  perfilAcesso: "Perfil de Acesso",
+  perfilAcessoId: "Perfil de Acesso",
+  perfil_acesso_id: "Perfil de Acesso",
+  especialidades: "Especialidades",
+  ativo: "Status",
+  cep: "CEP",
+  logradouro: "Endereço / Logradouro",
+  enderecoRua: "Rua",
+  numero: "Número",
+  enderecoNumero: "Número",
+  complemento: "Complemento",
+  bairro: "Bairro",
+  enderecoBairro: "Bairro",
+  cidade: "Cidade",
+  enderecoCidade: "Cidade",
+  uf: "UF / Estado",
+  enderecoEstado: "UF / Estado",
+  observacoes: "Observações",
+  observacao: "Observação",
+  horaInicio: "Horário de Início",
+  horaFim: "Horário de Término",
+  dataAgendamento: "Data do Agendamento",
+  descricao: "Descrição",
+  titulo: "Título",
+  preco: "Preço / Valor",
+  valor: "Valor",
 };
 
-function formatFieldLabel(key) {
-  if (FIELD_LABELS[key]) return FIELD_LABELS[key];
-  return key
-    .replace(/_/g, ' ')
-    .replace(/([A-Z])/g, ' $1')
-    .replace(/^./, str => str.toUpperCase())
+function rotuloCampo(chave) {
+  if (ROTULOS_CAMPO[chave]) return ROTULOS_CAMPO[chave];
+  const texto = String(chave)
+    .replace(/_/g, " ")
+    .replace(/([A-Z])/g, " $1")
     .trim();
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
-const renderFormattedValue = (value) => {
-  if (value === null || value === undefined || value === '') return 'Não informado';
-  if (typeof value === 'boolean') return value ? 'Sim (Ativo)' : 'Não (Inativo)';
-  if (typeof value === 'object') return JSON.stringify(value, null, 2);
-  return String(value);
-};
+function formatarValor(valor) {
+  if (valor === null || valor === undefined || valor === "")
+    return "Não informado";
+  if (typeof valor === "boolean")
+    return valor ? "Sim (Ativo)" : "Não (Inativo)";
+  if (typeof valor === "object") return JSON.stringify(valor, null, 2);
+  return String(valor);
+}
 
-function extractDiffsFromDescricao(desc) {
-  if (!desc || typeof desc !== 'string') return [];
-  const diffs = [];
+const ehObjeto = (v) => v !== null && typeof v === "object";
 
-  // Padrão 1: Nome ('antigo' ➔ 'novo') ou ('antigo' -> 'novo')
-  // Suporta setas Unicode: ➔ (\u2794), ➜ (\u279c), → (\u2192), ➡ (\u27a1), ->
-  const arrowRegex = /([a-zA-ZÀ-ÿ0-9\s._\-/]+)\s*\('(.*?)'\s*(?:[\u2190-\u21FF\u2790-\u27BF]|->|➔|➜|→|➡)\s*'(.*?)'\)/g;
-  let match;
-  while ((match = arrowRegex.exec(desc)) !== null) {
-    const campo = match[1].trim();
-    const antigo = match[2];
-    const novo = match[3];
-    diffs.push({ campo, antigo, novo });
+// Texto que é JSON de objeto/lista vira estrutura; qualquer outra coisa fica como veio.
+function interpretar(valor) {
+  if (typeof valor !== "string") return valor;
+  try {
+    const parsed = JSON.parse(valor);
+    return ehObjeto(parsed) ? parsed : valor;
+  } catch {
+    return valor;
   }
+}
 
-  // Padrão 2: Nome alterado de 'X' para 'Y'
-  if (diffs.length === 0) {
-    const alteradoRegex = /([a-zA-ZÀ-ÿ0-9\s._\-/]+)\s+alterado(?:a)?\s+de\s+'(.*?)'\s+para\s+'(.*?)'/gi;
-    let matchAlt;
-    while ((matchAlt = alteradoRegex.exec(desc)) !== null) {
-      const campo = matchAlt[1].trim();
-      const antigo = matchAlt[2];
-      const novo = matchAlt[3];
-      diffs.push({ campo, antigo, novo });
+const SETA = "(?:->|[\\u2190-\\u21FF\\u2790-\\u27BF])";
+
+// Descrições antigas trazem a diferença em texto: "Campo ('a' ➔ 'b')" ou "Campo alterado de 'a' para 'b'".
+function diferencasDaDescricao(descricao) {
+  if (!descricao) return [];
+  const itens = [];
+  const padraoA = new RegExp(
+    `([^(),;]+?)\\s*\\(\\s*'([^']*)'\\s*${SETA}\\s*'([^']*)'\\s*\\)`,
+    "g",
+  );
+  for (const m of descricao.matchAll(padraoA)) {
+    const campo = m[1]
+      .split(/Alterado:/i)
+      .pop()
+      .trim();
+    itens.push({ campo, antes: m[2], depois: m[3] });
+  }
+  if (itens.length) return itens;
+  const padraoB =
+    /([^(),;]+?)\s+alterad[oa]\s+de\s+'([^']*)'\s+para\s+'([^']*)'/gi;
+  for (const m of descricao.matchAll(padraoB)) {
+    itens.push({ campo: m[1].trim(), antes: m[2], depois: m[3] });
+  }
+  return itens;
+}
+
+function descricaoLimpa(descricao) {
+  if (!descricao) return "";
+  for (const marca of [" — Alterado:", " - Alterado:", " (Nome alterado de "]) {
+    const i = descricao.indexOf(marca);
+    if (i >= 0) return descricao.slice(0, i).trim();
+  }
+  return descricao.trim();
+}
+
+function calcularAlteracoes(registro, descricaoOrigem) {
+  const antigos = interpretar(registro.dadosAntigos);
+  const novos = interpretar(registro.dadosNovos);
+  let itens = [];
+  if (ehObjeto(antigos) && ehObjeto(novos)) {
+    const chaves = [
+      ...new Set([...Object.keys(antigos), ...Object.keys(novos)]),
+    ];
+    itens = chaves
+      .filter((k) => JSON.stringify(antigos[k]) !== JSON.stringify(novos[k]))
+      .map((k) => ({
+        campo: rotuloCampo(k),
+        antes: antigos[k],
+        depois: novos[k],
+      }));
+  }
+  if (!itens.length) itens = diferencasDaDescricao(descricaoOrigem);
+  return { itens, antigos, novos };
+}
+
+const ehSuspeito = (r) => (r.suspeito ?? r.isSuspeito) === true;
+const motivoDe = (r) => r.motivoSuspeita || r.motivo;
+
+// Foco preso no diálogo, Escape, rolagem do fundo travada e foco devolvido ao gatilho ao fechar.
+function useDialogoModal(dialogRef, aberto, onClose) {
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
+  useEffect(() => {
+    if (!aberto) return undefined;
+    const anterior = document.activeElement;
+    const overflowAnterior = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    dialogRef.current?.focus();
+
+    function aoTeclar(e) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onCloseRef.current?.();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const dialogo = dialogRef.current;
+      if (!dialogo) return;
+      const itens = [...dialogo.querySelectorAll(FOCAVEIS)].filter(
+        (el) => !el.disabled,
+      );
+      if (!itens.length) {
+        e.preventDefault();
+        return;
+      }
+      const primeiro = itens[0];
+      const ultimo = itens[itens.length - 1];
+      const ativo = document.activeElement;
+      if (e.shiftKey && (ativo === primeiro || ativo === dialogo)) {
+        e.preventDefault();
+        ultimo.focus();
+      } else if (!e.shiftKey && (ativo === ultimo || ativo === dialogo)) {
+        e.preventDefault();
+        primeiro.focus();
+      }
     }
-  }
 
-  return diffs;
+    document.addEventListener("keydown", aoTeclar);
+    return () => {
+      document.removeEventListener("keydown", aoTeclar);
+      document.body.style.overflow = overflowAnterior;
+      anterior?.focus?.();
+    };
+  }, [aberto, dialogRef]);
 }
 
-function getCleanDescricao(desc) {
-  if (!desc || typeof desc !== 'string') return '';
-  if (desc.includes(' — Alterado:')) {
-    return desc.split(' — Alterado:')[0].trim();
-  }
-  if (desc.includes(' - Alterado:')) {
-    return desc.split(' - Alterado:')[0].trim();
-  }
-  if (desc.includes(' (Nome alterado de ')) {
-    return desc.split(' (Nome alterado de ')[0].trim();
-  }
-  return desc;
+function ParAntesDepois({ antes, depois }) {
+  return (
+    <div className="audit-diff-pair">
+      <div className="audit-diff-before">
+        <span className="audit-diff-tag">Antes</span>
+        <span className="audit-diff-value">{formatarValor(antes)}</span>
+      </div>
+      <div className="audit-diff-after">
+        <span className="audit-diff-tag">Depois</span>
+        <span className="audit-diff-value">{formatarValor(depois)}</span>
+      </div>
+    </div>
+  );
+}
+
+function DetalheRegistro({ registro, fuso, dialogRef, onClose }) {
+  const suspeito = ehSuspeito(registro);
+  const descricaoOrigem =
+    registro.descricao || registro.permissaoDescricao || "";
+  const descricao = descricaoLimpa(descricaoOrigem);
+  const { itens, antigos, novos } = calcularAlteracoes(
+    registro,
+    descricaoOrigem,
+  );
+  const temDadosBrutos = Boolean(registro.dadosAntigos || registro.dadosNovos);
+  const modulo =
+    registro.permissaoModulo ||
+    (registro.entidade ? formatarEntidade(registro.entidade) : "") ||
+    "Não registrado";
+  const afetado =
+    registro.entidadeNome ||
+    registro.itemNome ||
+    (registro.entidade ? formatarEntidade(registro.entidade) : "") ||
+    "Não registrado";
+
+  return (
+    <div
+      ref={dialogRef}
+      className="eq-dialog audit-detail"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auditoria-detail-title"
+      tabIndex={-1}
+    >
+      <div className="eq-dialog-head">
+        <div>
+          <h2 id="auditoria-detail-title">Detalhes do registro</h2>
+          <p className="audit-detail-subtitle">{rotuloDaAcao(registro.acao)}</p>
+        </div>
+        <button
+          type="button"
+          className="ib"
+          aria-label="Fechar"
+          onClick={onClose}
+        >
+          <PrototypeIcon name="x" />
+        </button>
+      </div>
+
+      {suspeito && (
+        <div className="alert audit-detail-alert">
+          <strong className="audit-detail-alert-title">
+            <PrototypeIcon name="info" size="s" /> Ação suspeita · conferir
+          </strong>
+          <p>{motivoDe(registro) || "Registro sinalizado para conferência."}</p>
+          <p>Esta sinalização não confirma uma irregularidade.</p>
+        </div>
+      )}
+
+      <div className="audit-detail-group">
+        <div className="audit-detail-block">
+          <span className="audit-detail-label">
+            Cargo e perfil no momento da ação
+          </span>
+          <span>
+            {registro.papel || "Não registrado"} ·{" "}
+            {registro.perfilAcessoNome || "Não registrado"}
+          </span>
+        </div>
+        <div className="audit-detail-block">
+          <span className="audit-detail-label">Módulo</span>
+          <span>{modulo}</span>
+        </div>
+        <div className="audit-detail-block">
+          <span className="audit-detail-label">Origem da ação</span>
+          <p>
+            IP: <span>{registro.ipOrigem || "Não registrado"}</span>
+          </p>
+          <p>
+            Dispositivo / navegador:{" "}
+            <span>{registro.userAgent || "Não registrado"}</span>
+          </p>
+        </div>
+      </div>
+
+      <div className="audit-detail-group audit-detail-permission">
+        <div className="audit-detail-block">
+          <span className="audit-detail-label">Permissão exercida</span>
+          <strong>{registro.permissaoNome || "Ação interna do sistema"}</strong>
+          {registro.permissaoCodigo && (
+            <div>
+              <code>{registro.permissaoCodigo}</code>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="audit-detail-group">
+        <div className="audit-detail-block">
+          <span className="audit-detail-label">Responsável</span>
+          <strong>{registro.nomeUsuario || "Não registrado"}</strong>
+        </div>
+        <div className="audit-detail-block">
+          <span className="audit-detail-label">Data e hora</span>
+          <span>{formatData(registro.criadoEm, fuso)}</span>
+        </div>
+        <div className="audit-detail-block">
+          <span className="audit-detail-label">Pessoa ou item afetado</span>
+          <strong>{afetado}</strong>
+          {descricao && <p className="audit-detail-description">{descricao}</p>}
+        </div>
+
+        {itens.length > 0 && (
+          <div className="audit-detail-block audit-diff">
+            <span className="audit-detail-label">Alterações detalhadas</span>
+            <p className="audit-diff-count">{itens.length} campos alterados</p>
+            {itens.map((item) => (
+              <div key={item.campo} className="audit-diff-field">
+                <strong>{item.campo}</strong>
+                <ParAntesDepois antes={item.antes} depois={item.depois} />
+              </div>
+            ))}
+          </div>
+        )}
+
+        {itens.length === 0 && temDadosBrutos && (
+          <div className="audit-detail-block audit-diff">
+            <ParAntesDepois antes={antigos} depois={novos} />
+          </div>
+        )}
+      </div>
+
+      <div className="eq-dialog-foot">
+        <button
+          type="button"
+          className="btn-p"
+          aria-label="Fechar detalhes"
+          onClick={onClose}
+        >
+          Fechar detalhes
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function RelatorioPreview({ relatorio, fuso, dialogRef, onClose }) {
+  const { clinica, rows, suspeitas, ordem, exportar, exportando, limite } =
+    relatorio;
+  const { nome, cnpj } = auditReportClinic(clinica);
+
+  return (
+    <div
+      ref={dialogRef}
+      className="eq-dialog audit-report-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="audit-report-title"
+      tabIndex={-1}
+    >
+      <div className="eq-dialog-head">
+        <span className="audit-report-icon">
+          <PrototypeIcon name="file" size="l" />
+        </span>
+        <div>
+          <h2 id="audit-report-title">Relatório de auditoria</h2>
+          <p className="audit-detail-subtitle">
+            Confira os registros selecionados antes de salvar o PDF.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="ib"
+          aria-label="Fechar relatório"
+          onClick={onClose}
+        >
+          <PrototypeIcon name="x" />
+        </button>
+      </div>
+
+      <div className="audit-report-body">
+        <div className="audit-report-paper">
+          <div className="audit-report-heading">
+            <div>
+              <span className="audit-report-kicker">HISTÓRICO / AUDITORIA</span>
+              <h3>Registro de atividades</h3>
+              <strong className="audit-report-clinic">{nome}</strong>
+              <span className="audit-report-cnpj">CNPJ: {cnpj}</span>
+              <p className="audit-report-muted">
+                Registros que correspondem aos filtros atuais.
+              </p>
+            </div>
+            <div className="audit-report-total">
+              <strong>{rows.length}</strong>
+              <span>registros</span>
+            </div>
+          </div>
+
+          <div className="audit-report-context">
+            <span>
+              <PrototypeIcon name="shield" size="s" />{" "}
+              {suspeitas ? "Apenas ações suspeitas" : "Todas as sinalizações"}
+            </span>
+            <span>
+              <PrototypeIcon name="hist" size="s" />{" "}
+              {ordem === "asc"
+                ? "Mais antigas primeiro"
+                : "Mais recentes primeiro"}
+            </span>
+          </div>
+
+          {limite && <div className="audit-warning">{limite}</div>}
+
+          <table className="audit-report-table">
+            <thead>
+              <tr>
+                <th>Data e responsável</th>
+                <th>Ação realizada</th>
+                <th>Origem e sinalização</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => {
+                const suspeito = ehSuspeito(r);
+                return (
+                  <tr key={r.id}>
+                    <td data-label="Data e responsável">
+                      <span className="audit-report-date">
+                        {formatData(r.criadoEm, fuso)}
+                      </span>
+                      <strong className="audit-report-name">
+                        {r.nomeUsuario || "Não registrado"}
+                      </strong>
+                      <span className="audit-report-profile">
+                        {r.perfilAcessoNome ||
+                          r.papel ||
+                          "Perfil não registrado"}
+                      </span>
+                    </td>
+                    <td data-label="Ação realizada">
+                      <strong className="audit-report-name">
+                        {rotuloDaAcao(r.acao)}
+                      </strong>
+                      <span className="audit-report-module">
+                        {r.permissaoModulo ||
+                          (r.entidade ? formatarEntidade(r.entidade) : "") ||
+                          "Módulo não registrado"}
+                      </span>
+                      {r.descricao && (
+                        <p className="audit-report-description">
+                          {r.descricao}
+                        </p>
+                      )}
+                    </td>
+                    <td data-label="Origem e sinalização">
+                      <span
+                        className={`audit-report-status${suspeito ? " suspect" : ""}`}
+                      >
+                        {suspeito ? "Ação suspeita" : "Sem sinalização"}
+                      </span>
+                      {suspeito && (
+                        <p className="audit-report-reason">
+                          {motivoDe(r) || "Conferir registro"}
+                        </p>
+                      )}
+                      <p className="audit-report-origin">
+                        <b>IP</b> {r.ipOrigem || "Não registrado"}
+                      </p>
+                      <p className="audit-report-device">
+                        {r.userAgent || "Dispositivo não registrado"}
+                      </p>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+
+          <p className="audit-report-note">
+            Sinalizações de ações suspeitas indicam necessidade de conferência e
+            não confirmam uma irregularidade.
+          </p>
+        </div>
+      </div>
+
+      <div className="eq-dialog-foot">
+        <span className="audit-report-footer-note">
+          O PDF incluirá todos os {rows.length} registros selecionados.
+        </span>
+        <button type="button" className="btn-s" onClick={onClose}>
+          Fechar
+        </button>
+        <button
+          type="button"
+          className="btn-p"
+          onClick={exportar}
+          disabled={exportando}
+        >
+          {exportando ? "Gerando PDF…" : "Imprimir / Salvar PDF"}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export function AuditoriaDetailsModal({ registro, relatorio, onClose }) {
   const { fuso } = useFusoClinica();
   const dialogRef = useRef(null);
-  useEffect(() => {
-    if (!registro && !relatorio) return undefined;
-    const previousFocus = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    dialogRef.current?.focus();
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') { event.preventDefault(); onClose(); }
-      if (event.key !== 'Tab') return;
-      const controls = [...(dialogRef.current?.querySelectorAll('button, input, select, textarea, a[href], [tabindex="0"]') || [])].filter((el) => !el.disabled);
-      const first = controls[0]; const last = controls[controls.length - 1];
-      if (!first) { event.preventDefault(); return; }
-      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && (document.activeElement === last || document.activeElement === dialogRef.current)) { event.preventDefault(); first.focus(); }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener('keydown', onKeyDown);
-      previousFocus?.focus?.();
-    };
-  }, [registro, relatorio, onClose]);
-  const clinicIdentity = auditReportClinic(relatorio?.clinica);
-  if (relatorio) return <div className="prototype-equipe prototype-auditoria-overlay eq-overlay audit-report-overlay"
-    onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <section ref={dialogRef} className="eq-dialog audit-report-dialog" role="dialog" aria-modal="true" aria-labelledby="audit-report-title" tabIndex={-1}>
-      <div className="eq-dialog-head">
-        <span className="audit-report-icon"><PrototypeIcon name="file" size="l" /></span>
-        <div><h2 id="audit-report-title">Relatório de auditoria</h2><p>Confira os registros selecionados antes de salvar o PDF.</p></div>
-        <button className="ib" aria-label="Fechar relatório" onClick={onClose}><PrototypeIcon name="x" size="s" /></button>
-      </div>
-      <div className="audit-report-body">
-        <div className="audit-report-paper">
-          <div className="audit-report-heading">
-            <div><span className="audit-report-kicker">HISTÓRICO / AUDITORIA</span><h3>Registro de atividades</h3><strong className="audit-report-clinic">{clinicIdentity.nome}</strong><span className="audit-report-cnpj">CNPJ: {clinicIdentity.cnpj}</span><p>Registros que correspondem aos filtros atuais.</p></div>
-            <span className="audit-report-total"><b>{relatorio.rows.length}</b> registros</span>
-          </div>
-          <div className="audit-report-context"><span><PrototypeIcon name="shield" size="s" />{relatorio.suspeitas ? 'Apenas ações suspeitas' : 'Todas as sinalizações'}</span><span><PrototypeIcon name="hist" size="s" />{relatorio.ordem === 'asc' ? 'Mais antigas primeiro' : 'Mais recentes primeiro'}</span></div>
-          {relatorio.limite && <div className="hint">{relatorio.limite}</div>}
-          <div className="audit-export-wrap"><table className="audit-export"><thead><tr><th>Data e responsável</th><th>Ação realizada</th><th>Origem e sinalização</th></tr></thead>
-            <tbody>{relatorio.rows.map((r) => <tr key={r.id}>
-              <td data-label="Data e responsável"><span className="audit-report-date">{formatData(r.criadoEm, fuso)}</span><strong>{r.nomeUsuario || 'Não registrado'}</strong><span className="audit-report-muted">{r.perfilAcessoNome || r.papel || 'Perfil não registrado'}</span></td>
-              <td data-label="Ação realizada"><strong>{ACOES_MAP[r.acao]?.label || r.acao?.replace(/_/g, ' ') || 'Ação'}</strong><span className="audit-report-module">{r.permissaoModulo || formatarEntidade(r.entidade) || 'Módulo não registrado'}</span>{r.descricao && <p className="audit-report-description">{r.descricao}</p>}</td>
-              <td data-label="Origem e sinalização"><span className={`audit-report-status${(r.suspeito ?? r.isSuspeito) ? ' suspect' : ''}`}>{(r.suspeito ?? r.isSuspeito) ? 'Ação suspeita' : 'Sem sinalização'}</span>{(r.suspeito ?? r.isSuspeito) && <p className="audit-report-description">{r.motivoSuspeita || r.motivo || 'Conferir registro'}</p>}<span className="audit-report-origin"><b>IP</b> {r.ipOrigem || 'Não registrado'}</span><span className="audit-report-muted audit-report-device">{r.userAgent || 'Dispositivo não registrado'}</span></td>
-            </tr>)}</tbody></table></div>
-          <p className="audit-report-note">Sinalizações de ações suspeitas indicam necessidade de conferência e não confirmam uma irregularidade.</p>
-        </div>
-      </div>
-      <div className="eq-dialog-foot"><span className="audit-report-footer-note">O PDF incluirá todos os {relatorio.rows.length} registros selecionados.</span><button className="btn-s" onClick={onClose}>Fechar</button>
-        <button className="btn-p" onClick={relatorio.exportar} disabled={relatorio.exportando}>{relatorio.exportando ? 'Gerando PDF…' : 'Imprimir / Salvar PDF'}</button></div>
-    </section>
-  </div>;
-  if (!registro) return null;
+  const modoRelatorio = Boolean(relatorio);
+  const aberto = modoRelatorio || Boolean(registro);
 
-  const acao = ACOES_MAP[registro.acao] ?? { label: registro.acao?.replace(/_/g, ' ') || 'Ação', cor: 'blue' };
-  
-  let antigoObj = null;
-  let novoObj = null;
-  
-  if (registro.dadosAntigos) {
-    antigoObj = tryParseJSON(registro.dadosAntigos) || registro.dadosAntigos;
-  }
-  if (registro.dadosNovos) {
-    novoObj = tryParseJSON(registro.dadosNovos) || registro.dadosNovos;
-  }
+  useDialogoModal(dialogRef, aberto, onClose);
 
-  const hasDiffs = antigoObj && novoObj && typeof antigoObj === 'object' && typeof novoObj === 'object';
-  
-  let changedKeys = [];
-  if (hasDiffs) {
-    const allKeys = new Set([...Object.keys(antigoObj), ...Object.keys(novoObj)]);
-    for (const key of allKeys) {
-      if (JSON.stringify(antigoObj[key]) !== JSON.stringify(novoObj[key])) {
-        changedKeys.push(key);
-      }
-    }
-  }
+  if (!aberto) return null;
 
-  const descRaw = registro.descricao || registro.permissaoDescricao;
-  const diffsDaDescricao = extractDiffsFromDescricao(descRaw);
-  const cleanDescricao = getCleanDescricao(descRaw);
-  const temDiffsDescricao = diffsDaDescricao.length > 0;
-  const showDiffsInDescricao = temDiffsDescricao && (!hasDiffs || changedKeys.length === 0);
-
-  const differences = changedKeys.length
-    ? changedKeys.map((key) => ({ campo: formatFieldLabel(key), antigo: antigoObj[key], novo: novoObj[key] }))
-    : showDiffsInDescricao ? diffsDaDescricao : [];
   return (
-    <div className="prototype-equipe prototype-auditoria-overlay eq-overlay"
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <section ref={dialogRef} className="eq-dialog" role="dialog" aria-modal="true"
-        aria-labelledby="auditoria-detail-title" tabIndex={-1}>
-        <div className="eq-dialog-head">
-          <div><h2 id="auditoria-detail-title">Detalhes do registro</h2><p>{acao.label}</p></div>
-          <button className="ib" onClick={onClose} aria-label="Fechar"><PrototypeIcon name="x" size="s" /></button>
-        </div>
-        {(registro.suspeito ?? registro.isSuspeito) && <div className="audit-warning">
-          <b><PrototypeIcon name="info" size="s" />Ação suspeita · conferir</b>
-          {registro.motivoSuspeita || registro.motivo || 'Registro sinalizado para conferência.'}<br />
-          Esta sinalização não confirma uma irregularidade.
-        </div>}
-        <div className="audit-detail">
-          <div><small>Cargo e perfil no momento da ação</small>{registro.papel || 'Não registrado'} · {registro.perfilAcessoNome || 'Não registrado'}</div>
-          <div><small>Módulo</small>{registro.permissaoModulo || formatarEntidade(registro.entidade) || 'Não registrado'}</div>
-          <div><small>Origem da ação</small>IP: <span>{registro.ipOrigem || 'Não registrado'}</span><br />
-            Dispositivo / navegador: <span>{registro.userAgent || 'Não registrado'}</span></div>
-        </div>
-        <div className="audit-detail audit-detail-block">
-          <div><small>Permissão exercida</small><b>{registro.permissaoNome || 'Ação interna do sistema'}</b>
-            {registro.permissaoCodigo && <><br /><code>{registro.permissaoCodigo}</code></>}</div>
-        </div>
-        <div className="audit-detail">
-          <div><small>Responsável</small><b>{registro.nomeUsuario || 'Não registrado'}</b></div>
-          <div><small>Data e hora</small>{formatData(registro.criadoEm, fuso)}</div>
-          <div><small>Pessoa ou item afetado</small><b>{registro.entidadeNome || registro.itemNome || formatarEntidade(registro.entidade) || 'Não registrado'}</b>
-            {cleanDescricao && <p>{cleanDescricao}</p>}</div>
-          {differences.length > 0 ? <>
-            <div><small>Alterações detalhadas</small>{differences.length} campos alterados</div>
-            {differences.map((diff, index) => <div key={index}><b>{diff.campo}</b><div className="audit-diff">
-              <div><small>Antes</small>{renderFormattedValue(diff.antigo)}</div>
-              <div><small>Depois</small>{renderFormattedValue(diff.novo)}</div>
-            </div></div>)}
-          </> : (antigoObj || novoObj) && <div className="audit-diff">
-            <div><small>Antes</small>{renderFormattedValue(antigoObj)}</div>
-            <div><small>Depois</small>{renderFormattedValue(novoObj)}</div>
-          </div>}
-        </div>
-        <div className="eq-dialog-foot"><button className="btn-p" onClick={onClose} aria-label="Fechar detalhes">Fechar detalhes</button></div>
-      </section>
+    <div
+      className={`eq-overlay prototype-auditoria-overlay${modoRelatorio ? " audit-report-overlay" : ""}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose?.();
+      }}
+    >
+      {modoRelatorio ? (
+        <RelatorioPreview
+          relatorio={relatorio}
+          fuso={fuso}
+          dialogRef={dialogRef}
+          onClose={onClose}
+        />
+      ) : (
+        <DetalheRegistro
+          registro={registro}
+          fuso={fuso}
+          dialogRef={dialogRef}
+          onClose={onClose}
+        />
+      )}
     </div>
   );
 }
