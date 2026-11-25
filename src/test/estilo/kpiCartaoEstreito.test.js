@@ -1,77 +1,82 @@
-// @vitest-environment node
-// Indicadores da Gestao de equipe (D5): cartao estreito por container query, CSS lido do arquivo real.
-import { describe, it, expect } from 'vitest'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import postcss from 'postcss'
+// Indicadores da Gestão de equipe (D5): cartão estreito por container query.
+// A garantia vive nas classes Tailwind do elemento renderizado (o jsdom não aplica CSS, então o teste lê
+// as classes exatas, escritas à mão). Antes lia gestaoEquipe.css.
+import React from "react";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { propsListaEquipe } from "./propsListaEquipe";
 
-const RAIZ = fileURLToPath(new URL('../../../', import.meta.url))
-const lerCss = (rel) => postcss.parse(fs.readFileSync(path.resolve(RAIZ, rel), 'utf8'))
+vi.mock("../../components/configuracoes/BarraPerfis", () => ({
+  BarraPerfis: ({ children }) => children,
+}));
 
-// Regras cujo seletor, em lista, e exatamente `sel`, com o @media e o @container que as envolvem (ou null).
-function regras(root, sel) {
-  const out = []
-  root.walkRules((r) => {
-    if (!r.selectors.map((s) => s.trim()).includes(sel)) return
-    const cond = { media: null, container: null }
-    for (let p = r.parent; p && p.type !== 'root'; p = p.parent) {
-      if (p.type === 'atrule' && (p.name === 'media' || p.name === 'container') && cond[p.name] === null) cond[p.name] = p.params
+import { ListaEquipe } from "../../components/configuracoes/ListaEquipe";
+
+afterEach(cleanup);
+
+const C = "[@container_(max-width:136px)]";
+const classes = (el) => [...el.classList];
+const cartoes = () => {
+  render(React.createElement(ListaEquipe, propsListaEquipe()));
+  const todos = within(screen.getByTestId("kpis")).getAllByTestId("kpi");
+  expect(todos).toHaveLength(5); // sinal positivo
+  return todos;
+};
+
+describe("D5: cartão estreito (classes Tailwind do cartão)", () => {
+  it("o cartão é container inline-size", () => {
+    for (const k of cartoes())
+      expect(classes(k)).toContain("[container-type:inline-size]");
+  });
+  it(`${C}: selo absoluto em 48px/16px; rótulo com 28px e 0.02em`, () => {
+    for (const k of cartoes()) {
+      const selo = classes(within(k).getByTestId("kpi-selo"));
+      for (const c of [`${C}:absolute`, `${C}:top-[48px]`, `${C}:right-4`])
+        expect(selo).toContain(c);
+      const rotulo = classes(within(k).getByTestId("kpi-rotulo"));
+      expect(rotulo).toContain(`${C}:min-h-[28px]`);
+      expect(rotulo).toContain(`${C}:tracking-[0.02em]`);
     }
-    const d = {}
-    r.walkDecls((x) => { d[x.prop] = x.value })
-    out.push({ ...cond, d })
-  })
-  return out
-}
-
-const css = lerCss('src/components/configuracoes/gestaoEquipe.css')
-const KPI = '.prototype-equipe .kpi'
-const LABEL = `${KPI} .kpi-label`
-const BADGE = `${KPI} .kpi-badge`
-const C = '(max-width: 136px)'
-const M767 = '(max-width: 767px)'
-const unica = (rs) => {
-  expect(rs).toHaveLength(1) // sinal positivo: a regra existe
-  return rs[0].d
-}
-
-describe('D5: cartao estreito (gestaoEquipe.css)', () => {
-  it('.kpi e container inline-size', () => {
-    const rs = regras(css, KPI).filter((r) => r.d['container-type'])
-    expect(unica(rs)['container-type']).toBe('inline-size')
-    expect(rs[0].media).toBeNull()
-    expect(rs[0].container).toBeNull()
-  })
-  it('@container (max-width: 136px): selo absoluto em 48px/16px; rotulo com 28px e 0.02em', () => {
-    const b = unica(regras(css, BADGE).filter((r) => r.container === C && r.media === null))
-    expect(b.position).toBe('absolute')
-    expect(b.top).toBe('48px')
-    expect(b.right).toBe('16px')
-    const l = unica(regras(css, LABEL).filter((r) => r.container === C && r.media === null))
-    expect(l['min-height']).toBe('28px')
-    expect(l['letter-spacing']).toBe('0.02em')
-  })
-  it('@media (max-width: 767px) > @container (max-width: 136px): selo em 43px/12px', () => {
-    const b = unica(regras(css, BADGE).filter((r) => r.container === C && r.media === M767))
-    expect(b.top).toBe('43px')
-    expect(b.right).toBe('12px')
-  })
-  it('fora de qualquer @container o selo nao e absoluto', () => {
-    const fora = regras(css, BADGE).filter((r) => r.container === null)
-    expect(fora.length).toBeGreaterThan(0) // sinal positivo
-    expect(fora.some((r) => r.d.position === 'absolute')).toBe(false)
-  })
-  it('rotulo: sem reticencias e fonte nunca abaixo de 11px, em qualquer regra', () => {
-    const rs = regras(css, LABEL)
-    expect(rs.length).toBeGreaterThan(0)
-    // cascata: a ultima declaracao de text-overflow entre as regras do rotulo (a conjunta antiga com ellipsis e vencida pela nova)
-    expect(rs.filter((r) => r.d['text-overflow']).pop().d['text-overflow']).not.toBe('ellipsis')
-    for (const r of rs) {
-      if (r.d['font-size']) expect(parseFloat(r.d['font-size'])).toBeGreaterThanOrEqual(11)
+  });
+  it(`abaixo de 768px (max-md) + ${C}: selo em 43px/12px`, () => {
+    for (const k of cartoes()) {
+      const selo = classes(within(k).getByTestId("kpi-selo"));
+      expect(selo).toContain(`max-md:${C}:top-[43px]`);
+      expect(selo).toContain(`max-md:${C}:right-3`);
     }
-    // a regra conjunta (.kpi-label, .kpi small) traz 11px e a ellipsis; vale a que vem depois (item 3 de ondaUltimaPassada).
-    const conj = regras(css, `${KPI} small`)
-    for (const r of conj.filter((x) => x.d['font-size'])) expect(parseFloat(r.d['font-size'])).toBeGreaterThanOrEqual(11)
-  })
-})
+  });
+  it("fora de qualquer container query o selo não é absoluto", () => {
+    for (const k of cartoes()) {
+      const selo = classes(within(k).getByTestId("kpi-selo"));
+      expect(selo).toContain("shrink-0"); // sinal positivo: é o selo em fluxo
+      // nenhuma classe de posição sem o prefixo da container query
+      expect(selo.filter((c) => /^(absolute|fixed|sticky)$/.test(c))).toEqual(
+        [],
+      );
+    }
+  });
+  it("rótulo: sem reticências e fonte nunca abaixo de 11px, em qualquer classe", () => {
+    for (const k of cartoes()) {
+      const rotulo = within(k).getByTestId("kpi-rotulo");
+      const cl = classes(rotulo);
+      expect(cl.length).toBeGreaterThan(0); // sinal positivo
+      for (const corta of [
+        "truncate",
+        "text-ellipsis",
+        "whitespace-nowrap",
+        "overflow-hidden",
+      ])
+        expect(cl, rotulo.textContent).not.toContain(corta);
+      const tamanhos = cl
+        .map((c) => c.match(/(?:^|:)text-\[(\d+(?:\.\d+)?)px\]$/)?.[1])
+        .filter(Boolean);
+      expect(tamanhos.length).toBeGreaterThan(0); // sinal positivo: o tamanho está escrito
+      for (const t of tamanhos)
+        expect(parseFloat(t)).toBeGreaterThanOrEqual(11);
+      // nada de text-xs/sm... pequeno demais: só as escalas >= 12px do Tailwind
+      expect(cl.some((c) => /(^|:)text-\[?(?:[0-9]|10)px\]?$/.test(c))).toBe(
+        false,
+      );
+    }
+  });
+});

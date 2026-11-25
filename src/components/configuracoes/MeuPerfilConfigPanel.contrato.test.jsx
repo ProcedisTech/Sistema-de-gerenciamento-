@@ -4,40 +4,60 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { MeuPerfilConfigPanel } from "./MeuPerfilConfigPanel";
 
-const mocks = vi.hoisted(() => ({ org: {}, access: {}, catalog: vi.fn(), perfilBuscar: vi.fn(), byRange: vi.fn() }));
+const mocks = vi.hoisted(() => {
+  const [catalog, perfilBuscar, byRange] = [vi.fn(), vi.fn(), vi.fn()];
+  return { org: {}, access: {}, catalog, perfilBuscar, byRange };
+});
 
-vi.mock("../../contexts/OrgContext", () => ({ useOrg: () => mocks.org }));
-vi.mock("../../hooks/usePapel", async (importOriginal) => ({ ...(await importOriginal()), usePapel: () => mocks.access }));
-vi.mock("../hooks/useAgoraDaClinica.js", () => ({
-  useAgoraDaClinica: () => ({ pronto: true, hojeIso: "2026-10-08", fuso: "America/Sao_Paulo" }),
-}));
-vi.mock("./UsuarioCadastroModal", () => ({ default: () => <div role="dialog" /> }));
-vi.mock("./AuditoriaView", () => ({ AuditoriaView: () => <div /> }));
-vi.mock("../../services/api", () => ({
-  pacientesApi: { inativos: vi.fn().mockResolvedValue([]), listInativos: vi.fn().mockResolvedValue([]) },
-  termosApi: { list: vi.fn().mockResolvedValue([]) },
-  clinicaApi: { buscar: vi.fn().mockResolvedValue({}) },
-  perfilApi: { buscar: (...a) => mocks.perfilBuscar(...a) },
-  permissoesApi: { list: (...a) => mocks.catalog(...a) },
-  disponibilidadeApi: { buscar: vi.fn().mockResolvedValue({ turnos: [] }) },
-  agendasApi: { byRange: (...a) => mocks.byRange(...a) },
-  equipeApi: { update: vi.fn(), get: vi.fn() },
-  getApiErrorToastMessage: (erro, padrao) => erro?.message || padrao,
-}));
+vi.mock("../../contexts/OrgContext", () => {
+  return { useOrg: () => mocks.org };
+});
+vi.mock("../../hooks/usePapel", async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, usePapel: () => mocks.access };
+});
+vi.mock("../hooks/useAgoraDaClinica.js", () => {
+  const agora = {
+    fuso: "America/Sao_Paulo",
+    hojeIso: "2026-10-08",
+    pronto: true,
+  };
+  return { useAgoraDaClinica: () => agora };
+});
+vi.mock("./UsuarioCadastroModal", () => {
+  return { default: () => <div role="dialog" /> };
+});
+vi.mock("./AuditoriaView", () => {
+  return { AuditoriaView: () => <div /> };
+});
+vi.mock("../../services/api", () => {
+  const resolvendo = (valor) => vi.fn().mockResolvedValue(valor);
+  return {
+    pacientesApi: { inativos: resolvendo([]), listInativos: resolvendo([]) },
+    termosApi: { list: resolvendo([]) },
+    clinicaApi: { buscar: resolvendo({}) },
+    disponibilidadeApi: { buscar: resolvendo({ turnos: [] }) },
+    equipeApi: { get: vi.fn(), update: vi.fn() },
+    perfilApi: { buscar: (...a) => mocks.perfilBuscar(...a) },
+    permissoesApi: { list: (...a) => mocks.catalog(...a) },
+    agendasApi: { byRange: (...a) => mocks.byRange(...a) },
+    getApiErrorToastMessage: (erro, padrao) => erro?.message || padrao,
+  };
+});
+
+const CADASTRO = { id: "u", nomeCompleto: "Ana Souza", cargoNome: "DENTISTA" };
+const aguardarAna = () => screen.findAllByText("Ana Souza");
 
 beforeEach(() => {
-  Object.defineProperty(window, "matchMedia", {
-    writable: true,
-    value: vi.fn().mockImplementation((query) => ({
-      matches: false,
-      media: query,
-      onchange: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    })),
-  });
+  const ouvinte = ["addEventListener", "removeEventListener", "dispatchEvent"];
+  window.matchMedia = vi.fn((media) => ({
+    matches: false,
+    media,
+    onchange: null,
+    ...Object.fromEntries(ouvinte.map((nome) => [nome, vi.fn()])),
+  }));
   mocks.org = {
+    recarregarContextoOrg: vi.fn(),
     orgId: "org-a",
     roleUserId: "self-role",
     roleNome: "DENTISTA",
@@ -45,51 +65,55 @@ beforeEach(() => {
     papel: "PROFISSIONAL_CLINICO",
     apareceNaAgenda: true,
     permissoes: [],
-    recarregarContextoOrg: vi.fn(),
   };
+  const ligadas = [
+    "canSeeAgenda",
+    "canSeeConfigPerfil",
+    "canSeeConfigAuditoria",
+  ];
+  const desligadas = ["isDono", "canManageUsers", "canManageBloqueiosAgenda"];
   mocks.access = {
-    isDono: false,
-    canManageUsers: false,
-    canSeeAgenda: true,
-    canSeeConfigPerfil: true,
-    canSeeConfigAuditoria: true,
-    canManageBloqueiosAgenda: false,
+    ...Object.fromEntries(ligadas.map((k) => [k, true])),
+    ...Object.fromEntries(desligadas.map((k) => [k, false])),
   };
   mocks.catalog.mockReset().mockResolvedValue([]);
-  mocks.perfilBuscar.mockReset().mockResolvedValue({ id: "u", nomeCompleto: "Ana Souza", cargoNome: "DENTISTA" });
+  mocks.perfilBuscar.mockReset().mockResolvedValue(CADASTRO);
   mocks.byRange.mockReset().mockResolvedValue([]);
 });
 
-it("as três buscas saem juntas, antes de qualquer resposta, dentro de StrictMode", async () => {
-  const pendente = () => new Promise(() => {});
-  mocks.perfilBuscar.mockReturnValue(pendente());
-  mocks.catalog.mockReturnValue(pendente());
-  mocks.byRange.mockReturnValue(pendente());
+it("com StrictMode, as três buscas partem juntas antes de qualquer resposta", async () => {
+  const semResposta = () => new Promise(() => {});
+  [mocks.perfilBuscar, mocks.catalog, mocks.byRange].forEach((busca) =>
+    busca.mockReturnValue(semResposta()),
+  );
   render(
     <React.StrictMode>
       <MeuPerfilConfigPanel />
     </React.StrictMode>,
   );
   await waitFor(() => {
-    expect(mocks.perfilBuscar).toHaveBeenCalled();
-    expect(mocks.catalog).toHaveBeenCalled();
-    expect(mocks.byRange).toHaveBeenCalled();
+    for (const busca of [mocks.perfilBuscar, mocks.catalog, mocks.byRange]) {
+      expect(busca).toHaveBeenCalled();
+    }
   });
 });
 
-it("sem canSeeAgenda saem só as buscas do cadastro e das funções", async () => {
+it("sem canSeeAgenda só o cadastro e as funções são buscados", async () => {
   mocks.access = { ...mocks.access, canSeeAgenda: false };
   render(<MeuPerfilConfigPanel />);
-  await screen.findAllByText("Ana Souza");
+  await aguardarAna();
   expect(mocks.perfilBuscar).toHaveBeenCalled();
   expect(mocks.catalog).toHaveBeenCalled();
   expect(mocks.byRange).not.toHaveBeenCalled();
 });
 
-it("erro das funções sem mensagem mostra 'Não foi possível carregar as funções.' na aba Acesso", async () => {
+it("erro sem mensagem nas funções mostra 'Não foi possível carregar as funções.' na aba Acesso", async () => {
   mocks.catalog.mockRejectedValue(new Error(""));
   render(<MeuPerfilConfigPanel />);
-  await screen.findAllByText("Ana Souza");
+  await aguardarAna();
   fireEvent.click(screen.getByRole("tab", { name: "Acesso" }));
-  expect(await screen.findByText("Não foi possível carregar as funções.")).toBeInTheDocument();
+  const aviso = await screen.findByText(
+    "Não foi possível carregar as funções.",
+  );
+  expect(aviso).toBeInTheDocument();
 });

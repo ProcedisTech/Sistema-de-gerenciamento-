@@ -951,11 +951,13 @@ export const permissoesApi = {
 
 // ── Equipe / usuários ──────────────────────────────────────
 
+const enviaJson = (method, data) => ({ method, body: JSON.stringify(data) });
+
 export const equipeApi = {
   list: () => request('/api/v1/equipe'),
   get: (id) => request(`/api/v1/equipe/${id}`),
-  create: (data) => request('/api/v1/equipe', { method: 'POST', body: JSON.stringify(data) }),
-  update: (id, data) => request(`/api/v1/equipe/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  create: (data) => request('/api/v1/equipe', enviaJson('POST', data)),
+  update: (id, data) => request(`/api/v1/equipe/${id}`, enviaJson('PUT', data)),
 };
 
 export const usuariosApi = {

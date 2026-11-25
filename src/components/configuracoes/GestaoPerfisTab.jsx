@@ -1,6 +1,16 @@
 import React, { useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Shield, X, Lock, Users, Loader2, AlertTriangle, Search, Trash2 } from "lucide-react";
+import {
+  Check,
+  Shield,
+  X,
+  Lock,
+  Users,
+  Loader2,
+  AlertTriangle,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { useToast } from "../../contexts/useToast";
 import { useBodyScrollLock } from "../../hooks/useBodyScrollLock";
 import { useFocoPreso } from "./useFocoPreso";
@@ -8,613 +18,734 @@ import { useEditorPerfil } from "./perfis/useEditorPerfil";
 import { MatrizModulosPerfil } from "./perfis/MatrizModulosPerfil";
 import { ModalSalvarPerfil } from "./perfis/ModalSalvarPerfil";
 import { ResumoPerfilLateral } from "./perfis/ResumoPerfilLateral";
-import "./equipePrototypeBase.css";
-import "./equipePessoa.css";
-import "./gestaoPerfilEditor.css";
 
 const VAZIO = [];
-const listaDeNomes = (nomes) =>
-  nomes.slice(0, 4).join(", ") +
-  (nomes.length > 4 ? ` e mais ${nomes.length - 4}` : "");
+const LIMITE_NOMES = 4;
+const resumirNomes = (nomes) => {
+  const sobra = nomes.length - LIMITE_NOMES;
+  const inicio = nomes.slice(0, LIMITE_NOMES).join(", ");
+  return sobra > 0 ? `${inicio} e mais ${sobra}` : inicio;
+};
 
-export function GestaoPerfisTab({
-  perfisAcesso = VAZIO,
-  permissoes = VAZIO,
-  usuarios = VAZIO,
-  onReload,
-  fetchHeaders,
-  perfilParaAbrir,
-  onPerfilParaAbrirConsumido,
-  criarNovoNonce = 0,
-  canEdit = false,
-  onBack,
-  onSaved,
-  onDirtyChange,
-}) {
+// Valores medidos na captura: abaixo de 768px a tela é estreita (barra empilhada, alvo 44px).
+const CAIXA_CARTAO =
+  "mb-3.5 rounded-[14px] border border-slate-200 bg-white p-4";
+const ANEL_FOCO =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent";
+const CAMPO_TEXTO =
+  "block w-full rounded-[10px] border border-slate-200 bg-white px-3 text-[14px] text-app-ink placeholder:text-slate-400 disabled:bg-slate-50 disabled:text-slate-500 focus:border-app-accent focus:outline focus:outline-2 focus:outline-offset-1 focus:outline-app-accent/25";
+const BOTAO_BASE =
+  "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-[10px] px-4 max-[767px]:min-h-[44px] max-[767px]:grow";
+const BOTAO_SECUNDARIO = `${BOTAO_BASE} whitespace-nowrap border border-slate-200 bg-white text-[13px] font-semibold text-slate-800`;
+const BOTAO_PRIMARIO = `${BOTAO_BASE} whitespace-nowrap border border-app-accent bg-app-accent text-[13px] font-bold text-white enabled:hover:border-[#00977F] enabled:hover:bg-[#00977F] enabled:hover:shadow-[0_6px_16px_rgba(0,168,142,0.28)] disabled:cursor-not-allowed disabled:opacity-[0.55]`;
+const BOTAO_PERIGO = `${BOTAO_BASE} bg-rose-600 text-[14px] font-bold text-white disabled:opacity-50`;
+// Avisos: portal no body (fonte 16px, entrelinha 1,5), fora da entrelinha do formulário.
+const BOTAO_DECISAO =
+  "h-10 rounded-[10px] px-4 text-[14px] font-bold leading-normal max-[767px]:min-h-[44px] max-[767px]:grow";
+const BOTAO_DECISAO_CANCELAR = `${BOTAO_DECISAO} border border-slate-200 bg-white text-slate-800 hover:bg-slate-100`;
+const BOTAO_DECISAO_CONFIRMAR = `${BOTAO_DECISAO} bg-app-accent text-white hover:bg-[#00977F]`;
+const BOTAO_EXCLUIR_AVISO =
+  "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-rose-600 px-4 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-50 max-[767px]:min-h-[44px] max-[767px]:grow";
+const BOTAO_FECHAR_AVISO =
+  "grid h-9 w-9 shrink-0 place-items-center rounded-[10px] text-slate-500 hover:bg-slate-100";
+const RODAPE_AVISO =
+  "flex flex-wrap justify-end gap-2.5 border-t border-slate-200 px-5 py-3.5";
+const CORPO_AVISO = "overflow-auto px-5 py-4";
+const CARTAO_AVISO =
+  "flex w-full max-w-[560px] flex-col overflow-hidden rounded-[18px] bg-white shadow-[0_24px_60px_rgba(15,23,42,0.25)]";
+const FUNDO_AVISO =
+  "fixed inset-0 z-[160] grid place-items-center bg-slate-900/50 p-4";
+const ERRO_CAIXA = "rounded-lg bg-red-50 px-3 py-2 text-red-800";
+const ALERTA = { role: "alert" };
+const STATUS = { role: "status" };
+const OCULTO = { "aria-hidden": true };
+const DIALOGO_MODAL = { role: "alertdialog", "aria-modal": "true" };
+
+function Cartao({ titulo, texto, children }) {
+  return (
+    <div className={CAIXA_CARTAO}>
+      <h3 className="mb-1 text-[15px] font-bold text-app-ink">{titulo}</h3>
+      <p className="mb-3 text-[13px] text-slate-500">{texto}</p>
+      {children}
+    </div>
+  );
+}
+
+function OpcaoAtende({ marcada, aoEscolher, titulo, exemplo }) {
+  const moldura = marcada
+    ? "border-app-accent bg-app-accent/[0.07]"
+    : "border-slate-200 bg-white";
+  const miolo = marcada
+    ? "border-app-accent after:h-2.5 after:w-2.5 after:rounded-full after:bg-app-accent after:content-['']"
+    : "border-slate-300";
+  return (
+    <button
+      type="button"
+      onClick={aoEscolher}
+      role="radio"
+      aria-checked={marcada}
+      className={`flex items-start gap-3 rounded-xl border-2 px-3.5 py-3 text-left ${ANEL_FOCO} ${moldura}`}
+    >
+      <span
+        {...OCULTO}
+        className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 bg-white ${miolo}`}
+      />
+      <span className="flex flex-col">
+        <b className="text-[14px] font-bold text-app-ink">{titulo}</b>
+        <span className="text-[12px] text-slate-500">{exemplo}</span>
+      </span>
+    </button>
+  );
+}
+
+function AvisoDecisao({ aviso, aoClicarFora, children, ...resto }) {
+  const aoTocar = (evento) => {
+    if (evento.target !== evento.currentTarget) return;
+    aoClicarFora();
+  };
+  return createPortal(
+    <div ref={aviso} className={FUNDO_AVISO} onMouseDown={aoTocar} {...resto}>
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
+function CabecalhoAviso({ icone, id, titulo, subtitulo, fechar }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+      <div className="flex items-start gap-3">
+        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-amber-50">
+          {icone}
+        </div>
+        <div>
+          <h3
+            className="text-[16px] font-bold leading-[1.3] text-app-ink"
+            id={id}
+          >
+            {titulo}
+          </h3>
+          <p className="mt-0.5 text-[12.5px] leading-normal text-slate-500">
+            {subtitulo}
+          </p>
+        </div>
+      </div>
+      {fechar}
+    </div>
+  );
+}
+
+function BotaoAviso({ tipo = "cancelar", children, ...resto }) {
+  const classe =
+    tipo === "cancelar" ? BOTAO_DECISAO_CANCELAR : BOTAO_DECISAO_CONFIRMAR;
+  return (
+    <button type="button" className={classe} {...resto}>
+      {children}
+    </button>
+  );
+}
+
+function Migalhas({ gravando, voltar }) {
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[14px] text-slate-500">
+      <button
+        type="button"
+        disabled={gravando}
+        onClick={() => voltar?.()}
+        className={`inline-flex items-center gap-1 font-bold text-[#007F6B] hover:underline ${ANEL_FOCO}`}
+      >
+        <span {...OCULTO}>←</span> Gestão de Equipe
+      </button>
+      <span {...OCULTO}>/</span>
+      <span>Perfis de acesso</span>
+    </div>
+  );
+}
+
+function FaixaEdicao({ editor, membros }) {
+  const tem = membros.length > 0;
+  const rotuloPessoas = membros.length === 1 ? "colaborador" : "colaboradores";
+  return (
+    <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-app-accent/25 bg-app-accent/[0.07] px-3.5 py-3 text-[14px] text-slate-800">
+      <Users size={16} className="mt-0.5 shrink-0" {...OCULTO} />
+      <div>
+        <p>
+          Você está editando o perfil{" "}
+          <b className="font-bold">{editor.tituloNome}</b>
+        </p>
+        <p className="mt-0.5 text-[13px] text-slate-500">
+          {tem ? (
+            <>
+              Este perfil é utilizado por{" "}
+              <b className="font-bold">
+                {membros.length} {rotuloPessoas} (
+                {resumirNomes(editor.nomesMembros)})
+              </b>
+              . Ao salvar você poderá atualizar as permissões para todos os
+              vinculados ou gerar um novo perfil.
+            </>
+          ) : (
+            "Nenhum colaborador vinculado a este perfil atualmente. Ao salvar você poderá atualizar este perfil ou gerar um novo a partir destas permissões."
+          )}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function SeletorBase({ opcoes, atual, escolher }) {
+  return (
+    <>
+      <div className="mb-2 mt-4 text-[13px] font-bold text-app-ink">
+        Começar a partir de
+      </div>
+      <div
+        role="radiogroup"
+        aria-label="Começar a partir de"
+        className="flex flex-wrap gap-2"
+      >
+        {opcoes.map(([chave, nome, dica]) => {
+          const ativa = atual === chave;
+          const cor = ativa
+            ? "border-app-accent bg-app-accent/[0.08] text-[#007F6B]"
+            : "border-slate-200 bg-white text-slate-800";
+          return (
+            <button
+              key={chave}
+              type="button"
+              title={dica}
+              role="radio"
+              aria-checked={ativa}
+              onClick={() => escolher(chave)}
+              className={`inline-flex h-10 items-center rounded-full border px-3.5 text-[13px] font-semibold ${ANEL_FOCO} ${cor}`}
+            >
+              {nome}
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function CartaoNome({ editor }) {
+  const pontoDeBase = [
+    ["BRANCO", "Em branco"],
+    ...editor.bases.map((b) => [`base:${b.id}`, b.nome]),
+    ...editor.presets.map((p) => [`preset:${p.id}`, p.nome, p.descricao]),
+  ];
+  return (
+    <Cartao
+      titulo="Nome e descrição"
+      texto="Escolha um nome que a equipe reconheça, como Recepção ou Biomédica."
+    >
+      <div className="grid gap-1.5">
+        <input
+          required
+          maxLength={50}
+          aria-label="Nome do perfil"
+          placeholder="Ex.: Recepção"
+          className={`${CAMPO_TEXTO} h-11`}
+          value={editor.nome}
+          disabled={editor.nomeFixo}
+          onChange={(e) => editor.mudarNome(e.target.value)}
+        />
+        {editor.nomeFixo ? (
+          <p className="mt-1.5 flex items-center gap-1.5 text-[12px] text-slate-500">
+            <Lock size={14} className="shrink-0" {...OCULTO} />
+            Perfis padrão do sistema possuem nome fixo para manter a
+            consistência da clínica. Você pode personalizar as permissões
+            livremente abaixo.
+          </p>
+        ) : null}
+        {editor.nomeRepetido ? (
+          <p className={`mt-1 text-[12px] ${ERRO_CAIXA}`} {...ALERTA}>
+            {editor.mensagemRepetido}
+          </p>
+        ) : null}
+      </div>
+      <textarea
+        rows={2}
+        maxLength={200}
+        aria-label="Descrição"
+        placeholder="Para que serve este perfil? (opcional)"
+        className={`${CAMPO_TEXTO} mt-3 h-[70px] resize-y py-2.5`}
+        value={editor.descricao}
+        onChange={(e) => editor.mudarDescricao(e.target.value)}
+      />
+      {editor.modoNovo ? (
+        <SeletorBase
+          opcoes={pontoDeBase}
+          atual={editor.base}
+          escolher={editor.escolherBase}
+        />
+      ) : null}
+    </Cartao>
+  );
+}
+
+const ATENDIMENTO = [
+  [true, "Sim, atende na agenda", "Ex.: dentista, biomédica, esteticista"],
+  [false, "Não atende", "Ex.: recepção, administração, sócio"],
+];
+
+function CartaoAtendimento({ editor }) {
+  return (
+    <Cartao
+      titulo="Quem tiver este perfil atende pacientes?"
+      texto="Quem atende aparece na agenda e pode ter horários."
+    >
+      <div
+        role="radiogroup"
+        aria-label="Atendimento na agenda"
+        className="grid grid-cols-2 gap-2.5 max-[767px]:grid-cols-1"
+      >
+        {ATENDIMENTO.map(([sim, titulo, exemplo]) => (
+          <OpcaoAtende
+            key={titulo}
+            titulo={titulo}
+            exemplo={exemplo}
+            marcada={editor.atende === sim}
+            aoEscolher={() => editor.definirAtende(sim)}
+          />
+        ))}
+      </div>
+    </Cartao>
+  );
+}
+
+function CartaoFuncoes({ editor, busca, setBusca }) {
+  return (
+    <Cartao
+      titulo="O que este perfil pode fazer"
+      texto="Escolha um nível por área. Se precisar de algo no meio do caminho, escolha as funções uma a uma."
+    >
+      {editor.carregando ? (
+        <p className="mb-3 text-[14px] text-slate-500" {...STATUS}>
+          Carregando permissões...
+        </p>
+      ) : null}
+      {editor.erroCarga ? (
+        <p className={`mb-3 text-[14px] ${ERRO_CAIXA}`} {...ALERTA}>
+          Não foi possível carregar as permissões. Abra o perfil novamente antes
+          de salvar.
+        </p>
+      ) : null}
+      {editor.modeloVazio ? (
+        <p className={`mb-3 text-[14px] ${ERRO_CAIXA}`} {...ALERTA}>
+          O modelo escolhido não tem funções nesta clínica. O que você já marcou
+          foi mantido. Quando as funções dele forem restauradas, escolha o
+          modelo de novo.
+        </p>
+      ) : null}
+      <label className="relative mb-3 block">
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 shrink-0 text-slate-400"
+          {...OCULTO}
+        />
+        <input
+          type="search"
+          aria-label="Buscar função"
+          placeholder="Buscar função: cancelar, orçamento, senha…"
+          className={`${CAMPO_TEXTO} h-11 pl-9 max-[767px]:min-h-[44px]`}
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+        />
+      </label>
+      {editor.semResultadoBusca ? (
+        <p className="py-4 text-center text-[14px] text-slate-500" {...STATUS}>
+          Nenhuma função com “{busca.trim()}”. Tente outra palavra, como
+          “agenda” ou “excluir”.
+        </p>
+      ) : null}
+      <MatrizModulosPerfil
+        modulos={editor.modulos}
+        desabilitado={editor.campoDesabilitado}
+        aoEscolherNivel={editor.definirNivel}
+        aoAlternarModulo={editor.alternarModulo}
+        aoAlternarFuncao={editor.alternarFuncao}
+      />
+    </Cartao>
+  );
+}
+
+function BarraSalvar({ editor, podeEditar, voltar }) {
+  const gravando = editor.salvando;
+  const texto = editor.textoBarra;
+  return (
+    <div
+      data-testid="perfil-barra-salvar"
+      className="fixed bottom-0 left-0 right-0 z-40 flex items-center gap-2.5 border-t border-slate-200 bg-white px-6 py-3 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] min-[1024px]:left-[220px] min-[1024px]:px-8 max-[767px]:bottom-16 max-[767px]:flex-wrap max-[767px]:gap-2 max-[767px]:px-4 max-[767px]:py-2.5"
+    >
+      <span
+        data-testid="perfil-barra-texto"
+        className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-[14px] max-[767px]:basis-full max-[767px]:overflow-visible max-[767px]:whitespace-normal"
+      >
+        <b className="whitespace-nowrap font-bold max-[767px]:block">
+          {texto.forte}
+        </b>
+        <span data-testid="perfil-barra-resto" className="max-[767px]:block">
+          <span
+            data-testid="perfil-barra-sep"
+            className="max-[767px]:hidden"
+            {...OCULTO}
+          >
+            {"· "}
+          </span>
+          {texto.resto}
+        </span>
+        {texto.membros ? (
+          <span
+            data-testid="perfil-barra-membros"
+            className="max-[767px]:hidden"
+          >
+            {texto.membros}
+          </span>
+        ) : null}
+      </span>
+      {editor.podeExcluir ? (
+        <button
+          type="button"
+          disabled={gravando}
+          onClick={editor.excluir.abrir}
+          className={BOTAO_PERIGO}
+        >
+          <Trash2
+            data-testid="perfil-barra-ico-excluir"
+            className="h-4 w-4 shrink-0 max-[399px]:hidden"
+            {...OCULTO}
+          />
+          Excluir perfil
+        </button>
+      ) : null}
+      <button
+        type="button"
+        disabled={gravando}
+        onClick={() => voltar?.()}
+        className={BOTAO_SECUNDARIO}
+      >
+        Cancelar
+      </button>
+      {podeEditar ? (
+        <button
+          type="submit"
+          className={BOTAO_PRIMARIO}
+          disabled={editor.salvarDesabilitado}
+        >
+          <Check
+            data-testid="perfil-barra-ico-salvar"
+            className="h-4 w-4 max-[399px]:hidden"
+            {...OCULTO}
+          />
+          {gravando ? "Salvando..." : "Salvar perfil"}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function AvisoDesativar({ editor, refAviso }) {
+  const alvo = editor.desativar;
+  const fechar = (
+    <button
+      type="button"
+      aria-label="Fechar"
+      className={BOTAO_FECHAR_AVISO}
+      onClick={editor.cancelarDesativar}
+    >
+      <X size={18} {...OCULTO} />
+    </button>
+  );
+  return (
+    <AvisoDecisao aviso={refAviso} aoClicarFora={editor.cancelarDesativar}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="desativar-raiz-title"
+        className={CARTAO_AVISO}
+      >
+        <CabecalhoAviso
+          id="desativar-raiz-title"
+          titulo={`Desativar visualização em ${alvo.modulo}?`}
+          subtitulo="Ação com impacto em outras funções do módulo"
+          fechar={fechar}
+          icone={
+            <Shield className="h-5 w-5 shrink-0 text-amber-600" {...OCULTO} />
+          }
+        />
+        <div className={CORPO_AVISO}>
+          <p className="text-sm text-slate-700">
+            Este perfil possui {alvo.dependentes.length} função(ões) ativas que
+            dependem desta visualização:
+          </p>
+          <ul className="my-2 space-y-1 text-sm text-slate-700">
+            {alvo.dependentes.map((p) => (
+              <li key={p.permissaoId}>✕ {p.nome}</li>
+            ))}
+          </ul>
+          <p className="text-sm text-slate-600">
+            Não é possível agir no módulo sem permissão para vê-lo. Ao
+            confirmar, essas funções também serão desmarcadas.
+          </p>
+        </div>
+        <div className={RODAPE_AVISO}>
+          <BotaoAviso onClick={editor.cancelarDesativar}>
+            Manter visualização
+          </BotaoAviso>
+          <BotaoAviso tipo="confirmar" onClick={editor.confirmarDesativar}>
+            Desativar funções dependentes
+          </BotaoAviso>
+        </div>
+      </div>
+    </AvisoDecisao>
+  );
+}
+
+function AvisoZero({ refAviso, voltar, confirmar }) {
+  return (
+    <AvisoDecisao
+      aviso={refAviso}
+      aoClicarFora={voltar}
+      aria-labelledby="zero-perfil-title"
+      {...DIALOGO_MODAL}
+    >
+      <div className={CARTAO_AVISO}>
+        <CabecalhoAviso
+          id="zero-perfil-title"
+          titulo="Salvar sem nenhuma função?"
+          subtitulo="Quem receber este perfil não vai conseguir entrar em nenhuma área do sistema."
+          icone={
+            <AlertTriangle
+              className="h-5 w-5 shrink-0 text-amber-600"
+              {...OCULTO}
+            />
+          }
+        />
+        <div className={RODAPE_AVISO}>
+          <BotaoAviso autoFocus onClick={voltar}>
+            Voltar e escolher
+          </BotaoAviso>
+          <BotaoAviso tipo="confirmar" onClick={confirmar}>
+            Salvar assim mesmo
+          </BotaoAviso>
+        </div>
+      </div>
+    </AvisoDecisao>
+  );
+}
+
+function AvisoExcluir({ editor, refAviso }) {
+  const exclusao = editor.excluir;
+  const enter = (e) => {
+    if (e.key !== "Enter" || !exclusao.senha) return;
+    e.preventDefault();
+    exclusao.confirmar();
+  };
+  const icone = exclusao.excluindo ? (
+    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+  ) : (
+    <Trash2 className="h-4 w-4 shrink-0" {...OCULTO} />
+  );
+  return (
+    <AvisoDecisao
+      aviso={refAviso}
+      aoClicarFora={exclusao.fechar}
+      aria-labelledby="excluir-perfil-title"
+      {...DIALOGO_MODAL}
+    >
+      <div className={CARTAO_AVISO}>
+        <CabecalhoAviso
+          id="excluir-perfil-title"
+          titulo={`Excluir o perfil “${editor.perfil.nome}”?`}
+          subtitulo="Ninguém usa este perfil. A exclusão não pode ser desfeita."
+          icone={
+            <Trash2 className="h-5 w-5 shrink-0 text-rose-600" {...OCULTO} />
+          }
+        />
+        <div className={CORPO_AVISO}>
+          <label
+            className="block text-[12.5px] font-semibold leading-normal text-slate-800"
+            htmlFor="excluir-perfil-senha"
+          >
+            Sua senha, para confirmar
+          </label>
+          <input
+            id="excluir-perfil-senha"
+            autoFocus
+            type="password"
+            autoComplete="off"
+            className="h-11 w-full rounded-[10px] border border-slate-200 bg-white px-3 text-[16px] text-app-ink focus:border-app-accent focus:outline focus:outline-2 focus:outline-offset-1 focus:outline-app-accent/25 max-[767px]:min-h-[44px]"
+            value={exclusao.senha}
+            disabled={exclusao.excluindo}
+            aria-invalid={Boolean(exclusao.erro)}
+            onChange={(e) => exclusao.mudarSenha(e.target.value)}
+            onKeyDown={enter}
+          />
+          {exclusao.erro ? (
+            <div
+              className="mt-2 flex items-start gap-1.5 text-xs font-medium text-rose-600"
+              {...ALERTA}
+            >
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
+              <span>{exclusao.erro}</span>
+            </div>
+          ) : null}
+        </div>
+        <div className={RODAPE_AVISO}>
+          <BotaoAviso onClick={exclusao.fechar} disabled={exclusao.excluindo}>
+            Cancelar
+          </BotaoAviso>
+          <button
+            type="button"
+            className={BOTAO_EXCLUIR_AVISO}
+            disabled={exclusao.excluindo || !exclusao.senha}
+            onClick={exclusao.confirmar}
+          >
+            {icone}
+            Excluir perfil
+          </button>
+        </div>
+      </div>
+    </AvisoDecisao>
+  );
+}
+
+export function GestaoPerfisTab(props) {
+  const { onBack } = props;
+  const canEdit = props.canEdit ?? false;
   const toast = useToast();
-  const ed = useEditorPerfil({
-    perfisAcesso,
-    permissoes,
-    usuarios,
-    onReload,
-    fetchHeaders,
-    perfilParaAbrir,
-    onPerfilParaAbrirConsumido,
-    criarNovoNonce,
-    canEdit,
-    onBack,
-    onSaved,
-    onDirtyChange,
-  });
-  const saving = ed.salvando;
-  const selectedFuncoesCount = ed.marcadas;
-  const membros = ed.membrosAtivos;
-  const confirmacaoDesativarRaiz = ed.desativar;
-  const showDecisaoModal = ed.modal === "salvar";
-  const excluirAberto = ed.modal === "excluir";
+  const editor = useEditorPerfil(props);
+  const gravando = editor.salvando;
+  const membros = editor.membrosAtivos;
+  const excluirAberto = editor.modal === "excluir";
   const [busca, setBusca] = useState("");
   const [zeroAberto, setZeroAberto] = useState(false);
-  const desativarRef = useRef(null);
-  const zeroRef = useRef(null);
-  const excluirRef = useRef(null);
+  const refDesativar = useRef(null);
+  const refZero = useRef(null);
+  const refExcluir = useRef(null);
+  const fecharZero = () => setZeroAberto(false);
   // A caixa de busca é desta casca, o filtro das funções é do hook.
-  if (ed.busca !== busca) ed.mudarBusca(busca);
-  useBodyScrollLock(
-    Boolean(confirmacaoDesativarRaiz) || excluirAberto || zeroAberto,
-  );
+  if (editor.busca !== busca) editor.mudarBusca(busca);
+  useBodyScrollLock(Boolean(editor.desativar) || excluirAberto || zeroAberto);
   useFocoPreso(
-    desativarRef,
-    Boolean(confirmacaoDesativarRaiz),
-    ed.cancelarDesativar,
+    refDesativar,
+    Boolean(editor.desativar),
+    editor.cancelarDesativar,
   );
-  useFocoPreso(zeroRef, zeroAberto, () => setZeroAberto(false));
-  useFocoPreso(excluirRef, excluirAberto, ed.excluir.fechar);
+  useFocoPreso(refZero, zeroAberto, fecharZero);
+  useFocoPreso(refExcluir, excluirAberto, editor.excluir.fechar);
 
-  const salvarPerfil = (event, confirmouZero = false) => {
-    event?.preventDefault();
+  const salvarPerfil = (evento, confirmouZero = false) => {
+    evento?.preventDefault();
     // Mesmas 3 condições do botão desabilitado; não uso salvarDesabilitado inteiro porque ele inclui "existente sem alteração", que hoje ainda segue para o modal.
-    if (!canEdit || saving || ed.carregando || ed.erroCarga || ed.modeloVazio) return;
-    if (ed.modoNovo && !ed.nome.trim()) {
+    const travado =
+      !canEdit ||
+      gravando ||
+      editor.carregando ||
+      editor.erroCarga ||
+      editor.modeloVazio;
+    if (travado) return;
+    if (editor.modoNovo && !editor.nome.trim()) {
       toast.error("Informe o nome do perfil.");
       return;
     }
-    if (ed.nomeRepetido) {
-      toast.error(ed.mensagemRepetido);
+    if (editor.nomeRepetido) {
+      toast.error(editor.mensagemRepetido);
       return;
     }
-    if (selectedFuncoesCount === 0 && confirmouZero !== true) {
+    const semFuncao = editor.marcadas === 0;
+    if (semFuncao && confirmouZero !== true) {
       setZeroAberto(true);
       return;
     }
-    if (confirmouZero === true) ed.salvarMesmoSemFuncao();
-    else ed.salvar();
+    if (confirmouZero === true) editor.salvarMesmoSemFuncao();
+    else editor.salvar();
   };
-
-  const saveButton = (
-    <button
-      type="submit"
-      disabled={ed.salvarDesabilitado}
-      className="btn-p toque:min-h-[44px]"
-    >
-      <Check className="sum-btn-ico h-4 w-4" aria-hidden="true" />
-      {saving ? "Salvando..." : "Salvar perfil"}
-    </button>
-  );
-
-  const opcoesBase = [
-    ["BRANCO", "Em branco"],
-    ...ed.bases.map((b) => [`base:${b.id}`, b.nome]),
-    ...ed.presets.map((p) => [
-      `preset:${p.id}`,
-      p.nome,
-      p.descricao,
-    ]),
-  ];
+  const confirmarZero = () => {
+    fecharZero();
+    salvarPerfil(undefined, true);
+  };
+  // Enter na busca não pode salvar o perfil.
+  const barrarEnterNaBusca = (e) => {
+    if (e.key === "Enter" && e.target.type === "search") e.preventDefault();
+  };
+  const titulo = editor.modoNovo
+    ? "Novo perfil de acesso"
+    : `Editar perfil: ${editor.tituloNome}`;
 
   return (
     <form
-      className="prototype-perfil-editor"
-      onSubmit={salvarPerfil}
       noValidate
-      onKeyDown={(e) => {
-        // Enter na busca não pode salvar o perfil.
-        if (e.key === "Enter" && e.target.type === "search") e.preventDefault();
-      }}
+      className="pb-[72px] text-[14px] leading-[1.45] text-app-ink max-[767px]:pb-24"
+      onSubmit={salvarPerfil}
+      onKeyDown={barrarEnterNaBusca}
     >
-      <div className="crumb">
-        <button type="button" onClick={() => onBack?.()} disabled={saving}>
-          <span aria-hidden="true">←</span> Gestão de Equipe
-        </button>
-        <span aria-hidden="true">/</span>
-        <span>Perfis de acesso</span>
-      </div>
-      <div className="ed-bar">
-        <h2 className="truncate">
-          {ed.modoNovo
-            ? "Novo perfil de acesso"
-            : `Editar perfil: ${ed.tituloNome}`}
+      <Migalhas gravando={gravando} voltar={onBack} />
+      <div
+        data-testid="perfil-titulo-barra"
+        className="mb-3.5 flex flex-wrap items-center justify-between gap-3"
+      >
+        <h2 className="truncate text-[22px] font-extrabold leading-tight text-app-ink max-[767px]:flex-1 max-[767px]:text-[18px]">
+          {titulo}
         </h2>
       </div>
-      {!ed.modoNovo && (
-        <div className="who-uses mb-4">
-          <Users size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-          <div>
-            <p>
-              Você está editando o perfil <b>{ed.tituloNome}</b>
-            </p>
-            <p>
-              {membros.length > 0 ? (
-                <>
-                  Este perfil é utilizado por{" "}
-                  <b>
-                    {membros.length}{" "}
-                    {membros.length === 1 ? "colaborador" : "colaboradores"} (
-                    {listaDeNomes(ed.nomesMembros)})
-                  </b>
-                  . Ao salvar você poderá atualizar as permissões para todos os
-                  vinculados ou gerar um novo perfil.
-                </>
-              ) : (
-                "Nenhum colaborador vinculado a este perfil atualmente. Ao salvar você poderá atualizar este perfil ou gerar um novo a partir destas permissões."
-              )}
-            </p>
-          </div>
-        </div>
+      {editor.modoNovo ? null : (
+        <FaixaEdicao editor={editor} membros={membros} />
       )}
-      <div className="ed">
+      <div className="grid [align-items:start] gap-5 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div>
           <fieldset
-            disabled={ed.campoDesabilitado}
             className="m-0 min-w-0 border-0 p-0"
+            disabled={editor.campoDesabilitado}
           >
-            <div className="card">
-              <h3>Nome e descrição</h3>
-              <p className="d">
-                Escolha um nome que a equipe reconheça, como Recepção ou
-                Biomédica.
-              </p>
-              <div className="fld">
-                <input
-                  className="inp"
-                  aria-label="Nome do perfil"
-                  placeholder="Ex.: Recepção"
-                  required
-                  maxLength={50}
-                  value={ed.nome}
-                  disabled={ed.nomeFixo}
-                  onChange={(e) => ed.mudarNome(e.target.value)}
-                />
-                {ed.nomeFixo && (
-                  <p className="help flex items-center gap-1.5">
-                    <Lock size={14} className="shrink-0" aria-hidden="true" />
-                    Perfis padrão do sistema possuem nome fixo para manter a
-                    consistência da clínica. Você pode personalizar as
-                    permissões livremente abaixo.
-                  </p>
-                )}
-                {ed.nomeRepetido && (
-                  <p
-                    role="alert"
-                    className="mt-1 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800"
-                  >
-                    {ed.mensagemRepetido}
-                  </p>
-                )}
-              </div>
-              <textarea
-                className="inp mt-3"
-                style={{ height: "auto" }}
-                rows={2}
-                aria-label="Descrição"
-                placeholder="Para que serve este perfil? (opcional)"
-                maxLength={200}
-                value={ed.descricao}
-                onChange={(e) => ed.mudarDescricao(e.target.value)}
-              />
-              {ed.modoNovo && (
-                <>
-                  <div className="base-title">Começar a partir de</div>
-                  <div
-                    className="base"
-                    role="radiogroup"
-                    aria-label="Começar a partir de"
-                  >
-                    {opcoesBase.map(([chave, nome, dica]) => (
-                      <button
-                        key={chave}
-                        type="button"
-                        role="radio"
-                        aria-checked={ed.base === chave}
-                        title={dica}
-                        className={ed.base === chave ? "on" : ""}
-                        onClick={() => ed.escolherBase(chave)}
-                      >
-                        {nome}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-            <div className="card">
-              <h3>Quem tiver este perfil atende pacientes?</h3>
-              <p className="d">
-                Quem atende aparece na agenda e pode ter horários.
-              </p>
-              <div
-                className="agsw"
-                role="radiogroup"
-                aria-label="Atendimento na agenda"
-              >
-                {[
-                  [
-                    true,
-                    "Sim, atende na agenda",
-                    "Ex.: dentista, biomédica, esteticista",
-                  ],
-                  [false, "Não atende", "Ex.: recepção, administração, sócio"],
-                ].map(([sim, titulo, exemplo]) => (
-                  <button
-                    key={titulo}
-                    type="button"
-                    role="radio"
-                    aria-checked={ed.atende === sim}
-                    className={`opt ${ed.atende === sim ? "on" : ""}`}
-                    onClick={() => ed.definirAtende(sim)}
-                  >
-                    <span className="radio" aria-hidden="true" />
-                    <span>
-                      <b>{titulo}</b>
-                      <span>{exemplo}</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="card">
-              <h3>O que este perfil pode fazer</h3>
-              <p className="d">
-                Escolha um nível por área. Se precisar de algo no meio do
-                caminho, escolha as funções uma a uma.
-              </p>
-              {ed.carregando && (
-                <p role="status" className="mb-3 text-sm text-slate-500">
-                  Carregando permissões...
-                </p>
-              )}
-              {ed.erroCarga && (
-                <p
-                  role="alert"
-                  className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800"
-                >
-                  Não foi possível carregar as permissões. Abra o perfil
-                  novamente antes de salvar.
-                </p>
-              )}
-              {ed.modeloVazio && (
-                <p
-                  role="alert"
-                  className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800"
-                >
-                  O modelo escolhido não tem funções nesta clínica. O que você
-                  já marcou foi mantido. Quando as funções dele forem
-                  restauradas, escolha o modelo de novo.
-                </p>
-              )}
-              <label className="relative mb-3 block">
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 shrink-0 text-slate-400"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  className="inp w-full !pl-9 text-base toque:min-h-[44px]"
-                  value={busca}
-                  onChange={(e) => setBusca(e.target.value)}
-                  placeholder="Buscar função: cancelar, orçamento, senha…"
-                  aria-label="Buscar função"
-                />
-              </label>
-              {ed.semResultadoBusca && (
-                <p role="status" className="py-4 text-center text-sm text-slate-500">
-                  Nenhuma função com “{busca.trim()}”. Tente outra palavra, como “agenda” ou “excluir”.
-                </p>
-              )}
-              <MatrizModulosPerfil
-                modulos={ed.modulos}
-                desabilitado={ed.campoDesabilitado}
-                aoEscolherNivel={ed.definirNivel}
-                aoAlternarModulo={ed.alternarModulo}
-                aoAlternarFuncao={ed.alternarFuncao}
-              />
-            </div>
+            <CartaoNome editor={editor} />
+            <CartaoAtendimento editor={editor} />
+            <CartaoFuncoes editor={editor} busca={busca} setBusca={setBusca} />
           </fieldset>
-          {
-            <div className="sticky-sum">
-              <span className="sum-txt">
-                <b>{ed.textoBarra.forte}</b>
-                <span className="sum-resto">
-                  <span className="sum-sep" aria-hidden="true">
-                    {"· "}
-                  </span>
-                  {ed.textoBarra.resto}
-                </span>
-                {ed.textoBarra.membros && (
-                  <span className="sum-membros">{ed.textoBarra.membros}</span>
-                )}
-              </span>
-              {ed.podeExcluir && (
-                <button
-                  type="button"
-                  className="btn-danger inline-flex shrink-0 items-center gap-1.5 toque:min-h-[44px]"
-                  onClick={ed.excluir.abrir}
-                  disabled={saving}
-                >
-                  <Trash2
-                    className="sum-btn-ico h-4 w-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  Excluir perfil
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn-s shrink-0 toque:min-h-[44px]"
-                onClick={() => onBack?.()}
-                disabled={saving}
-              >
-                Cancelar
-              </button>
-              {canEdit && saveButton}
-            </div>
-          }
+          <BarraSalvar editor={editor} podeEditar={canEdit} voltar={onBack} />
         </div>
-        <aside className="sum-col">
+        <aside data-testid="perfil-coluna-resumo" className="top-4 xl:sticky">
           <ResumoPerfilLateral
-            marcadas={ed.marcadas}
-            total={ed.totalFuncoes}
-            atende={ed.atende}
-            niveis={ed.niveisPorModulo}
-            membros={ed.membrosAtivos}
-            menu={ed.menu}
-            modoNovo={ed.modoNovo}
+            marcadas={editor.marcadas}
+            total={editor.totalFuncoes}
+            atende={editor.atende}
+            niveis={editor.niveisPorModulo}
+            membros={editor.membrosAtivos}
+            menu={editor.menu}
+            modoNovo={editor.modoNovo}
           />
         </aside>
       </div>
-      {confirmacaoDesativarRaiz &&
-        createPortal(
-          <div
-            ref={desativarRef}
-            className="fixed inset-0 z-[160] grid place-items-center bg-slate-900/50 p-4"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) ed.cancelarDesativar();
-            }}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="desativar-raiz-title"
-              className="decisao-modal-card"
-            >
-              <div className="decisao-modal-head">
-                <div className="decisao-head-left">
-                  <div className="decisao-head-icon shrink-0">
-                    <Shield
-                      className="h-5 w-5 shrink-0 text-amber-600"
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <div>
-                    <h3 id="desativar-raiz-title" className="decisao-title">
-                      Desativar visualização em {confirmacaoDesativarRaiz.modulo}?
-                    </h3>
-                    <p className="decisao-subtitle">
-                      Ação com impacto em outras funções do módulo
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Fechar"
-                  className="decisao-close-btn"
-                  onClick={ed.cancelarDesativar}
-                >
-                  <X size={18} aria-hidden="true" />
-                </button>
-              </div>
-              <div className="decisao-modal-body">
-                <p className="text-sm text-slate-700">
-                  Este perfil possui {confirmacaoDesativarRaiz.dependentes.length}{" "}
-                  função(ões) ativas que dependem desta visualização:
-                </p>
-                <ul className="my-2 space-y-1 text-sm text-slate-700">
-                  {confirmacaoDesativarRaiz.dependentes.map((p) => (
-                    <li key={p.permissaoId}>✕ {p.nome}</li>
-                  ))}
-                </ul>
-                <p className="text-sm text-slate-600">
-                  Não é possível agir no módulo sem permissão para vê-lo. Ao
-                  confirmar, essas funções também serão desmarcadas.
-                </p>
-              </div>
-              <div className="decisao-modal-foot">
-                <button
-                  type="button"
-                  className="decisao-btn-cancel btn-s toque:min-h-[44px]"
-                  onClick={ed.cancelarDesativar}
-                >
-                  Manter visualização
-                </button>
-                <button
-                  type="button"
-                  className="decisao-btn-confirm btn-p shrink-0 toque:min-h-[44px]"
-                  onClick={ed.confirmarDesativar}
-                >
-                  Desativar funções dependentes
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
-      {zeroAberto &&
-        createPortal(
-          <div
-            ref={zeroRef}
-            className="fixed inset-0 z-[160] grid place-items-center bg-slate-900/50 p-4"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="zero-perfil-title"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setZeroAberto(false);
-            }}
-          >
-            <div className="decisao-modal-card">
-              <div className="decisao-modal-head">
-                <div className="decisao-head-left">
-                  <div className="decisao-head-icon shrink-0">
-                    <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <h3 id="zero-perfil-title" className="decisao-title">
-                      Salvar sem nenhuma função?
-                    </h3>
-                    <p className="decisao-subtitle">
-                      Quem receber este perfil não vai conseguir entrar em nenhuma área do sistema.
-                    </p>
-                  </div>
-                </div>
-              </div>
-              <div className="decisao-modal-foot">
-                <button
-                  type="button"
-                  className="decisao-btn-cancel btn-s toque:min-h-[44px]"
-                  autoFocus
-                  onClick={() => setZeroAberto(false)}
-                >
-                  Voltar e escolher
-                </button>
-                <button
-                  type="button"
-                  className="decisao-btn-confirm btn-p shrink-0 toque:min-h-[44px]"
-                  onClick={() => {
-                    setZeroAberto(false);
-                    salvarPerfil(undefined, true);
-                  }}
-                >
-                  Salvar assim mesmo
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
-
-      {excluirAberto &&
-        ed.perfil &&
-        createPortal(
-          <div
-            ref={excluirRef}
-            className="fixed inset-0 z-[160] grid place-items-center bg-slate-900/50 p-4"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="excluir-perfil-title"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) ed.excluir.fechar();
-            }}
-          >
-            <div className="decisao-modal-card">
-              <div className="decisao-modal-head">
-                <div className="decisao-head-left">
-                  <div className="decisao-head-icon shrink-0">
-                    <Trash2 className="h-5 w-5 shrink-0 text-rose-600" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <h3 id="excluir-perfil-title" className="decisao-title">
-                      Excluir o perfil “{ed.perfil.nome}”?
-                    </h3>
-                    <p className="decisao-subtitle">
-                      Ninguém usa este perfil. A exclusão não pode ser desfeita.
-                    </p>
-                  </div>
-                </div>
-              </div>
-              <div className="decisao-modal-body">
-                <label htmlFor="excluir-perfil-senha" className="decisao-label">
-                  Sua senha, para confirmar
-                </label>
-                <input
-                  id="excluir-perfil-senha"
-                  type="password"
-                  autoComplete="off"
-                  autoFocus
-                  className="decisao-input w-full text-base toque:min-h-[44px]"
-                  value={ed.excluir.senha}
-                  onChange={(e) => ed.excluir.mudarSenha(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && ed.excluir.senha) {
-                      e.preventDefault();
-                      ed.excluir.confirmar();
-                    }
-                  }}
-                  disabled={ed.excluir.excluindo}
-                  aria-invalid={Boolean(ed.excluir.erro)}
-                />
-                {ed.excluir.erro && (
-                  <div
-                    className="mt-2 flex items-start gap-1.5 text-xs font-medium text-rose-600"
-                    role="alert"
-                  >
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
-                    <span>{ed.excluir.erro}</span>
-                  </div>
-                )}
-              </div>
-              <div className="decisao-modal-foot">
-                <button
-                  type="button"
-                  className="decisao-btn-cancel btn-s toque:min-h-[44px]"
-                  onClick={ed.excluir.fechar}
-                  disabled={ed.excluir.excluindo}
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-rose-600 px-4 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-50 toque:min-h-[44px]"
-                  onClick={ed.excluir.confirmar}
-                  disabled={ed.excluir.excluindo || !ed.excluir.senha}
-                >
-                  {ed.excluir.excluindo ? (
-                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                  ) : (
-                    <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  )}
-                  Excluir perfil
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
+      {editor.desativar ? (
+        <AvisoDesativar editor={editor} refAviso={refDesativar} />
+      ) : null}
+      {zeroAberto ? (
+        <AvisoZero
+          refAviso={refZero}
+          voltar={fecharZero}
+          confirmar={confirmarZero}
+        />
+      ) : null}
+      {excluirAberto && editor.perfil ? (
+        <AvisoExcluir editor={editor} refAviso={refExcluir} />
+      ) : null}
 
       <ModalSalvarPerfil
-        aberto={showDecisaoModal}
-        perfilNome={ed.tituloNome}
-        membros={ed.salvarModal.membros}
-        padraoBloqueado={ed.salvarModal.padraoBloqueado}
-        opcao={ed.salvarModal.opcao}
-        nomeNovo={ed.salvarModal.nomeNovo}
-        descricaoNovo={ed.salvarModal.descricaoNovo}
-        nomeRepetido={ed.salvarModal.nomeRepetido}
-        salvando={saving}
-        onOpcao={ed.salvarModal.trocarOpcao}
-        onNome={ed.salvarModal.mudarNome}
-        onDescricao={ed.salvarModal.mudarDescricao}
-        onConfirmar={ed.salvarModal.confirmar}
-        onFechar={ed.fecharModal}
+        aberto={editor.modal === "salvar"}
+        perfilNome={editor.tituloNome}
+        membros={editor.salvarModal.membros}
+        padraoBloqueado={editor.salvarModal.padraoBloqueado}
+        opcao={editor.salvarModal.opcao}
+        nomeNovo={editor.salvarModal.nomeNovo}
+        descricaoNovo={editor.salvarModal.descricaoNovo}
+        nomeRepetido={editor.salvarModal.nomeRepetido}
+        salvando={gravando}
+        onOpcao={editor.salvarModal.trocarOpcao}
+        onNome={editor.salvarModal.mudarNome}
+        onDescricao={editor.salvarModal.mudarDescricao}
+        onConfirmar={editor.salvarModal.confirmar}
+        onFechar={editor.fecharModal}
       />
     </form>
   );
 }
-

@@ -3,31 +3,28 @@
 import { StrictMode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn() },
   org: { roleUserId: "owner", recarregarContextoOrg: vi.fn(), orgId: "org-1" },
   relogio: { fuso: "America/Sao_Paulo", hojeIso: "2026-10-04" },
-  papel: {
-    isDono: true,
-    canSeeConfigEquipe: true,
-    canCreateUsers: true,
-    canManageUsers: true,
-    canDeleteUsers: true,
-    canSeeConfigPerfil: true,
-    canEditConfigPerfil: true,
-    canSeeConfigAuditoria: true,
-    canSeeAgenda: true,
-    canSeeAgendaMulti: true,
-    canManageBloqueiosAgenda: true,
-  },
+  papel: Object.fromEntries(
+    [
+      "isDono",
+      "canSeeConfigEquipe",
+      "canCreateUsers",
+      "canManageUsers",
+      "canDeleteUsers",
+      "canSeeConfigPerfil",
+      "canEditConfigPerfil",
+      "canSeeConfigAuditoria",
+      "canSeeAgenda",
+      "canSeeAgendaMulti",
+      "canManageBloqueiosAgenda",
+    ].map((flag) => [flag, true]),
+  ),
   byRange: vi.fn(),
 }));
 
@@ -155,6 +152,41 @@ describe("GestaoUsuariosView em StrictMode", () => {
       1,
     );
     expect(chamadasA("/api/v1/perfis-acesso/p-cli/permissoes")).toHaveLength(1);
+  });
+
+  it("a barra de perfis e os cartões montam no StrictMode e, depois de esperar as cargas, cada chamada saiu uma vez", async () => {
+    montar();
+    // espera as cargas chegarem antes de contar (as funções por perfil saem depois da equipe)
+    await waitFor(() => {
+      expect(screen.getByTestId("trilho-perfis")).toBeInTheDocument();
+      expect(
+        chamadasA("/api/v1/perfis-acesso/p-dono/permissoes"),
+      ).not.toHaveLength(0);
+      expect(
+        chamadasA("/api/v1/perfis-acesso/p-cli/permissoes"),
+      ).not.toHaveLength(0);
+    });
+    expect(
+      within(screen.getByTestId("kpis")).getAllByTestId("kpi"),
+    ).toHaveLength(5);
+    // "Toda a equipe" + os dois perfis, no trilho e nas etiquetas
+    expect(
+      within(screen.getByTestId("trilho-perfis")).getAllByTestId(
+        "item-trilho-perfil",
+      ),
+    ).toHaveLength(3);
+    expect(
+      within(screen.getByTestId("barra-chips-perfis")).getAllByTestId(
+        "chip-perfil",
+      ),
+    ).toHaveLength(3);
+    for (const caminho of [
+      ...Object.keys(respostas),
+      "/api/v1/perfis-acesso/p-dono/permissoes",
+      "/api/v1/perfis-acesso/p-cli/permissoes",
+    ]) {
+      expect(chamadasA(caminho), caminho).toHaveLength(1);
+    }
   });
 
   it("a busca filtra a lista", async () => {

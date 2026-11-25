@@ -11,11 +11,8 @@ import {
 import { useEntradaTela } from "../../hooks/useEntradaTela";
 import PreviaAcessoView from "./PreviaAcessoView";
 import { usePreviaAcesso } from "../../contexts/PreviaAcessoContext";
-import "./equipePrototypeBase.css";
-import "./gestaoEquipe.css";
+// PreviaAcessoView ainda usa `.equipe-pessoa .box` e `.g2` deste arquivo.
 import "./equipePessoa.css";
-import "./invitePrototype.css";
-import "./gestaoPerfilEditor.css";
 import PrototypeIcon from "./PrototypeIcon";
 import EquipePessoaCabecalho, { ProfileChip } from "./EquipePessoaCabecalho";
 import EquipePessoaAbasAtividade from "./EquipePessoaAbasAtividade";
@@ -25,6 +22,11 @@ import { useEquipePessoaDados } from "./equipePessoaDados";
 import { useEquipePessoaAcesso } from "./useEquipePessoaAcesso";
 
 const SEM_ITENS = [];
+const ERRO = "mt-1.5 text-[12px] font-semibold text-red-500";
+
+const CAIXA_VAZIA = "block p-5 text-center text-slate-500";
+const BOTAO_SEC =
+  "inline-flex h-10 items-center justify-center gap-1.5 rounded-[10px] border border-slate-200 bg-white px-4 text-[13px] font-semibold text-slate-800 whitespace-nowrap hover:border-[#00A88E] hover:text-[#007F6B]";
 
 export default function EquipePessoaView({
   pessoa: pessoaDoPai,
@@ -120,7 +122,9 @@ export default function EquipePessoaView({
     refreshAvailability,
   } = dados;
   // I5a: trocar para `${pessoa.id}:${tab}:${pacienteAbertoId || ""}` quando o estado existir.
-  const entrada = useEntradaTela(`${pessoa.id}:${tab}:${pacienteAbertoId || ""}`);
+  const entrada = useEntradaTela(
+    `${pessoa.id}:${tab}:${pacienteAbertoId || ""}`,
+  );
 
   const acesso = useEquipePessoaAcesso({
     pessoa,
@@ -177,38 +181,53 @@ export default function EquipePessoaView({
 
   // ---- peças prontas que as abas recebem ------------------------------------------------------
   const agendaNotice = !canSeeAgenda ? (
-    <div className="empty">Você não tem permissão para consultar a agenda.</div>
+    <div className={CAIXA_VAZIA}>
+      Você não tem permissão para consultar a agenda.
+    </div>
   ) : loadingAgenda ? (
-    <div className="empty" role="status">
+    <div className={CAIXA_VAZIA} role="status">
       Carregando agenda…
     </div>
   ) : agendaError ? (
-    <div className="empty" role="alert">
-      {typeof agendaError === "string" ? agendaError : "Não foi possível carregar a agenda."}
+    <div className={CAIXA_VAZIA} role="alert">
+      {typeof agendaError === "string"
+        ? agendaError
+        : "Não foi possível carregar a agenda."}
     </div>
   ) : null;
   const permissionState = loadingPermissoes ? (
-    <div role="status" className="help">
+    <div role="status" className="mt-1.5 text-xs text-slate-500">
       Carregando funções…
     </div>
   ) : permissoesError ? (
-    <div role="alert" className="acesso-error-text">
-      {typeof permissoesError === "string" ? permissoesError : "Não foi possível carregar as funções."}
+    <div role="alert" className={ERRO}>
+      {typeof permissoesError === "string"
+        ? permissoesError
+        : "Não foi possível carregar as funções."}
       {onRetryPermissoes && (
-        <button type="button" className="btn-s ml-2 toque:min-h-[44px]" onClick={onRetryPermissoes}>
+        <button
+          type="button"
+          className={`${BOTAO_SEC} ml-2`}
+          onClick={onRetryPermissoes}
+        >
           Tentar novamente
         </button>
       )}
     </div>
   ) : null;
   const noAppointments = (
-    <div className={`box ${entrada("agenda-delay-300")}`.trim()}>
-      <div className="empty" style={{ padding: 20 }}>
+    <div
+      className={`mb-3.5 rounded-2xl border border-slate-200 bg-white p-4 ${entrada("agenda-delay-300")}`.trim()}
+    >
+      <div className={CAIXA_VAZIA}>
         <PrototypeIcon name="caloff" size="l" />
         <b>{first} não atende pacientes</b>
         <p className="m-0 text-sm">
-          O perfil {perfil?.nome || pessoa.perfilAcessoNome || "atual"} não aparece na agenda.
-          {canManageUsers && !owner && " Para atender, escolha outro perfil na aba Acesso."}
+          O perfil {perfil?.nome || pessoa.perfilAcessoNome || "atual"} não
+          aparece na agenda.
+          {canManageUsers &&
+            !owner &&
+            " Para atender, escolha outro perfil na aba Acesso."}
         </p>
       </div>
     </div>
@@ -228,13 +247,15 @@ export default function EquipePessoaView({
     </div>
   );
   const previa = usePreviaAcesso();
-  const idsPerfilPessoa = permissionsByProfile?.[pessoa.perfilAcessoId] ?? permissoesPerfil;
-  const podeVerComo = viewerIsDono && !isSelf && !owner && Boolean(pessoa.perfilAcessoId);
+  const idsPerfilPessoa =
+    permissionsByProfile?.[pessoa.perfilAcessoId] ?? permissoesPerfil;
+  const podeVerComo =
+    viewerIsDono && !isSelf && !owner && Boolean(pessoa.perfilAcessoId);
   const verComoBtn = (rotulo) =>
     podeVerComo && (
       <button
         type="button"
-        className="btn-s"
+        className={BOTAO_SEC}
         disabled={permissionUnavailable || !Array.isArray(idsPerfilPessoa)}
         onClick={() =>
           previa.entrar({
@@ -250,7 +271,13 @@ export default function EquipePessoaView({
         {rotulo} {first}
       </button>
     );
-  const pecas = { agendaNotice, permissionState, noAppointments, summary, verComoBtn };
+  const pecas = {
+    agendaNotice,
+    permissionState,
+    noAppointments,
+    summary,
+    verComoBtn,
+  };
 
   const body =
     tab === "acesso" ? (
@@ -310,7 +337,7 @@ export default function EquipePessoaView({
     );
 
   return (
-    <div className="prototype-equipe equipe-pessoa">
+    <div className="equipe-pessoa [&_:where(input:focus-visible)]:outline [&_:where(input:focus-visible)]:outline-2 [&_:where(input:focus-visible)]:outline-offset-2 [&_:where(input:focus-visible)]:outline-[#00a88e] [&_button:focus-visible]:outline [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-[#00a88e]">
       <EquipePessoaCabecalho
         pessoa={pessoa}
         nome={nome}
@@ -339,7 +366,11 @@ export default function EquipePessoaView({
         upcoming={upcoming}
         monthDone={monthDone}
       />
-      <div id="pessoa-painel" role="tabpanel" aria-labelledby={`pessoa-tab-${tab}`}>
+      <div
+        id="pessoa-painel"
+        role="tabpanel"
+        aria-labelledby={`pessoa-tab-${tab}`}
+      >
         {previa.ativa && previa.pessoaId === pessoa.id ? (
           <PreviaAcessoView
             nome={previa.nome}

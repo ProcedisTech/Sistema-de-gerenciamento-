@@ -136,11 +136,9 @@ beforeEach(() => {
   mocks.disponibilidadeBuscar.mockReset().mockResolvedValue([]);
   mocks.listInativos.mockReset().mockResolvedValue([]);
   mocks.listar.mockReset().mockResolvedValue([]);
-  mocks.getSession
-    .mockReset()
-    .mockResolvedValue({
-      data: { session: { user: { email: "dono@clinica.test" } } },
-    });
+  mocks.getSession.mockReset().mockResolvedValue({
+    data: { session: { user: { email: "dono@clinica.test" } } },
+  });
   mocks.signInWithPassword.mockReset().mockResolvedValue({ error: null });
   vi.stubGlobal(
     "fetch",
@@ -181,6 +179,23 @@ describe("EquipePessoaView em StrictMode", () => {
         .getByRole("tab", { name: "Visão geral" })
         .getAttribute("aria-selected"),
     ).toBe("true");
+  });
+
+  it("a ficha monta o topo e não repete as chamadas de API depois de assentar", async () => {
+    montar();
+    expect(await screen.findByTestId("ficha-hero")).toBeTruthy();
+    expect(screen.getByTestId("ficha-nome").textContent).toContain("Bruno");
+    await waitFor(() => expect(mocks.disponibilidadeBuscar).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.listInativos).toHaveBeenCalled());
+    await act(async () => {});
+    const buscas = mocks.disponibilidadeBuscar.mock.calls.length;
+    const inativos = mocks.listInativos.mock.calls.length;
+    // StrictMode dobra o efeito no máximo uma vez: nunca em laço
+    expect(buscas).toBeLessThanOrEqual(2);
+    expect(inativos).toBeLessThanOrEqual(2);
+    await act(async () => {});
+    expect(mocks.disponibilidadeBuscar).toHaveBeenCalledTimes(buscas);
+    expect(mocks.listInativos).toHaveBeenCalledTimes(inativos);
   });
 
   it("salva o acesso uma vez por clique", async () => {

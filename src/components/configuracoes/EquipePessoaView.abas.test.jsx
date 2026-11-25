@@ -1,56 +1,72 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import EquipePessoaView from "./EquipePessoaView";
+import { cleanup, render, screen } from "@testing-library/react";
+import { fireEvent, waitFor, within } from "@testing-library/react";
 
-const api = vi.hoisted(() => ({ buscar: vi.fn(), inativos: vi.fn(), list: vi.fn(), get: vi.fn() }));
+const api = vi.hoisted(() => ({
+  buscar: vi.fn(),
+  inativos: vi.fn(),
+  lista: vi.fn(),
+}));
+
 vi.mock("../../services/api", () => ({
-  disponibilidadeApi: { buscar: api.buscar, atualizar: vi.fn() },
-  equipeApi: { update: vi.fn(), get: api.get },
-  pacientesApi: { inativos: api.inativos, listInativos: api.inativos, list: api.list, get: api.get },
+  disponibilidadeApi: { buscar: api.buscar },
+  equipeApi: { get: vi.fn(), update: vi.fn() },
+  pacientesApi: { listInativos: api.inativos, list: api.lista },
   authHeadersForFetch: vi.fn(async () => ({})),
-  getApiErrorToastMessage: (err, fallback) => err?.message || fallback,
-  getOrgId: () => "org-teste",
+  getApiErrorToastMessage: (erro, padrao) => erro?.message || padrao,
+  getOrgId: () => "org-abas",
   setOrgId: () => {},
+}));
+vi.mock("../../lib/supabaseClient", () => ({
+  supabase: { auth: { getSession: vi.fn(), signInWithPassword: vi.fn() } },
 }));
 vi.mock("./gestaoUsuariosUtils", () => ({
   formatCargoLabel: (nome) => nome || "",
   criarPerfilComPermissoes: vi.fn(),
   atualizarPermissoesDoPerfil: vi.fn(),
 }));
-vi.mock("../../contexts/useToast.js", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
+vi.mock("../../contexts/useToast.js", () => ({
+  useToast: () => ({ success: vi.fn(), error: vi.fn() }),
+}));
 vi.mock("./AuditoriaView", () => ({ AuditoriaView: () => <div /> }));
 vi.mock("./UsuarioCadastroModal", () => ({ default: () => <div /> }));
 
 beforeEach(() => {
-  api.buscar.mockResolvedValue([]);
-  api.inativos.mockResolvedValue([]);
-  api.list.mockResolvedValue([]);
-  api.get.mockResolvedValue({});
+  api.buscar.mockReset().mockResolvedValue([]);
+  api.inativos.mockReset().mockResolvedValue([]);
+  api.lista.mockReset().mockResolvedValue([]);
 });
 afterEach(() => {
-  cleanup();
   vi.clearAllMocks();
+  cleanup();
 });
 
-const pessoa = {
+const bruno = {
+  apareceNaAgenda: true,
+  ativo: true,
   id: "member",
   nomeCompleto: "Bruno Silva",
   roleId: "dentista",
-  roleName: "DENTISTA",
-  perfilAcessoId: "clinico",
-  ativo: true,
-  apareceNaAgenda: true,
+  roleName: "Dentista",
 };
-const props = {
-  pessoa,
-  perfil: { id: "clinico", nome: "Clínico", codigo: "CLINICO", organizacaoSaudeDonaId: "org" },
-  roles: [{ id: "dentista", nome: "DENTISTA" }],
-  perfisAcesso: [{ id: "clinico", nome: "Clínico", codigo: "CLINICO" }],
-  hojeIso: "2026-10-05",
-  canManageUsers: true,
+const clinico = { id: "clinico", nome: "Clínico", codigo: "CLINICO" };
+const base = {
   canSeeAgenda: true,
-  agenda: [],
+  canManageUsers: true,
+  hojeIso: "2026-10-05",
+  pessoa: bruno,
+  perfil: clinico,
+  perfisAcesso: [clinico],
+  roles: [{ id: "dentista", nome: "Dentista" }],
 };
-const ag = (id, pacienteId, pacienteNome, dataAgendamento, statusCodigo, extra = {}) => ({
+const ag = (
+  id,
+  pacienteId,
+  pacienteNome,
+  dataAgendamento,
+  statusCodigo,
+  extra = {},
+) => ({
   id,
   profissionalRoleUserId: "member",
   pacienteId,
@@ -65,7 +81,7 @@ describe("EquipePessoaView · abas", () => {
     const onPeriodoChange = vi.fn();
     render(
       <EquipePessoaView
-        {...props}
+        {...base}
         onPeriodoChange={onPeriodoChange}
         agenda={[
           ag("a", "pacA", "Ana Antiga", "2026-08-20", "realizado"),
@@ -74,33 +90,53 @@ describe("EquipePessoaView · abas", () => {
       />,
     );
     fireEvent.click(screen.getByRole("tab", { name: "Pacientes" }));
-    expect(screen.getByText("Pacientes atendidos · Este mês")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Abrir histórico de Bia Recente" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Abrir histórico de Ana Antiga" })).not.toBeInTheDocument();
+    const historico = (nome) =>
+      screen.queryByRole("button", { name: `Abrir histórico de ${nome}` });
+    expect(screen.getByText("Pacientes atendidos · Este mês")).toBeTruthy();
+    expect(historico("Bia Recente")).not.toBeNull();
+    expect(historico("Ana Antiga")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Últimos 3 meses" }));
     expect(onPeriodoChange).toHaveBeenCalledWith("3m");
-    expect(screen.getByText("Pacientes atendidos · Últimos 3 meses")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Abrir histórico de Bia Recente" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Abrir histórico de Ana Antiga" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Pacientes atendidos · Últimos 3 meses"),
+    ).toBeTruthy();
+    expect(historico("Bia Recente")).not.toBeNull();
+    expect(historico("Ana Antiga")).not.toBeNull();
   });
 
   it("abrir paciente lista só os realizados dele com o profissional", () => {
     const onSelectPatient = vi.fn();
+    const hora = { horaInicio: "09:00", horaFim: "10:00" };
+    const feito = (id, pac, nome, dia, extra) =>
+      ag(id, pac, nome, dia, "realizado", { ...hora, ...extra });
     render(
       <EquipePessoaView
-        {...props}
+        {...base}
         onSelectPatient={onSelectPatient}
         agenda={[
-          ag("1", "pac1", "Maria", "2026-10-02", "realizado", { horaInicio: "09:00:00", horaFim: "10:00:00", catalogoProcedimentoNome: "Avaliação" }),
-          ag("2", "pac1", "Maria", "2026-10-03", "faltou", { horaInicio: "09:00:00", horaFim: "10:00:00", catalogoProcedimentoNome: "Retorno" }),
-          ag("3", "pac1", "Maria", "2026-10-04", "realizado", { horaInicio: "14:00:00", horaFim: "14:30:00", catalogoProcedimentoNome: "Limpeza" }),
-          ag("4", "pac2", "Joana", "2026-10-04", "realizado", { horaInicio: "10:00:00", horaFim: "11:00:00", catalogoProcedimentoNome: "Toxina" }),
-          ag("5", "pac1", "Maria", "2026-10-04", "realizado", { profissionalRoleUserId: "other", horaInicio: "16:00:00", horaFim: "17:00:00", catalogoProcedimentoNome: "Anamnese" }),
+          feito("m1", "pac1", "Maria", "2026-10-04", {
+            horaFim: "09:30",
+            catalogoProcedimentoNome: "Limpeza",
+          }),
+          feito("m2", "pac1", "Maria", "2026-10-02", {
+            catalogoProcedimentoNome: "Avaliação",
+          }),
+          ag("m3", "pac1", "Maria", "2026-10-03", "agendado", {
+            ...hora,
+            catalogoProcedimentoNome: "Anamnese",
+          }),
+          feito("j1", "pac2", "Joana", "2026-10-01", {}),
+          feito("o1", "pac1", "Maria", "2026-10-02", {
+            profissionalRoleUserId: "outro",
+            catalogoProcedimentoNome: "Retorno",
+          }),
         ]}
       />,
     );
     fireEvent.click(screen.getByRole("tab", { name: "Pacientes" }));
-    fireEvent.click(screen.getByRole("button", { name: "Abrir histórico de Maria" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Abrir histórico de Maria" }),
+    );
     expect(onSelectPatient).not.toHaveBeenCalled();
     const linhas = screen.getAllByRole("listitem");
     expect(linhas).toHaveLength(2);
@@ -114,11 +150,17 @@ describe("EquipePessoaView · abas", () => {
     expect(screen.queryByText(/03\/10/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Anamnese/)).not.toBeInTheDocument();
     expect(screen.queryByText("Joana")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Ficha completa do paciente" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ficha completa do paciente" }),
+    );
     expect(onSelectPatient).toHaveBeenCalledTimes(1);
-    expect(onSelectPatient).toHaveBeenCalledWith(expect.objectContaining({ id: "pac1" }));
+    expect(onSelectPatient).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "pac1" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: /Pacientes de Bruno/ }));
-    expect(screen.getByRole("button", { name: "Abrir histórico de Joana" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Abrir histórico de Joana" }),
+    ).toBeInTheDocument();
   });
 
   it("horário dia a dia: sete linhas, pausa entre turnos e folga", async () => {
@@ -127,7 +169,7 @@ describe("EquipePessoaView · abas", () => {
       { diaSemana: 1, horaInicio: "08:00:00", horaFim: "12:00:00" },
       { diaSemana: 0, horaInicio: "09:00", horaFim: "12:00" },
     ]);
-    render(<EquipePessoaView {...props} />);
+    render(<EquipePessoaView {...base} />);
     await screen.findByText("13:00 - 18:00");
     expect(document.querySelectorAll(".week-group-row")).toHaveLength(7);
     expect(screen.getAllByText("pausa")).toHaveLength(1);
@@ -136,42 +178,80 @@ describe("EquipePessoaView · abas", () => {
     expect(segunda).toHaveTextContent("08:00 - 12:00");
     expect(segunda).toHaveTextContent("pausa");
     expect(segunda).toHaveTextContent("13:00 - 18:00");
-    expect(screen.getByText("09:00 - 12:00").closest(".week-group-row")).toHaveTextContent("Domingo");
+    expect(
+      screen.getByText("09:00 - 12:00").closest(".week-group-row"),
+    ).toHaveTextContent("Domingo");
   });
 
   describe("quem não atende", () => {
     const catalogo = [
-      { permissaoId: "c1", codigo: "PACIENTE_VER", nome: "Ver pacientes", modulo: "Pacientes" },
-      { permissaoId: "c2", codigo: "ACESSO_CONFIGURACOES_VER", nome: "Ver a equipe", modulo: "Acesso" },
+      {
+        permissaoId: "c1",
+        codigo: "PACIENTE_VER",
+        nome: "Ver pacientes",
+        modulo: "Pacientes",
+      },
+      {
+        permissaoId: "c2",
+        codigo: "ACESSO_CONFIGURACOES_VER",
+        nome: "Ver a equipe",
+        modulo: "Acesso",
+      },
     ];
-    const naoAtende = { ...pessoa, apareceNaAgenda: false };
-    const menu = () => screen.getByRole("heading", { name: "O menu de Bruno" }).closest(".box");
+    const naoAtende = { ...bruno, apareceNaAgenda: false };
+    const menu = () => screen.getByTestId("ficha-caixa-menu");
 
     it("sem a função da equipe o menu não tem Gestão de Equipe", () => {
-      render(<EquipePessoaView {...props} pessoa={naoAtende} permissoes={catalogo} permissoesPerfil={["c1"]} />);
-      expect(screen.getByText("Bruno não atende pacientes")).toBeInTheDocument();
-      expect(screen.getByRole("heading", { name: /O que Bruno pode fazer/ })).toBeInTheDocument();
+      render(
+        <EquipePessoaView
+          {...base}
+          pessoa={naoAtende}
+          permissoes={catalogo}
+          permissoesPerfil={["c1"]}
+        />,
+      );
+      expect(
+        screen.getByText("Bruno não atende pacientes"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: /O que Bruno pode fazer/ }),
+      ).toBeInTheDocument();
       expect(screen.getByText("Não tem acesso a")).toBeInTheDocument();
       expect(within(menu()).getByText("Pacientes")).toBeInTheDocument();
-      expect(within(menu()).queryByText("Gestão de Equipe")).not.toBeInTheDocument();
+      expect(
+        within(menu()).queryByText("Gestão de Equipe"),
+      ).not.toBeInTheDocument();
     });
 
     it("com a função da equipe o menu tem Gestão de Equipe", () => {
-      render(<EquipePessoaView {...props} pessoa={naoAtende} permissoes={catalogo} permissoesPerfil={["c1", "c2"]} />);
+      render(
+        <EquipePessoaView
+          {...base}
+          pessoa={naoAtende}
+          permissoes={catalogo}
+          permissoesPerfil={["c1", "c2"]}
+        />,
+      );
       expect(within(menu()).getByText("Pacientes")).toBeInTheDocument();
       expect(within(menu()).getByText("Gestão de Equipe")).toBeInTheDocument();
     });
   });
 
   it("Atendimentos: busca por paciente, chips por procedimento e totais", () => {
+    const dia = (id, pac, nome, status, proc, fim) =>
+      ag(id, pac, nome, "2026-10-03", status, {
+        horaInicio: "08:00",
+        horaFim: fim,
+        catalogoProcedimentoNome: proc,
+      });
     render(
       <EquipePessoaView
-        {...props}
+        {...base}
         agenda={[
-          ag("1", "pac1", "Maria", "2026-10-01", "realizado", { horaInicio: "09:00:00", horaFim: "10:00:00", catalogoProcedimentoNome: "Avaliação" }),
-          ag("2", "pac1", "Maria", "2026-10-02", "realizado", { horaInicio: "14:00:00", horaFim: "14:30:00", catalogoProcedimentoNome: "Limpeza" }),
-          ag("3", "pac2", "João", "2026-10-03", "realizado", { horaInicio: "08:00:00", horaFim: "08:45:00", catalogoProcedimentoNome: "Avaliação" }),
-          ag("4", "pac3", "Carla", "2026-10-04", "faltou", { horaInicio: "10:00:00", horaFim: "11:00:00", catalogoProcedimentoNome: "Limpeza" }),
+          dia("a", "p1", "Maria", "realizado", "Avaliação", "09:00"),
+          dia("b", "p1", "Maria", "realizado", "Limpeza", "08:30"),
+          dia("c", "p2", "João", "realizado", "Avaliação", "08:45"),
+          dia("d", "p3", "Carla", "falta", "Limpeza", "09:00"),
         ]}
       />,
     );
@@ -182,11 +262,19 @@ describe("EquipePessoaView · abas", () => {
     expect(totais()).toHaveTextContent("2 pacientes");
     expect(totais()).toHaveTextContent("2 h 15 min em atendimento");
     expect(totais()).toHaveTextContent("1 falta");
-    expect(screen.getByRole("button", { name: /^Todos 4$/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Avaliação 2$/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Limpeza 2$/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^Todos 4$/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^Avaliação 2$/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^Limpeza 2$/ }),
+    ).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Buscar paciente"), { target: { value: "mar" } });
+    fireEvent.change(screen.getByLabelText("Buscar paciente"), {
+      target: { value: "mar" },
+    });
     expect(screen.queryByText("João")).not.toBeInTheDocument();
     expect(screen.queryByText("Carla")).not.toBeInTheDocument();
     expect(totais()).toHaveTextContent("2 realizados");
@@ -194,7 +282,9 @@ describe("EquipePessoaView · abas", () => {
     expect(totais()).toHaveTextContent("1 h 30 min em atendimento");
     expect(totais()).not.toHaveTextContent("falta");
 
-    fireEvent.change(screen.getByLabelText("Buscar paciente"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Buscar paciente"), {
+      target: { value: "" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /^Avaliação 2$/ }));
     expect(totais()).toHaveTextContent("2 realizados");
     expect(totais()).toHaveTextContent("2 pacientes");
@@ -204,20 +294,24 @@ describe("EquipePessoaView · abas", () => {
 
   it("Agenda mostra a semana de segunda a domingo e troca de dia sem chamada nova", async () => {
     // 2026-10-05 é segunda-feira
+    const marcado = (id, pac, nome, data) =>
+      ag(id, pac, nome, data, "agendado", { horaInicio: "09:00" });
     render(
       <EquipePessoaView
-        {...props}
+        {...base}
         agenda={[
-          ag("1", "pac1", "Maria", "2026-10-05", "agendado", { horaInicio: "09:00:00", horaFim: "10:00:00" }),
-          ag("2", "pac2", "João", "2026-10-07", "agendado", { horaInicio: "11:00:00", horaFim: "12:00:00" }),
-          ag("3", "pac3", "Carla", "2026-10-11", "agendado", { horaInicio: "08:00:00", horaFim: "09:00:00" }),
+          marcado("s1", "p1", "Maria", "2026-10-05"),
+          marcado("s2", "p2", "João", "2026-10-07"),
+          marcado("s3", "p3", "Carla", "2026-10-11"),
         ]}
       />,
     );
     await waitFor(() => expect(api.buscar).toHaveBeenCalled());
     const chamadas = api.buscar.mock.calls.length;
     fireEvent.click(screen.getByRole("tab", { name: "Agenda", exact: true }));
-    const dias = within(screen.getByRole("group", { name: "Dias da semana" })).getAllByRole("button");
+    const dias = within(
+      screen.getByRole("group", { name: "Dias da semana" }),
+    ).getAllByRole("button");
     expect(dias).toHaveLength(7);
     expect(dias[0]).toHaveTextContent("Seg");
     expect(dias[6]).toHaveTextContent("Dom");
@@ -231,13 +325,15 @@ describe("EquipePessoaView · abas", () => {
   });
 
   it("Visão geral resume o dia: N de M atendidos e o próximo", () => {
+    const hoje = (id, pac, nome, status, inicio) =>
+      ag(id, pac, nome, "2026-10-05", status, { horaInicio: inicio });
     render(
       <EquipePessoaView
-        {...props}
+        {...base}
         agenda={[
-          ag("1", "pac1", "Maria", "2026-10-05", "realizado", { horaInicio: "08:00:00", horaFim: "09:00:00" }),
-          ag("2", "pac2", "João", "2026-10-05", "agendado", { horaInicio: "10:30:00", horaFim: "11:00:00", catalogoProcedimentoNome: "Limpeza" }),
-          ag("3", "pac3", "Carla", "2026-10-05", "cancelado", { horaInicio: "12:00:00", horaFim: "13:00:00" }),
+          hoje("h1", "p1", "Maria", "realizado", "09:00"),
+          hoje("h2", "p2", "João", "agendado", "10:30"),
+          hoje("h3", "p3", "Carla", "cancelado", "11:00"),
         ]}
       />,
     );
@@ -246,15 +342,21 @@ describe("EquipePessoaView · abas", () => {
   });
 
   it("Agenda: dia fora do período carregado mostra — e 'Fora do período carregado', sem livre nem Nada marcado", () => {
-    api.buscar.mockResolvedValue([{ diaSemana: 1, horaInicio: "08:00", horaFim: "12:00" }]);
-    render(<EquipePessoaView {...props} />);
+    api.buscar.mockResolvedValue([
+      { diaSemana: 1, horaInicio: "08:00", horaFim: "12:00" },
+    ]);
+    render(<EquipePessoaView {...base} />);
     fireEvent.click(screen.getByRole("tab", { name: "Agenda", exact: true }));
     // sinal positivo: hoje (05/10, dentro de 01/10..31/10) é carregado
     expect(screen.getByText("Nada marcado para este dia.")).toBeInTheDocument();
-    expect(screen.queryByText("Fora do período carregado")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Fora do período carregado"),
+    ).not.toBeInTheDocument();
     // semana anterior (28/09 a 04/10): 28/09 a 30/09 antes do período
     fireEvent.click(screen.getByRole("button", { name: "Semana anterior" }));
-    const dias = within(screen.getByRole("group", { name: "Dias da semana" })).getAllByRole("button");
+    const dias = within(
+      screen.getByRole("group", { name: "Dias da semana" }),
+    ).getAllByRole("button");
     expect(dias[0]).toHaveTextContent("28");
     expect(dias[0]).toHaveTextContent("—");
     expect(dias[0]).not.toHaveTextContent(/livre|folga/);
@@ -262,11 +364,18 @@ describe("EquipePessoaView · abas", () => {
     expect(dias[3]).not.toHaveTextContent("—");
     fireEvent.click(dias[0]);
     expect(screen.getByText("Fora do período carregado")).toBeInTheDocument();
-    expect(screen.queryByText("Nada marcado para este dia.")).not.toBeInTheDocument();
-    expect(screen.queryByText("Folga", { selector: ".day small, .day small *" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Nada marcado para este dia."),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Folga", { selector: ".day small, .day small *" }),
+    ).not.toBeInTheDocument();
     // depois do fim do mês: semana de 02/11 (5 semanas à frente de 28/09)
-    for (let i = 0; i < 5; i += 1) fireEvent.click(screen.getByRole("button", { name: "Próxima semana" }));
-    const depois = within(screen.getByRole("group", { name: "Dias da semana" })).getAllByRole("button");
+    for (let i = 0; i < 5; i += 1)
+      fireEvent.click(screen.getByRole("button", { name: "Próxima semana" }));
+    const depois = within(
+      screen.getByRole("group", { name: "Dias da semana" }),
+    ).getAllByRole("button");
     expect(depois[0]).toHaveTextContent("—");
     expect(screen.getByText("Fora do período carregado")).toBeInTheDocument();
     expect(screen.queryByText(/livre/)).not.toBeInTheDocument();
@@ -274,13 +383,21 @@ describe("EquipePessoaView · abas", () => {
 
   it("Agenda: dia fora do período carregado de quem não atende nele: o texto de .day não termina em '·'", async () => {
     // atende so as segundas (diaSemana 1); 29/09 (terça) e antes de 01/10 e nao tem turno
-    api.buscar.mockResolvedValue([{ diaSemana: 1, horaInicio: "08:00", horaFim: "12:00" }]);
-    render(<EquipePessoaView {...props} />);
+    api.buscar.mockResolvedValue([
+      { diaSemana: 1, horaInicio: "08:00", horaFim: "12:00" },
+    ]);
+    render(<EquipePessoaView {...base} />);
     fireEvent.click(screen.getByRole("tab", { name: "Agenda", exact: true }));
     // sinal positivo 1: a disponibilidade carregou (hoje, segunda 05/10, tem turno no .day)
-    await waitFor(() => expect(document.querySelector(".day small")).toHaveTextContent("08:00-12:00"));
+    await waitFor(() =>
+      expect(document.querySelector(".day small")).toHaveTextContent(
+        "08:00-12:00",
+      ),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Semana anterior" }));
-    const dias = within(screen.getByRole("group", { name: "Dias da semana" })).getAllByRole("button");
+    const dias = within(
+      screen.getByRole("group", { name: "Dias da semana" }),
+    ).getAllByRole("button");
     // sinal positivo 2: segunda 28/09, tambem fora do periodo mas COM turno, mostra o horario no .day
     fireEvent.click(dias[0]);
     expect(document.querySelector(".day")).toHaveTextContent("08:00-12:00");
@@ -296,18 +413,21 @@ describe("EquipePessoaView · abas", () => {
   it("card do topo 'Pacientes atendidos' não muda ao trocar o período da aba Pacientes", () => {
     render(
       <EquipePessoaView
-        {...props}
+        {...base}
         agenda={[
           ag("a", "pacA", "Ana Antiga", "2026-08-20", "realizado"),
           ag("b", "pacB", "Bia Recente", "2026-10-03", "realizado"),
         ]}
       />,
     );
-    const topo = () => screen.getByText("Pacientes atendidos", { exact: true }).parentElement;
+    const topo = () =>
+      screen.getByText("Pacientes atendidos", { exact: true }).parentElement;
     expect(topo()).toHaveTextContent("1");
     fireEvent.click(screen.getByRole("tab", { name: "Pacientes" }));
     fireEvent.click(screen.getByRole("button", { name: "Últimos 3 meses" }));
-    expect(screen.getByRole("button", { name: "Abrir histórico de Ana Antiga" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Abrir histórico de Ana Antiga" }),
+    ).toBeInTheDocument();
     expect(topo()).toHaveTextContent("1");
     expect(topo()).not.toHaveTextContent("2");
   });

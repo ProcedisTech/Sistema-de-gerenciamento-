@@ -1,83 +1,95 @@
 // Fachada: os importadores continuam usando este arquivo; dados e regras moraram em perfis/.
-export {
-  PROTOTYPE_OPERATIONAL_CODES,
-  PROTOTYPE_MODULES,
-  PRESETS_PERFIS,
-  PROTOTYPE_ROOT_CODES,
-  MODULE_PRIMARY_ROOTS,
-  SPECIFIC_PREREQUISITES,
-} from "./perfis/catalogoModulos";
-export {
-  moduleKey,
-  profileType,
-  effectiveProfilePermissions,
-  getActiveDependentPermissions,
-  getPrerequisitesForPermission,
-  getPermissionHierarchyRank,
-  sortPermissionsByHierarchy,
-  permissionLevel,
-  getVisualModuleKey,
-  summarizeModules,
-  sortPrototypeProfiles,
-  generateUniqueProfileName,
-  isProfileNameDuplicate,
-} from "./perfis/regrasPerfil";
+import * as catalogo from "./perfis/catalogoModulos";
+import * as regras from "./perfis/regrasPerfil";
+
+export const PROTOTYPE_MODULES = catalogo.PROTOTYPE_MODULES;
+export const MODULE_PRIMARY_ROOTS = catalogo.MODULE_PRIMARY_ROOTS;
+export const PROTOTYPE_ROOT_CODES = catalogo.PROTOTYPE_ROOT_CODES;
+export const PROTOTYPE_OPERATIONAL_CODES = catalogo.PROTOTYPE_OPERATIONAL_CODES;
+export const SPECIFIC_PREREQUISITES = catalogo.SPECIFIC_PREREQUISITES;
+export const PRESETS_PERFIS = catalogo.PRESETS_PERFIS;
+
+export const moduleKey = regras.moduleKey;
+export const getVisualModuleKey = regras.getVisualModuleKey;
+export const summarizeModules = regras.summarizeModules;
+export const profileType = regras.profileType;
+export const permissionLevel = regras.permissionLevel;
+export const effectiveProfilePermissions = regras.effectiveProfilePermissions;
+export const getPermissionHierarchyRank = regras.getPermissionHierarchyRank;
+export const sortPermissionsByHierarchy = regras.sortPermissionsByHierarchy;
+export const getActiveDependentPermissions =
+  regras.getActiveDependentPermissions;
+export const getPrerequisitesForPermission =
+  regras.getPrerequisitesForPermission;
+export const isProfileNameDuplicate = regras.isProfileNameDuplicate;
+export const generateUniqueProfileName = regras.generateUniqueProfileName;
+export const sortPrototypeProfiles = regras.sortPrototypeProfiles;
 
 // ---- Onda 1: contagem de funcoes, hierarquia e pendencias da equipe ----
-const semAgendaAparecer = (p) => p?.codigo !== "AGENDA_APARECER";
-export const FUNCOES_PEDEM_SENHA = new Set([
-  "ACESSO_COLABORADORES_INATIVAR",
-  "PACIENTE_INATIVAR",
-]);
+const contaNaAgenda = (perm) => perm?.codigo !== "AGENDA_APARECER";
+const pedeSenha = ["ACESSO_COLABORADORES_INATIVAR", "PACIENTE_INATIVAR"];
+export const FUNCOES_PEDEM_SENHA = new Set(pedeSenha);
+
 export function catalogFunctionTotal(catalog) {
-  return (catalog || []).filter(semAgendaAparecer).length;
+  return (catalog ?? []).filter(contaNaAgenda).length;
 }
+
 export function profileFunctionCount(ids, catalog, isOwner = false) {
   if (isOwner) return catalogFunctionTotal(catalog);
-  const validos = new Set(
-    (catalog || []).filter(semAgendaAparecer).map((p) => p.permissaoId),
+  const permitidos = new Set(
+    (catalog ?? []).filter(contaNaAgenda).map((x) => x.permissaoId),
   );
-  return (ids || []).filter((id) => validos.has(id)).length;
+  let total = 0;
+  for (const id of ids ?? []) if (permitidos.has(id)) total += 1;
+  return total;
 }
-const byNamePt = (a, b) =>
-  String(a || "").localeCompare(String(b || ""), "pt-BR", {
+
+const compararNomes = (x, y) =>
+  String(x || "").localeCompare(String(y || ""), "pt-BR", {
     sensitivity: "base",
   });
+
 export function sortProfilesByHierarchy(profiles, idsByProfile, catalog) {
-  const count = (p) =>
-    p.codigo === "DONO"
-      ? Infinity
-      : idsByProfile?.[p.id]
-        ? profileFunctionCount(idsByProfile[p.id], catalog)
-        : -1;
-  return [...profiles].sort(
-    (a, b) =>
-      (count(a) === count(b) ? 0 : count(b) > count(a) ? 1 : -1) ||
-      byNamePt(a.nome, b.nome),
-  );
+  const tamanho = (perfil) => {
+    if (perfil.codigo === "DONO") return Infinity;
+    const ids = idsByProfile?.[perfil.id];
+    return ids ? profileFunctionCount(ids, catalog) : -1;
+  };
+  return [...profiles].sort((a, b) => {
+    const ta = tamanho(a);
+    const tb = tamanho(b);
+    if (ta !== tb) return tb > ta ? 1 : -1;
+    return compararNomes(a.nome, b.nome);
+  });
 }
+
 export function compareMembersByHierarchy(orderedProfiles, nameOf) {
-  const pos = (m) => {
-    const i = orderedProfiles.findIndex(
-      (p) => m.perfilAcessoId != null && String(p.id) === String(m.perfilAcessoId),
+  const rank = (membro) => {
+    if (membro.perfilAcessoId == null) return Infinity;
+    const alvo = String(membro.perfilAcessoId);
+    const achado = orderedProfiles.findIndex(
+      (perfil) => String(perfil.id) === alvo,
     );
-    return i < 0 ? Infinity : i;
+    return achado === -1 ? Infinity : achado;
   };
   return (a, b) => {
-    const pa = pos(a);
-    const pb = pos(b);
-    if (pa !== pb) return pa < pb ? -1 : 1;
-    return byNamePt(nameOf(a), nameOf(b));
+    const ra = rank(a);
+    const rb = rank(b);
+    if (ra !== rb) return ra < rb ? -1 : 1;
+    return compararNomes(nameOf(a), nameOf(b));
   };
 }
+
 export function prunePinnedProfileIds(saved, profiles) {
-  if (!Array.isArray(saved)) return saved;
-  if (!profiles || profiles.length === 0) return saved;
-  const existentes = new Set(profiles.map((p) => String(p.id)));
-  return saved.filter((id) => existentes.has(String(id)));
+  if (!Array.isArray(saved) || !profiles || profiles.length === 0) return saved;
+  const vivos = new Set(profiles.map((perfil) => String(perfil.id)));
+  return saved.filter((id) => vivos.has(String(id)));
 }
+
 // Mesmos campos da tela: ativo = `ativo !== false`; sem perfil = sem `perfilAcessoId`.
 export function contarPrecisamDeVoce(equipe) {
-  return (equipe || []).filter((u) => u.ativo !== false && !u.perfilAcessoId)
-    .length;
+  let pendentes = 0;
+  for (const u of equipe ?? [])
+    if (u.ativo !== false && !u.perfilAcessoId) pendentes += 1;
+  return pendentes;
 }

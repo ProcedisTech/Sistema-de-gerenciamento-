@@ -193,7 +193,7 @@ beforeEach(() => {
   });
   equipeApi.list.mockImplementation(async () => {
     log.push("equipe");
-    return [];
+    return { content: [] };
   });
 });
 afterEach(() => {
@@ -213,7 +213,7 @@ describe("estado: novo", () => {
     // Uma base por tipo: com modelo e clínica de mesmo código, fica só o primeiro da lista.
     expect(screen.getAllByText("Profissional Clínico")).toHaveLength(1);
     expect(texto()).not.toContain("Você está editando");
-    expect(document.querySelector(".sticky-sum")).toHaveTextContent(
+    expect(screen.getByTestId("perfil-barra-salvar")).toHaveTextContent(
       "Perfil novo",
     );
     expect(f).not.toHaveBeenCalled();
@@ -270,10 +270,10 @@ describe("estado: editar", () => {
     expect(texto()).toContain(
       "Nenhum colaborador vinculado a este perfil atualmente.",
     );
-    expect(document.querySelector(".sticky-sum")).toHaveTextContent(
+    expect(screen.getByTestId("perfil-barra-salvar")).toHaveTextContent(
       "Nada para salvar",
     );
-    expect(document.querySelector(".sticky-sum")).toHaveTextContent(
+    expect(screen.getByTestId("perfil-barra-salvar")).toHaveTextContent(
       "2 de 7 funções",
     );
     expect(salvarBtn()).toBeDisabled();

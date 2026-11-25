@@ -7,344 +7,408 @@ import {
   formatData,
   rotuloDaAcao,
 } from "./AuditoriaUtils";
-import "./equipePrototypeBase.css";
-import "./auditoria.css";
 
-const FOCAVEIS = 'button, input, select, textarea, a[href], [tabindex="0"]';
+const SELETOR_TABULAVEL =
+  'button, input, select, textarea, a[href], [tabindex="0"]';
+const NAO_REGISTRADO = "Não registrado";
 
-const ROTULOS_CAMPO = {
-  nome: "Nome",
-  nomeCompleto: "Nome Completo",
-  nome_completo: "Nome Completo",
-  cpf: "CPF",
-  email: "E-mail",
-  telefone: "Telefone",
-  celular: "Celular",
-  dataNascimento: "Data de Nascimento",
-  data_nascimento: "Data de Nascimento",
-  estadoCivil: "Estado Civil",
-  estadoCivilId: "Estado Civil",
-  estado_civil_id: "Estado Civil",
-  profissao: "Profissão",
-  profissaoId: "Profissão",
-  profissao_id: "Profissão",
-  role: "Cargo",
-  roleId: "Cargo",
-  role_id: "Cargo",
-  perfilAcesso: "Perfil de Acesso",
-  perfilAcessoId: "Perfil de Acesso",
-  perfil_acesso_id: "Perfil de Acesso",
-  especialidades: "Especialidades",
-  ativo: "Status",
-  cep: "CEP",
-  logradouro: "Endereço / Logradouro",
-  enderecoRua: "Rua",
-  numero: "Número",
-  enderecoNumero: "Número",
-  complemento: "Complemento",
-  bairro: "Bairro",
-  enderecoBairro: "Bairro",
-  cidade: "Cidade",
-  enderecoCidade: "Cidade",
-  uf: "UF / Estado",
-  enderecoEstado: "UF / Estado",
-  observacoes: "Observações",
-  observacao: "Observação",
-  horaInicio: "Horário de Início",
-  horaFim: "Horário de Término",
-  dataAgendamento: "Data do Agendamento",
-  descricao: "Descrição",
-  titulo: "Título",
-  preco: "Preço / Valor",
-  valor: "Valor",
+// Rótulo -> chaves (camelCase e snake_case) que usam esse rótulo.
+const CHAVES_POR_ROTULO = {
+  Nome: ["nome"],
+  "Nome Completo": ["nomeCompleto", "nome_completo"],
+  CPF: ["cpf"],
+  "E-mail": ["email"],
+  Telefone: ["telefone"],
+  Celular: ["celular"],
+  "Data de Nascimento": ["dataNascimento", "data_nascimento"],
+  "Estado Civil": ["estadoCivil", "estadoCivilId", "estado_civil_id"],
+  Profissão: ["profissao", "profissaoId", "profissao_id"],
+  Cargo: ["role", "roleId", "role_id"],
+  "Perfil de Acesso": ["perfilAcesso", "perfilAcessoId", "perfil_acesso_id"],
+  Especialidades: ["especialidades"],
+  Status: ["ativo"],
+  CEP: ["cep"],
+  "Endereço / Logradouro": ["logradouro"],
+  Rua: ["enderecoRua"],
+  Número: ["numero", "enderecoNumero"],
+  Complemento: ["complemento"],
+  Bairro: ["bairro", "enderecoBairro"],
+  Cidade: ["cidade", "enderecoCidade"],
+  "UF / Estado": ["uf", "enderecoEstado"],
+  Observações: ["observacoes"],
+  Observação: ["observacao"],
+  "Horário de Início": ["horaInicio"],
+  "Horário de Término": ["horaFim"],
+  "Data do Agendamento": ["dataAgendamento"],
+  Descrição: ["descricao"],
+  Título: ["titulo"],
+  "Preço / Valor": ["preco"],
+  Valor: ["valor"],
 };
 
-function rotuloCampo(chave) {
-  if (ROTULOS_CAMPO[chave]) return ROTULOS_CAMPO[chave];
-  const texto = String(chave)
+const ROTULO_POR_CHAVE = new Map(
+  Object.entries(CHAVES_POR_ROTULO).flatMap(([rotulo, chaves]) =>
+    chaves.map((chave) => [chave, rotulo]),
+  ),
+);
+
+function nomeLegivel(chave) {
+  const conhecido = ROTULO_POR_CHAVE.get(chave);
+  if (conhecido) return conhecido;
+  const separado = String(chave)
     .replace(/_/g, " ")
     .replace(/([A-Z])/g, " $1")
     .trim();
-  return texto.charAt(0).toUpperCase() + texto.slice(1);
+  return separado.slice(0, 1).toUpperCase() + separado.slice(1);
 }
 
-function formatarValor(valor) {
+function textoDoValor(valor) {
   if (valor === null || valor === undefined || valor === "")
     return "Não informado";
   if (typeof valor === "boolean")
     return valor ? "Sim (Ativo)" : "Não (Inativo)";
-  if (typeof valor === "object") return JSON.stringify(valor, null, 2);
-  return String(valor);
+  return typeof valor === "object"
+    ? JSON.stringify(valor, null, 2)
+    : String(valor);
 }
 
-const ehObjeto = (v) => v !== null && typeof v === "object";
+const estruturado = (v) => typeof v === "object" && v !== null;
 
 // Texto que é JSON de objeto/lista vira estrutura; qualquer outra coisa fica como veio.
-function interpretar(valor) {
-  if (typeof valor !== "string") return valor;
+function desserializar(bruto) {
+  if (typeof bruto !== "string") return bruto;
   try {
-    const parsed = JSON.parse(valor);
-    return ehObjeto(parsed) ? parsed : valor;
+    const lido = JSON.parse(bruto);
+    return estruturado(lido) ? lido : bruto;
   } catch {
-    return valor;
+    return bruto;
   }
 }
 
-const SETA = "(?:->|[\\u2190-\\u21FF\\u2790-\\u27BF])";
+const ALTERNATIVAS_SETA = "(?:->|[\\u2190-\\u21FF\\u2790-\\u27BF])";
+const PADRAO_COM_SETA = new RegExp(
+  `([^(),;]+?)\\s*\\(\\s*'([^']*)'\\s*${ALTERNATIVAS_SETA}\\s*'([^']*)'\\s*\\)`,
+  "g",
+);
+const PADRAO_ALTERADO_DE =
+  /([^(),;]+?)\s+alterad[oa]\s+de\s+'([^']*)'\s+para\s+'([^']*)'/gi;
 
 // Descrições antigas trazem a diferença em texto: "Campo ('a' ➔ 'b')" ou "Campo alterado de 'a' para 'b'".
-function diferencasDaDescricao(descricao) {
-  if (!descricao) return [];
-  const itens = [];
-  const padraoA = new RegExp(
-    `([^(),;]+?)\\s*\\(\\s*'([^']*)'\\s*${SETA}\\s*'([^']*)'\\s*\\)`,
-    "g",
+function extrairDiferencas(texto) {
+  if (!texto) return [];
+  const comSeta = [...texto.matchAll(PADRAO_COM_SETA)].map(
+    ([, campo, antes, depois]) => ({
+      campo: campo
+        .split(/Alterado:/i)
+        .pop()
+        .trim(),
+      antes,
+      depois,
+    }),
   );
-  for (const m of descricao.matchAll(padraoA)) {
-    const campo = m[1]
-      .split(/Alterado:/i)
-      .pop()
-      .trim();
-    itens.push({ campo, antes: m[2], depois: m[3] });
-  }
-  if (itens.length) return itens;
-  const padraoB =
-    /([^(),;]+?)\s+alterad[oa]\s+de\s+'([^']*)'\s+para\s+'([^']*)'/gi;
-  for (const m of descricao.matchAll(padraoB)) {
-    itens.push({ campo: m[1].trim(), antes: m[2], depois: m[3] });
-  }
-  return itens;
+  if (comSeta.length) return comSeta;
+  return [...texto.matchAll(PADRAO_ALTERADO_DE)].map(
+    ([, campo, antes, depois]) => ({ campo: campo.trim(), antes, depois }),
+  );
 }
 
-function descricaoLimpa(descricao) {
-  if (!descricao) return "";
-  for (const marca of [" — Alterado:", " - Alterado:", " (Nome alterado de "]) {
-    const i = descricao.indexOf(marca);
-    if (i >= 0) return descricao.slice(0, i).trim();
-  }
-  return descricao.trim();
+const CORTES_DA_DESCRICAO = [
+  " — Alterado:",
+  " - Alterado:",
+  " (Nome alterado de ",
+];
+
+function semTrechoDeAlteracao(texto) {
+  if (!texto) return "";
+  // O primeiro marcador da lista que existir ganha, não o mais à esquerda.
+  const corte = CORTES_DA_DESCRICAO.map((c) => texto.indexOf(c)).find(
+    (p) => p >= 0,
+  );
+  return (corte === undefined ? texto : texto.slice(0, corte)).trim();
 }
 
-function calcularAlteracoes(registro, descricaoOrigem) {
-  const antigos = interpretar(registro.dadosAntigos);
-  const novos = interpretar(registro.dadosNovos);
-  let itens = [];
-  if (ehObjeto(antigos) && ehObjeto(novos)) {
-    const chaves = [
-      ...new Set([...Object.keys(antigos), ...Object.keys(novos)]),
-    ];
-    itens = chaves
-      .filter((k) => JSON.stringify(antigos[k]) !== JSON.stringify(novos[k]))
-      .map((k) => ({
-        campo: rotuloCampo(k),
-        antes: antigos[k],
-        depois: novos[k],
-      }));
+function levantarAlteracoes(registro, textoDescricao) {
+  const antes = desserializar(registro.dadosAntigos);
+  const depois = desserializar(registro.dadosNovos);
+  let campos = [];
+  if (estruturado(antes) && estruturado(depois)) {
+    const todas = new Set([...Object.keys(antes), ...Object.keys(depois)]);
+    campos = [...todas].flatMap((k) =>
+      JSON.stringify(antes[k]) === JSON.stringify(depois[k])
+        ? []
+        : [{ campo: nomeLegivel(k), antes: antes[k], depois: depois[k] }],
+    );
   }
-  if (!itens.length) itens = diferencasDaDescricao(descricaoOrigem);
-  return { itens, antigos, novos };
+  return {
+    campos: campos.length ? campos : extrairDiferencas(textoDescricao),
+    antes,
+    depois,
+  };
 }
 
-const ehSuspeito = (r) => (r.suspeito ?? r.isSuspeito) === true;
-const motivoDe = (r) => r.motivoSuspeita || r.motivo;
+const marcadoSuspeito = (r) => (r.suspeito ?? r.isSuspeito) === true;
+const motivoSuspeita = (r) => r.motivoSuspeita || r.motivo;
+const moduloDe = (r) =>
+  r.permissaoModulo || (r.entidade ? formatarEntidade(r.entidade) : "");
 
 // Foco preso no diálogo, Escape, rolagem do fundo travada e foco devolvido ao gatilho ao fechar.
-function useDialogoModal(dialogRef, aberto, onClose) {
-  const onCloseRef = useRef(onClose);
+function useArmadilhaDeFoco(refDialogo, ativa, aoFechar) {
+  const fecharRef = useRef(aoFechar);
   useEffect(() => {
-    onCloseRef.current = onClose;
+    fecharRef.current = aoFechar;
   });
 
   useEffect(() => {
-    if (!aberto) return undefined;
-    const anterior = document.activeElement;
-    const overflowAnterior = document.body.style.overflow;
+    if (!ativa) return undefined;
+    const gatilho = document.activeElement;
+    const rolagemOriginal = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    dialogRef.current?.focus();
+    refDialogo.current?.focus();
 
-    function aoTeclar(e) {
+    function tratarTecla(e) {
       if (e.key === "Escape") {
         e.preventDefault();
-        onCloseRef.current?.();
+        fecharRef.current?.();
         return;
       }
       if (e.key !== "Tab") return;
-      const dialogo = dialogRef.current;
+      const dialogo = refDialogo.current;
       if (!dialogo) return;
-      const itens = [...dialogo.querySelectorAll(FOCAVEIS)].filter(
-        (el) => !el.disabled,
-      );
-      if (!itens.length) {
+      const tabulaveis = Array.from(
+        dialogo.querySelectorAll(SELETOR_TABULAVEL),
+      ).filter((el) => !el.disabled);
+      if (tabulaveis.length === 0) {
         e.preventDefault();
         return;
       }
-      const primeiro = itens[0];
-      const ultimo = itens[itens.length - 1];
-      const ativo = document.activeElement;
-      if (e.shiftKey && (ativo === primeiro || ativo === dialogo)) {
+      const inicio = tabulaveis[0];
+      const fim = tabulaveis[tabulaveis.length - 1];
+      const emFoco = document.activeElement;
+      const naBorda = e.shiftKey ? inicio : fim;
+      if (emFoco === naBorda || emFoco === dialogo) {
         e.preventDefault();
-        ultimo.focus();
-      } else if (!e.shiftKey && (ativo === ultimo || ativo === dialogo)) {
-        e.preventDefault();
-        primeiro.focus();
+        (e.shiftKey ? fim : inicio).focus();
       }
     }
 
-    document.addEventListener("keydown", aoTeclar);
+    document.addEventListener("keydown", tratarTecla);
     return () => {
-      document.removeEventListener("keydown", aoTeclar);
-      document.body.style.overflow = overflowAnterior;
-      anterior?.focus?.();
+      document.removeEventListener("keydown", tratarTecla);
+      document.body.style.overflow = rolagemOriginal;
+      gatilho?.focus?.();
     };
-  }, [aberto, dialogRef]);
+  }, [ativa, refDialogo]);
 }
 
-function ParAntesDepois({ antes, depois }) {
+const BOTAO_BASE =
+  "inline-flex h-10 items-center justify-center gap-1.5 rounded-[10px] border px-3.5 text-[13px] leading-[19.5px] transition duration-150 disabled:cursor-default disabled:opacity-40";
+const BOTAO_PRIMARIO = `${BOTAO_BASE} border-app-accent bg-app-accent font-bold text-white`;
+const BOTAO_SECUNDARIO = `${BOTAO_BASE} border-slate-200 bg-white font-semibold text-slate-800 hover:border-app-accent hover:text-[#007f6b] focus-visible:border-app-accent focus-visible:text-[#007f6b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent`;
+const BOTAO_FECHAR =
+  "ml-auto flex size-9 shrink-0 items-center justify-center rounded-[10px] border border-slate-200 bg-white text-slate-800";
+
+const CAIXA_DIALOGO =
+  "block max-h-[90vh] w-full text-sm leading-[21px] max-w-[520px] overflow-y-auto rounded-[18px] border border-slate-200 bg-white px-3.5 py-[18px] shadow-[0_20px_60px_rgba(15,23,42,0.2)] focus:outline-none md:p-6";
+const CABECALHO = "mb-[22px] flex items-start gap-3";
+const RODAPE =
+  "mt-[22px] flex items-center justify-end gap-2 border-t border-slate-200 pt-[18px]";
+
+const CAIXA_RELATORIO =
+  "flex max-h-full w-full max-w-[520px] flex-col text-sm leading-[21px] overflow-hidden rounded-[18px] border border-slate-200 bg-white shadow-[0_20px_60px_rgba(15,23,42,0.2)] focus:outline-none";
+const CABECALHO_RELATORIO =
+  "flex shrink-0 items-center gap-3 border-b border-slate-200 p-4 md:px-6 md:py-5";
+const RODAPE_RELATORIO =
+  "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3 md:px-6 md:py-4";
+const TEXTO_SUAVE = "text-xs leading-[18px] text-slate-500";
+const TAG_ESTADO =
+  "inline-block rounded-md border px-[7px] py-[3px] text-[10px] font-semibold leading-4";
+const TD_RELATORIO =
+  "block border-b border-slate-100 p-3 text-xs leading-[19.2px] before:mb-2 before:block before:text-[10px] before:font-bold before:uppercase before:leading-4 before:tracking-[0.06em] before:text-slate-500 before:content-[attr(data-label)] last:border-b-0 md:table-cell md:align-top md:border-slate-200 md:px-3.5 md:py-4 md:before:hidden md:last:border-b";
+
+const BLOCO =
+  "rounded-xl border border-slate-200 bg-slate-50 p-4 text-[13px] leading-[19.5px] text-app-ink";
+const GRUPO = "grid grid-cols-1 gap-3";
+const PARAGRAFO = "my-[13px]";
+
+function Rotulo({ children }) {
   return (
-    <div className="audit-diff-pair">
-      <div className="audit-diff-before">
-        <span className="audit-diff-tag">Antes</span>
-        <span className="audit-diff-value">{formatarValor(antes)}</span>
-      </div>
-      <div className="audit-diff-after">
-        <span className="audit-diff-tag">Depois</span>
-        <span className="audit-diff-value">{formatarValor(depois)}</span>
-      </div>
+    <span className="mb-1 block text-[11px] font-semibold leading-[16.5px] text-slate-500">
+      {children}
+    </span>
+  );
+}
+
+function Bloco({ rotulo, className = "", children }) {
+  return (
+    <div className={`${BLOCO} ${className}`.trim()}>
+      <Rotulo>{rotulo}</Rotulo>
+      {children}
     </div>
   );
 }
 
-function DetalheRegistro({ registro, fuso, dialogRef, onClose }) {
-  const suspeito = ehSuspeito(registro);
-  const descricaoOrigem =
-    registro.descricao || registro.permissaoDescricao || "";
-  const descricao = descricaoLimpa(descricaoOrigem);
-  const { itens, antigos, novos } = calcularAlteracoes(
-    registro,
-    descricaoOrigem,
+function ParAntesDepois({ antes, depois }) {
+  const lados = [
+    ["border-rose-100 bg-rose-50", "Antes", antes],
+    ["border-[#ccfbef] bg-emerald-50", "Depois", depois],
+  ];
+  return (
+    <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+      {lados.map(([classe, titulo, valor]) => (
+        <div key={titulo} className={`rounded-[10px] border p-3 ${classe}`}>
+          <Rotulo>{titulo}</Rotulo>
+          <span className="block">{textoDoValor(valor)}</span>
+        </div>
+      ))}
+    </div>
   );
-  const temDadosBrutos = Boolean(registro.dadosAntigos || registro.dadosNovos);
-  const modulo =
-    registro.permissaoModulo ||
-    (registro.entidade ? formatarEntidade(registro.entidade) : "") ||
-    "Não registrado";
+}
+
+function BotaoX({ rotulo, onClose }) {
+  return (
+    <button
+      type="button"
+      className={BOTAO_FECHAR}
+      aria-label={rotulo}
+      onClick={onClose}
+    >
+      <PrototypeIcon name="x" />
+    </button>
+  );
+}
+
+function FaixaSuspeita({ registro }) {
+  return (
+    <div className="mb-3.5 rounded-[10px] border border-red-200 bg-red-50 p-3 text-[13px] leading-[19.5px] text-red-800">
+      <strong className="mb-1 flex items-center gap-1.5 font-bold">
+        <PrototypeIcon name="info" size="s" /> Ação suspeita · conferir
+      </strong>
+      <p className={PARAGRAFO}>
+        {motivoSuspeita(registro) || "Registro sinalizado para conferência."}
+      </p>
+      <p className={PARAGRAFO}>
+        Esta sinalização não confirma uma irregularidade.
+      </p>
+    </div>
+  );
+}
+
+function AlteracoesDetalhadas({ campos }) {
+  return (
+    <Bloco rotulo="Alterações detalhadas">
+      <p className={`${PARAGRAFO} text-slate-500`}>
+        {campos.length} campos alterados
+      </p>
+      {campos.map((c) => (
+        <div
+          key={c.campo}
+          className="mt-2.5 rounded-[10px] border border-slate-200 bg-white p-3"
+        >
+          <strong>{c.campo}</strong>
+          <ParAntesDepois antes={c.antes} depois={c.depois} />
+        </div>
+      ))}
+    </Bloco>
+  );
+}
+
+function PainelDetalhe({ registro, fuso, dialogRef, onClose }) {
+  const textoOriginal = registro.descricao || registro.permissaoDescricao || "";
+  const resumo = semTrechoDeAlteracao(textoOriginal);
+  const { campos, antes, depois } = levantarAlteracoes(registro, textoOriginal);
+  const temBruto = Boolean(registro.dadosAntigos || registro.dadosNovos);
+  const modulo = moduloDe(registro) || NAO_REGISTRADO;
   const afetado =
     registro.entidadeNome ||
     registro.itemNome ||
     (registro.entidade ? formatarEntidade(registro.entidade) : "") ||
-    "Não registrado";
+    NAO_REGISTRADO;
 
   return (
     <div
       ref={dialogRef}
-      className="eq-dialog audit-detail"
+      className={CAIXA_DIALOGO}
       role="dialog"
       aria-modal="true"
       aria-labelledby="auditoria-detail-title"
       tabIndex={-1}
     >
-      <div className="eq-dialog-head">
+      <div className={CABECALHO}>
         <div>
-          <h2 id="auditoria-detail-title">Detalhes do registro</h2>
-          <p className="audit-detail-subtitle">{rotuloDaAcao(registro.acao)}</p>
+          <h2
+            id="auditoria-detail-title"
+            className="text-xl font-bold leading-[30px] tracking-[-0.01em] text-app-ink md:text-[22px] md:leading-[33px]"
+          >
+            Detalhes do registro
+          </h2>
+          <p
+            className={`${PARAGRAFO} text-[13px] leading-[19.5px] text-slate-500`}
+          >
+            {rotuloDaAcao(registro.acao)}
+          </p>
         </div>
-        <button
-          type="button"
-          className="ib"
-          aria-label="Fechar"
-          onClick={onClose}
-        >
-          <PrototypeIcon name="x" />
-        </button>
+        <BotaoX rotulo="Fechar" onClose={onClose} />
       </div>
 
-      {suspeito && (
-        <div className="alert audit-detail-alert">
-          <strong className="audit-detail-alert-title">
-            <PrototypeIcon name="info" size="s" /> Ação suspeita · conferir
-          </strong>
-          <p>{motivoDe(registro) || "Registro sinalizado para conferência."}</p>
-          <p>Esta sinalização não confirma uma irregularidade.</p>
-        </div>
-      )}
+      {marcadoSuspeito(registro) && <FaixaSuspeita registro={registro} />}
 
-      <div className="audit-detail-group">
-        <div className="audit-detail-block">
-          <span className="audit-detail-label">
-            Cargo e perfil no momento da ação
-          </span>
+      <div className={GRUPO}>
+        <Bloco rotulo="Cargo e perfil no momento da ação">
           <span>
-            {registro.papel || "Não registrado"} ·{" "}
-            {registro.perfilAcessoNome || "Não registrado"}
+            {registro.papel || NAO_REGISTRADO} ·{" "}
+            {registro.perfilAcessoNome || NAO_REGISTRADO}
           </span>
-        </div>
-        <div className="audit-detail-block">
-          <span className="audit-detail-label">Módulo</span>
+        </Bloco>
+        <Bloco rotulo="Módulo">
           <span>{modulo}</span>
-        </div>
-        <div className="audit-detail-block">
-          <span className="audit-detail-label">Origem da ação</span>
-          <p>
-            IP: <span>{registro.ipOrigem || "Não registrado"}</span>
+        </Bloco>
+        <Bloco rotulo="Origem da ação">
+          <p className={PARAGRAFO}>
+            IP: <span>{registro.ipOrigem || NAO_REGISTRADO}</span>
           </p>
-          <p>
+          <p className={PARAGRAFO}>
             Dispositivo / navegador:{" "}
-            <span>{registro.userAgent || "Não registrado"}</span>
+            <span>{registro.userAgent || NAO_REGISTRADO}</span>
           </p>
-        </div>
+        </Bloco>
       </div>
 
-      <div className="audit-detail-group audit-detail-permission">
-        <div className="audit-detail-block">
-          <span className="audit-detail-label">Permissão exercida</span>
+      <div className={`${GRUPO} my-3.5`}>
+        <Bloco rotulo="Permissão exercida">
           <strong>{registro.permissaoNome || "Ação interna do sistema"}</strong>
           {registro.permissaoCodigo && (
             <div>
               <code>{registro.permissaoCodigo}</code>
             </div>
           )}
-        </div>
+        </Bloco>
       </div>
 
-      <div className="audit-detail-group">
-        <div className="audit-detail-block">
-          <span className="audit-detail-label">Responsável</span>
-          <strong>{registro.nomeUsuario || "Não registrado"}</strong>
-        </div>
-        <div className="audit-detail-block">
-          <span className="audit-detail-label">Data e hora</span>
+      <div className={GRUPO}>
+        <Bloco rotulo="Responsável">
+          <strong>{registro.nomeUsuario || NAO_REGISTRADO}</strong>
+        </Bloco>
+        <Bloco rotulo="Data e hora">
           <span>{formatData(registro.criadoEm, fuso)}</span>
-        </div>
-        <div className="audit-detail-block">
-          <span className="audit-detail-label">Pessoa ou item afetado</span>
+        </Bloco>
+        <Bloco rotulo="Pessoa ou item afetado">
           <strong>{afetado}</strong>
-          {descricao && <p className="audit-detail-description">{descricao}</p>}
-        </div>
+          {resumo && <p className={PARAGRAFO}>{resumo}</p>}
+        </Bloco>
 
-        {itens.length > 0 && (
-          <div className="audit-detail-block audit-diff">
-            <span className="audit-detail-label">Alterações detalhadas</span>
-            <p className="audit-diff-count">{itens.length} campos alterados</p>
-            {itens.map((item) => (
-              <div key={item.campo} className="audit-diff-field">
-                <strong>{item.campo}</strong>
-                <ParAntesDepois antes={item.antes} depois={item.depois} />
-              </div>
-            ))}
-          </div>
-        )}
+        {campos.length > 0 && <AlteracoesDetalhadas campos={campos} />}
 
-        {itens.length === 0 && temDadosBrutos && (
-          <div className="audit-detail-block audit-diff">
-            <ParAntesDepois antes={antigos} depois={novos} />
+        {campos.length === 0 && temBruto && (
+          <div className={BLOCO}>
+            <ParAntesDepois antes={antes} depois={depois} />
           </div>
         )}
       </div>
 
-      <div className="eq-dialog-foot">
+      <div className={RODAPE}>
         <button
           type="button"
-          className="btn-p"
+          className={`${BOTAO_PRIMARIO} w-full md:w-auto`}
           aria-label="Fechar detalhes"
           onClick={onClose}
         >
@@ -355,64 +419,127 @@ function DetalheRegistro({ registro, fuso, dialogRef, onClose }) {
   );
 }
 
-function RelatorioPreview({ relatorio, fuso, dialogRef, onClose }) {
+function LinhaDoRelatorio({ r, fuso }) {
+  const suspeito = marcadoSuspeito(r);
+  const nome = "block text-xs font-bold leading-[19.2px]";
+  const apoio = "block text-[11px] leading-[17.6px] text-slate-500";
+  return (
+    <tr className="mb-3.5 block overflow-hidden rounded-[10px] border border-slate-200 md:mb-0 md:table-row md:overflow-visible md:rounded-none md:border-0">
+      <td data-label="Data e responsável" className={TD_RELATORIO}>
+        <span className={`${apoio} mb-2`}>{formatData(r.criadoEm, fuso)}</span>
+        <strong className={nome}>{r.nomeUsuario || NAO_REGISTRADO}</strong>
+        <span className={apoio}>
+          {r.perfilAcessoNome || r.papel || "Perfil não registrado"}
+        </span>
+      </td>
+      <td data-label="Ação realizada" className={TD_RELATORIO}>
+        <strong className={nome}>{rotuloDaAcao(r.acao)}</strong>
+        <span className="mt-1.5 inline-block rounded-[5px] bg-app-nav-active px-1.5 py-0.5 text-[10px] font-semibold leading-4 text-[#007f6b]">
+          {moduloDe(r) || "Módulo não registrado"}
+        </span>
+        {r.descricao && (
+          <p className="mt-2 text-xs leading-[20.4px] text-slate-600">
+            {r.descricao}
+          </p>
+        )}
+      </td>
+      <td data-label="Origem e sinalização" className={TD_RELATORIO}>
+        <span
+          className={`${TAG_ESTADO} ${
+            suspeito
+              ? "border-red-200 bg-rose-50 text-red-800"
+              : "border-slate-200 bg-slate-50 text-slate-500"
+          }`}
+        >
+          {suspeito ? "Ação suspeita" : "Sem sinalização"}
+        </span>
+        {suspeito && (
+          <p className="mt-1.5 text-xs leading-[19.2px] text-app-ink">
+            {motivoSuspeita(r) || "Conferir registro"}
+          </p>
+        )}
+        <p className="mt-2.5 text-[11px] leading-[17.6px] text-app-ink">
+          <b>IP</b> {r.ipOrigem || NAO_REGISTRADO}
+        </p>
+        <p className="my-[11px] text-[11px] leading-[17.6px] text-slate-500">
+          {r.userAgent || "Dispositivo não registrado"}
+        </p>
+      </td>
+    </tr>
+  );
+}
+
+function FolhaRelatorio({ relatorio, fuso, dialogRef, onClose }) {
   const { clinica, rows, suspeitas, ordem, exportar, exportando, limite } =
     relatorio;
   const { nome, cnpj } = auditReportClinic(clinica);
+  const colunas = [
+    ["Data e responsável", "md:w-[24%]"],
+    ["Ação realizada", "md:w-[43%]"],
+    ["Origem e sinalização", "md:w-[33%]"],
+  ];
 
   return (
     <div
       ref={dialogRef}
-      className="eq-dialog audit-report-dialog"
+      className={CAIXA_RELATORIO}
       role="dialog"
       aria-modal="true"
       aria-labelledby="audit-report-title"
       tabIndex={-1}
     >
-      <div className="eq-dialog-head">
-        <span className="audit-report-icon">
+      <div className={CABECALHO_RELATORIO}>
+        <span className="hidden size-11 shrink-0 md:flex items-center justify-center rounded-xl bg-app-nav-active text-[#007f6b]">
           <PrototypeIcon name="file" size="l" />
         </span>
         <div>
-          <h2 id="audit-report-title">Relatório de auditoria</h2>
-          <p className="audit-detail-subtitle">
+          <h2
+            id="audit-report-title"
+            className="text-lg font-bold leading-[27px] tracking-[-0.01em] text-app-ink md:text-[22px] md:leading-[33px]"
+          >
+            Relatório de auditoria
+          </h2>
+          <p className="my-3 text-xs leading-[18px] text-slate-500 md:my-[13px] md:text-[13px] md:leading-[19.5px]">
             Confira os registros selecionados antes de salvar o PDF.
           </p>
         </div>
-        <button
-          type="button"
-          className="ib"
-          aria-label="Fechar relatório"
-          onClick={onClose}
-        >
-          <PrototypeIcon name="x" />
-        </button>
+        <BotaoX rotulo="Fechar relatório" onClose={onClose} />
       </div>
 
-      <div className="audit-report-body">
-        <div className="audit-report-paper">
-          <div className="audit-report-heading">
+      <div className="min-h-0 flex-1 overflow-auto bg-slate-100 p-3 md:p-6">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_4px_18px_rgba(15,23,42,0.04)] md:p-7">
+          <div className="flex items-center justify-between gap-5 border-b-2 border-app-accent pb-5">
             <div>
-              <span className="audit-report-kicker">HISTÓRICO / AUDITORIA</span>
-              <h3>Registro de atividades</h3>
-              <strong className="audit-report-clinic">{nome}</strong>
-              <span className="audit-report-cnpj">CNPJ: {cnpj}</span>
-              <p className="audit-report-muted">
+              <span className="text-[10px] font-bold leading-[15px] tracking-[1px] text-[#007f6b]">
+                HISTÓRICO / AUDITORIA
+              </span>
+              <h3 className="mt-2 text-lg font-bold leading-[27px] text-app-ink md:text-[22px] md:leading-[33px]">
+                Registro de atividades
+              </h3>
+              <strong className="mt-2.5 block font-bold">{nome}</strong>
+              <span className={`${TEXTO_SUAVE} mt-[3px] block`}>
+                CNPJ: {cnpj}
+              </span>
+              <p className={`${TEXTO_SUAVE} my-3`}>
                 Registros que correspondem aos filtros atuais.
               </p>
             </div>
-            <div className="audit-report-total">
-              <strong>{rows.length}</strong>
+            <div className={`${TEXTO_SUAVE} flex flex-col items-end`}>
+              <strong className="text-2xl font-bold leading-9 md:text-[30px] md:leading-[45px] text-app-ink">
+                {rows.length}
+              </strong>
               <span>registros</span>
             </div>
           </div>
 
-          <div className="audit-report-context">
-            <span>
+          <div
+            className={`${TEXTO_SUAVE} my-[18px] flex flex-wrap gap-x-5 gap-y-2.5`}
+          >
+            <span className="flex items-center gap-1.5">
               <PrototypeIcon name="shield" size="s" />{" "}
               {suspeitas ? "Apenas ações suspeitas" : "Todas as sinalizações"}
             </span>
-            <span>
+            <span className="flex items-center gap-1.5">
               <PrototypeIcon name="hist" size="s" />{" "}
               {ordem === "asc"
                 ? "Mais antigas primeiro"
@@ -420,90 +547,49 @@ function RelatorioPreview({ relatorio, fuso, dialogRef, onClose }) {
             </span>
           </div>
 
-          {limite && <div className="audit-warning">{limite}</div>}
+          {limite && (
+            <div className="mb-4 flex items-center gap-2 rounded-xl border border-[#ccfbef] bg-[#f0fdf9] px-3.5 py-3 text-[13px] leading-[19.5px] text-teal-800">
+              {limite}
+            </div>
+          )}
 
-          <table className="audit-report-table">
-            <thead>
+          <table className="block w-full text-xs leading-[18px] md:table md:table-fixed">
+            <thead className="hidden md:table-header-group">
               <tr>
-                <th>Data e responsável</th>
-                <th>Ação realizada</th>
-                <th>Origem e sinalização</th>
+                {colunas.map(([titulo, largura]) => (
+                  <th
+                    key={titulo}
+                    className={`${largura} bg-slate-50 px-3.5 py-3 text-left text-[10px] font-bold uppercase leading-[15px] tracking-[0.06em] text-slate-500`}
+                  >
+                    {titulo}
+                  </th>
+                ))}
               </tr>
             </thead>
-            <tbody>
-              {rows.map((r) => {
-                const suspeito = ehSuspeito(r);
-                return (
-                  <tr key={r.id}>
-                    <td data-label="Data e responsável">
-                      <span className="audit-report-date">
-                        {formatData(r.criadoEm, fuso)}
-                      </span>
-                      <strong className="audit-report-name">
-                        {r.nomeUsuario || "Não registrado"}
-                      </strong>
-                      <span className="audit-report-profile">
-                        {r.perfilAcessoNome ||
-                          r.papel ||
-                          "Perfil não registrado"}
-                      </span>
-                    </td>
-                    <td data-label="Ação realizada">
-                      <strong className="audit-report-name">
-                        {rotuloDaAcao(r.acao)}
-                      </strong>
-                      <span className="audit-report-module">
-                        {r.permissaoModulo ||
-                          (r.entidade ? formatarEntidade(r.entidade) : "") ||
-                          "Módulo não registrado"}
-                      </span>
-                      {r.descricao && (
-                        <p className="audit-report-description">
-                          {r.descricao}
-                        </p>
-                      )}
-                    </td>
-                    <td data-label="Origem e sinalização">
-                      <span
-                        className={`audit-report-status${suspeito ? " suspect" : ""}`}
-                      >
-                        {suspeito ? "Ação suspeita" : "Sem sinalização"}
-                      </span>
-                      {suspeito && (
-                        <p className="audit-report-reason">
-                          {motivoDe(r) || "Conferir registro"}
-                        </p>
-                      )}
-                      <p className="audit-report-origin">
-                        <b>IP</b> {r.ipOrigem || "Não registrado"}
-                      </p>
-                      <p className="audit-report-device">
-                        {r.userAgent || "Dispositivo não registrado"}
-                      </p>
-                    </td>
-                  </tr>
-                );
-              })}
+            <tbody className="block md:table-row-group">
+              {rows.map((r) => (
+                <LinhaDoRelatorio key={r.id} r={r} fuso={fuso} />
+              ))}
             </tbody>
           </table>
 
-          <p className="audit-report-note">
+          <p className="mt-5 text-[11px] leading-[16.5px] text-slate-500">
             Sinalizações de ações suspeitas indicam necessidade de conferência e
             não confirmam uma irregularidade.
           </p>
         </div>
       </div>
 
-      <div className="eq-dialog-foot">
-        <span className="audit-report-footer-note">
+      <div className={RODAPE_RELATORIO}>
+        <span className="w-full text-[11px] leading-[16.5px] text-slate-500 md:mr-auto md:w-auto md:text-xs md:leading-[18px]">
           O PDF incluirá todos os {rows.length} registros selecionados.
         </span>
-        <button type="button" className="btn-s" onClick={onClose}>
+        <button type="button" className={BOTAO_SECUNDARIO} onClick={onClose}>
           Fechar
         </button>
         <button
           type="button"
-          className="btn-p"
+          className={`${BOTAO_PRIMARIO} flex-1 md:flex-none`}
           onClick={exportar}
           disabled={exportando}
         >
@@ -514,37 +600,35 @@ function RelatorioPreview({ relatorio, fuso, dialogRef, onClose }) {
   );
 }
 
+const FUNDO_DO_MODAL =
+  "fixed inset-0 z-[200] flex justify-center overflow-auto bg-app-ink/45 backdrop-blur-[2px]";
+const POSICAO_DETALHE = "items-start px-2.5 py-4 md:px-6 md:pb-6 md:pt-20";
+const POSICAO_RELATORIO = "audit-report-overlay items-center p-2.5 md:p-7";
+
 export function AuditoriaDetailsModal({ registro, relatorio, onClose }) {
   const { fuso } = useFusoClinica();
   const dialogRef = useRef(null);
-  const modoRelatorio = Boolean(relatorio);
-  const aberto = modoRelatorio || Boolean(registro);
+  const emRelatorio = Boolean(relatorio);
+  const visivel = emRelatorio || Boolean(registro);
 
-  useDialogoModal(dialogRef, aberto, onClose);
+  useArmadilhaDeFoco(dialogRef, visivel, onClose);
 
-  if (!aberto) return null;
+  if (!visivel) return null;
+
+  const props = { fuso, dialogRef, onClose };
 
   return (
     <div
-      className={`eq-overlay prototype-auditoria-overlay${modoRelatorio ? " audit-report-overlay" : ""}`}
+      data-testid="auditoria-overlay"
+      className={`${FUNDO_DO_MODAL} ${emRelatorio ? POSICAO_RELATORIO : POSICAO_DETALHE}`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}
     >
-      {modoRelatorio ? (
-        <RelatorioPreview
-          relatorio={relatorio}
-          fuso={fuso}
-          dialogRef={dialogRef}
-          onClose={onClose}
-        />
+      {emRelatorio ? (
+        <FolhaRelatorio relatorio={relatorio} {...props} />
       ) : (
-        <DetalheRegistro
-          registro={registro}
-          fuso={fuso}
-          dialogRef={dialogRef}
-          onClose={onClose}
-        />
+        <PainelDetalhe registro={registro} {...props} />
       )}
     </div>
   );

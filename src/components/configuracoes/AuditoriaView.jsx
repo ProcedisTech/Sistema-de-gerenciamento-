@@ -17,12 +17,11 @@ import {
   formatData,
   formatarEntidade,
 } from "./AuditoriaUtils";
-import "./auditoria.css";
 
-const TAMANHO_PAGINA = 5;
-const TAMANHO_CARGA = 200;
+const ITENS_POR_PAGINA = 5;
+const LIMITE_CARGA = 200;
 
-const PERIODOS = [
+const OPCOES_PERIODO = [
   ["", "Todo o período"],
   ["1h", "Última hora"],
   ["hoje", "Hoje"],
@@ -33,21 +32,34 @@ const PERIODOS = [
   ["30", "Últimos 30 dias"],
 ];
 
-const ehSuspeito = (r) => (r.suspeito ?? r.isSuspeito) === true;
-const motivoDe = (r) => r.motivoSuspeita || r.motivo;
-const rotuloAcao = (codigo) =>
+// Classes repetidas em vários pontos da tela.
+const FORMA_CARTAO =
+  "rounded-2xl border shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
+const ROTULO_CAMPO = "text-xs font-semibold leading-[18px] text-slate-500";
+const CAMPO_FORM =
+  "h-11 rounded-[10px] border border-[#dce5ed] bg-white px-3 text-sm text-app-ink placeholder:text-slate-400";
+const BOTAO_BASE =
+  "flex h-10 items-center justify-center gap-1.5 rounded-[10px] border !text-[13px] !leading-[19.5px] transition duration-150 disabled:cursor-default disabled:opacity-40";
+const BOTAO_PRIMARIO = `${BOTAO_BASE} border-app-accent bg-app-accent px-3.5 !font-bold !text-white enabled:hover:-translate-y-px enabled:hover:border-[#00977f] enabled:hover:bg-[#00977f] enabled:hover:shadow-[0_6px_16px_rgba(0,168,142,0.28)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent`;
+const BOTAO_SECUNDARIO = `${BOTAO_BASE} border-slate-200 bg-white !font-semibold !text-slate-800 enabled:hover:border-app-accent enabled:hover:!text-[#007f6b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent`;
+const CAIXA_MENSAGEM =
+  "px-5 py-12 text-center text-sm leading-[21px] text-slate-500";
+
+const marcadoSuspeito = (reg) => (reg.suspeito ?? reg.isSuspeito) === true;
+const motivoSuspeita = (reg) => reg.motivoSuspeita || reg.motivo;
+const nomeDaAcao = (codigo) =>
   ACOES_MAP[codigo]?.label || (codigo ? codigo.replace(/_/g, " ") : "Ação");
 
-function iconeDaAcao(rotulo) {
-  if (rotulo.startsWith("Convite")) return "mail";
-  if (rotulo.includes("perfil") || rotulo.startsWith("Perfil")) return "shield";
-  if (rotulo.startsWith("Acesso")) return "lock";
+function iconePara(nome) {
+  if (nome.startsWith("Convite")) return "mail";
+  if (nome.includes("perfil") || nome.startsWith("Perfil")) return "shield";
+  if (nome.startsWith("Acesso")) return "lock";
   return "pen";
 }
 
 // O jsPDF não desenha setas e pontuação tipográfica na fonte padrão.
-function higienizar(texto) {
-  return String(texto ?? "")
+function textoSeguroPdf(entrada) {
+  return String(entrada ?? "")
     .replace(/[➔➜→➡←-⇿➐-➿]/g, " -> ")
     .replace(/[—–]/g, " - ")
     .replace(/[•·]/g, " | ")
@@ -57,26 +69,392 @@ function higienizar(texto) {
     .trim();
 }
 
-function descricaoParaPdf(texto) {
-  if (!texto) return "-";
-  const limpo = higienizar(texto);
-  const marca = " - Alterado: ";
-  const i = limpo.indexOf(marca);
-  return i < 0
-    ? limpo
-    : `${limpo.slice(0, i)}\nAlterado: ${limpo.slice(i + marca.length)}`;
+function descricaoPdf(entrada) {
+  if (!entrada) return "-";
+  const texto = textoSeguroPdf(entrada);
+  const separador = " - Alterado: ";
+  const pos = texto.indexOf(separador);
+  if (pos < 0) return texto;
+  return `${texto.slice(0, pos)}\nAlterado: ${texto.slice(pos + separador.length)}`;
 }
 
-function linhaDoPdf(r, fuso) {
-  const perfil = r.perfilAcessoNome || r.papel || "Perfil não registrado";
-  const sinal = ehSuspeito(r)
-    ? `Ação suspeita\n${motivoDe(r) || "Conferir registro"}`
+function celulasPdf(reg, fuso) {
+  const perfil = reg.perfilAcessoNome || reg.papel || "Perfil não registrado";
+  const sinalizacao = marcadoSuspeito(reg)
+    ? `Ação suspeita\n${motivoSuspeita(reg) || "Conferir registro"}`
     : "Sem sinalização";
   return [
-    `${formatData(r.criadoEm, fuso)}\n\n${r.nomeUsuario || "Não registrado"}\n${perfil}`,
-    `${rotuloAcao(r.acao)}\n${r.permissaoModulo || formatarEntidade(r.entidade)}\n\n${descricaoParaPdf(r.descricao || r.permissaoDescricao)}`,
-    `${sinal}\n\nIP: ${r.ipOrigem || "Não registrado"}\n${r.userAgent || "Dispositivo não registrado"}`,
-  ].map(higienizar);
+    `${formatData(reg.criadoEm, fuso)}\n\n${reg.nomeUsuario || "Não registrado"}\n${perfil}`,
+    `${nomeDaAcao(reg.acao)}\n${reg.permissaoModulo || formatarEntidade(reg.entidade)}\n\n${descricaoPdf(reg.descricao || reg.permissaoDescricao)}`,
+    `${sinalizacao}\n\nIP: ${reg.ipOrigem || "Não registrado"}\n${reg.userAgent || "Dispositivo não registrado"}`,
+  ].map(textoSeguroPdf);
+}
+
+function gerarRelatorioPdf({
+  clinica,
+  linhas,
+  apenasSuspeitas,
+  ordem,
+  aviso,
+  fuso,
+}) {
+  const pdf = new jsPDF("landscape");
+  const margem = 16;
+  const largPagina = pdf.internal.pageSize.getWidth();
+  const altPagina = pdf.internal.pageSize.getHeight();
+  const dadosClinica = auditReportClinic(clinica);
+  pdf.setFontSize(11);
+  const nomeQuebrado = pdf.splitTextToSize(
+    textoSeguroPdf(dadosClinica.nome),
+    largPagina - 2 * margem - 40,
+  );
+  const avisoQuebrado = aviso
+    ? pdf.splitTextToSize(aviso, largPagina - 2 * margem)
+    : [];
+  const contexto = `${apenasSuspeitas ? "Apenas ações suspeitas" : "Todas as sinalizações"} | ${
+    ordem === "asc" ? "Mais antigas primeiro" : "Mais recentes primeiro"
+  }`;
+  const alturaTopo = 44 + 5 * nomeQuebrado.length + 4 * avisoQuebrado.length;
+  const textosAntes = new WeakMap();
+
+  const desenharTopo = () => {
+    const yRegua = 39 + 5 * nomeQuebrado.length;
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(8);
+    pdf.setTextColor(0, 127, 107);
+    pdf.text("HISTÓRICO / AUDITORIA", margem, 16);
+    pdf.setFontSize(20);
+    pdf.setTextColor(15, 23, 42);
+    pdf.text("Registro de atividades", margem, 26);
+    pdf.setFontSize(11);
+    pdf.text(nomeQuebrado, margem, 34);
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(9);
+    pdf.setTextColor(100, 116, 139);
+    pdf.text(
+      `CNPJ: ${dadosClinica.cnpj}`,
+      margem,
+      34 + 5 * nomeQuebrado.length,
+    );
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(24);
+    pdf.setTextColor(15, 23, 42);
+    pdf.text(String(linhas.length), largPagina - margem, 24, {
+      align: "right",
+    });
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(9);
+    pdf.setTextColor(100, 116, 139);
+    pdf.text("registros", largPagina - margem, 30, { align: "right" });
+    pdf.setDrawColor(0, 168, 142);
+    pdf.setLineWidth(0.5);
+    pdf.line(margem, yRegua, largPagina - margem, yRegua);
+    pdf.text(contexto, margem, yRegua + 6);
+    if (avisoQuebrado.length) pdf.text(avisoQuebrado, margem, yRegua + 11);
+  };
+
+  const larguraUtil = largPagina - 2 * margem;
+  autoTable(pdf, {
+    head: [["DATA E RESPONSÁVEL", "AÇÃO REALIZADA", "ORIGEM E SINALIZAÇÃO"]],
+    body: linhas.map((reg) => celulasPdf(reg, fuso)),
+    theme: "plain",
+    startY: alturaTopo + 8,
+    margin: { left: margem, right: margem, top: alturaTopo + 8, bottom: 24 },
+    rowPageBreak: "avoid",
+    styles: {
+      font: "helvetica",
+      fontSize: 9,
+      cellPadding: 5,
+      overflow: "linebreak",
+      valign: "top",
+      textColor: [30, 41, 59],
+      lineColor: [226, 232, 240],
+      lineWidth: { bottom: 0.2 },
+    },
+    headStyles: {
+      fillColor: [248, 250, 252],
+      textColor: [100, 116, 139],
+      fontStyle: "bold",
+      fontSize: 8,
+      cellPadding: 4,
+    },
+    columnStyles: {
+      0: { cellWidth: larguraUtil * 0.24 },
+      1: { cellWidth: larguraUtil * 0.43 },
+      2: { cellWidth: larguraUtil * 0.33, fontSize: 8 },
+    },
+    // O autoTable não deixa estilizar linha a linha: esvazia a célula e redesenha à mão.
+    willDrawCell: (dados) => {
+      if (dados.section !== "body") return;
+      const celula = dados.cell;
+      if (
+        dados.column.index === 2 &&
+        marcadoSuspeito(linhas[dados.row.index])
+      ) {
+        pdf.setFillColor(255, 241, 242);
+        pdf.rect(celula.x, celula.y, celula.width, celula.height, "F");
+      }
+      textosAntes.set(celula, celula.text);
+      celula.text = [];
+    },
+    didDrawCell: (dados) => {
+      if (dados.section !== "body") return;
+      const celula = dados.cell;
+      const coluna = dados.column.index;
+      const alerta = coluna === 2 && marcadoSuspeito(linhas[dados.row.index]);
+      const corpo = celula.styles.fontSize;
+      const passo =
+        (corpo / pdf.internal.scaleFactor) * pdf.getLineHeightFactor();
+      const x = celula.x + celula.padding("left");
+      let y = celula.y + celula.padding("top");
+      (textosAntes.get(celula) || []).forEach((trecho, idx) => {
+        if (trecho) {
+          const negrito =
+            (coluna === 0 && idx === 2) || (coluna === 1 && idx <= 1);
+          const ehModulo = coluna === 1 && idx === 1;
+          pdf.setFont("helvetica", negrito ? "bold" : "normal");
+          pdf.setFontSize(corpo);
+          if (ehModulo) {
+            pdf.setFillColor(226, 247, 242);
+            const caixa = Math.min(
+              pdf.getTextWidth(trecho) + 2,
+              celula.width - 8,
+            );
+            pdf.roundedRect(x - 1, y - 0.5, caixa, passo + 1, 1, 1, "F");
+            pdf.setTextColor(0, 127, 107);
+          } else if (negrito) {
+            pdf.setTextColor(15, 23, 42);
+          } else if (alerta) {
+            pdf.setTextColor(153, 27, 27);
+          } else {
+            pdf.setTextColor(30, 41, 59);
+          }
+          pdf.text(trecho, x, y, { baseline: "top" });
+        }
+        y += passo;
+      });
+    },
+    willDrawPage: desenharTopo,
+  });
+
+  const totalPaginasPdf = pdf.getNumberOfPages();
+  for (let num = 1; num <= totalPaginasPdf; num += 1) {
+    pdf.setPage(num);
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(7);
+    pdf.setTextColor(100, 116, 139);
+    pdf.text(
+      "Sinalizações de ações suspeitas indicam necessidade de conferência e não confirmam uma irregularidade.",
+      margem,
+      altPagina - 15,
+    );
+    const emitidoEm = formatarInstante(new Date().toISOString(), fuso, {
+      dateStyle: "short",
+      timeStyle: "short",
+    });
+    pdf.text(`Gerado em: ${emitidoEm}`, margem, altPagina - 9);
+    pdf.text(
+      `Página ${num} de ${totalPaginasPdf}`,
+      largPagina - margem,
+      altPagina - 9,
+      { align: "right" },
+    );
+  }
+  pdf.save("relatorio_auditoria.pdf");
+}
+
+function FaixaAviso({ texto, classeEntrada }) {
+  return (
+    <div
+      className={`mb-4 flex items-center gap-2 rounded-xl border border-[#ccfbef] bg-[#f0fdf9] px-3.5 py-3 text-[13px] leading-[19.5px] text-teal-800 ${classeEntrada}`}
+      role="status"
+    >
+      <PrototypeIcon name="info" size="s" />
+      <span>{texto}</span>
+    </div>
+  );
+}
+
+function FaixaFalha({ texto, aoTentar }) {
+  return (
+    <div
+      className="mb-4 flex items-center justify-between gap-3 rounded-[10px] border border-red-200 bg-red-50 p-3 text-[13px] leading-[19.5px] text-red-800"
+      role="alert"
+    >
+      <span>{texto}</span>
+      <button
+        type="button"
+        className={`${BOTAO_SECUNDARIO} shrink-0 px-3.5`}
+        onClick={aoTentar}
+      >
+        Tentar novamente
+      </button>
+    </div>
+  );
+}
+
+function CartaoResumo({ rotulo, valor, icone, alerta, embutido }) {
+  return (
+    <div
+      data-testid="audit-resumo-card"
+      data-alerta={alerta ? "true" : "false"}
+      className={`flex items-center justify-between gap-3 p-4 ${embutido ? "" : "md:p-5"} ${FORMA_CARTAO} ${
+        alerta
+          ? "border-red-200 bg-red-50 text-red-800"
+          : "border-slate-200 bg-white text-app-ink"
+      }`}
+    >
+      <div>
+        <div
+          className={`text-xs font-semibold leading-[18px] ${alerta ? "text-red-800" : "text-slate-500"}`}
+        >
+          {rotulo}
+        </div>
+        <div className="text-2xl font-bold leading-9 tracking-[-0.02em] md:text-[28px] md:leading-[42px]">
+          {valor}
+        </div>
+      </div>
+      <span
+        className={`flex h-11 w-11 items-center justify-center rounded-xl ${
+          alerta
+            ? "bg-red-100 text-red-800"
+            : "bg-app-nav-active text-[#007f6b]"
+        }`}
+      >
+        <PrototypeIcon name={icone} size="l" />
+      </span>
+    </div>
+  );
+}
+
+function CampoComRotulo({ id, rotulo, children }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className={ROTULO_CAMPO}>
+        {rotulo}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+function LinhaRegistro({ reg, fuso, aoAbrir }) {
+  const nome = nomeDaAcao(reg.acao);
+  const alerta = marcadoSuspeito(reg);
+  return (
+    <button
+      type="button"
+      data-testid="audit-linha"
+      data-suspeito={alerta ? "true" : "false"}
+      className={`grid w-full cursor-pointer grid-cols-[1fr_16px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent gap-x-3 gap-y-2.5 border-b border-slate-200 p-4 text-left last:border-b-0 md:min-h-[90px] md:grid-cols-[112px_2fr_3fr_24px] md:items-center md:gap-4 md:p-[18px] ${
+        alerta
+          ? "bg-[#fffafa] shadow-[inset_3px_0_0_0_#ef4444] hover:bg-[#fff5f5]"
+          : "bg-white hover:bg-[#f0fdf9]"
+      }`}
+      aria-label={`Ver detalhes: ${nome} de ${reg.nomeUsuario || "usuário não informado"}`}
+      onClick={() => aoAbrir(reg)}
+    >
+      <time className="text-sm leading-[21px] md:block" dateTime={reg.criadoEm}>
+        <span className="mr-[9px] text-xs font-semibold leading-[18px] text-slate-800 md:mr-0 md:block">
+          {formatarInstante(reg.criadoEm, fuso, {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+          })}
+        </span>
+        <span className="text-xs leading-[18px] text-slate-500 md:block">
+          {formatarInstante(reg.criadoEm, fuso, {
+            hour: "2-digit",
+            minute: "2-digit",
+          })}
+        </span>
+      </time>
+      <span className="flex items-center gap-2.5">
+        <span
+          data-testid="audit-ponto"
+          className={`flex h-[34px] w-[34px] items-center justify-center rounded-[10px] ${
+            alerta
+              ? "bg-red-100 text-red-800"
+              : "bg-app-nav-active text-[#007f6b]"
+          }`}
+        >
+          <PrototypeIcon name={iconePara(nome)} size="s" />
+        </span>
+        <span>
+          <b className="block text-[13px] font-bold leading-[19.5px] text-app-ink">
+            {reg.nomeUsuario || "Nome não registrado"}
+          </b>
+          <small className="mt-1 block text-xs font-normal leading-[18px] text-slate-500">
+            {reg.perfilAcessoNome || reg.papel || "Perfil não registrado"}
+          </small>
+        </span>
+      </span>
+      <span>
+        <b className="block text-[13px] font-bold leading-[19.5px] text-app-ink">
+          {nome}
+        </b>
+        <small className="block text-xs font-normal leading-[18px] text-slate-500">
+          {`${reg.descricao || reg.permissaoDescricao || formatarEntidade(reg.entidade)} · ${formatarEntidade(reg.entidade || reg.permissaoModulo)}`}
+        </small>
+        {alerta && (
+          <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2 py-[3px] text-[11px] font-bold leading-[16.5px] text-red-800">
+            <PrototypeIcon name="info" size="s" />
+            Ação suspeita
+          </span>
+        )}
+      </span>
+      <span className="col-start-2 row-span-3 row-start-1 flex self-center text-slate-400 md:col-auto md:row-auto md:row-span-1 md:self-auto">
+        <PrototypeIcon name="cr" size="s" />
+      </span>
+    </button>
+  );
+}
+
+function ListaVazia({ semNenhum }) {
+  return (
+    <div className={CAIXA_MENSAGEM}>
+      <PrototypeIcon name="hist" size="l" className="block" />
+      <h3 className="text-base font-bold leading-6 text-app-ink">
+        {semNenhum
+          ? "Nenhum registro de auditoria"
+          : "Nenhum registro encontrado"}
+      </h3>
+      <p className="mt-1">
+        {semNenhum
+          ? "As ações realizadas na clínica aparecerão aqui."
+          : "Tente outro período ou ajuste os filtros."}
+      </p>
+    </div>
+  );
+}
+
+function Paginador({ atual, total, classeEntrada, irPara }) {
+  const botaoPag = `${BOTAO_SECUNDARIO} px-2.5 md:px-3.5`;
+  return (
+    <div
+      className={`flex items-center justify-center gap-2 pt-[18px] md:justify-end ${classeEntrada}`}
+    >
+      <span className="flex-1 text-center text-[13px] leading-[19.5px] text-slate-500 md:mr-auto md:flex-none md:text-left">{`Página ${atual} de ${total}`}</span>
+      <button
+        type="button"
+        className={botaoPag}
+        disabled={atual <= 1}
+        onClick={() => irPara(atual - 1)}
+      >
+        <PrototypeIcon name="cl" size="s" />
+        Anterior
+      </button>
+      <button
+        type="button"
+        className={botaoPag}
+        disabled={atual >= total}
+        onClick={() => irPara(atual + 1)}
+      >
+        Próxima
+        <PrototypeIcon name="cr" size="s" />
+      </button>
+    </div>
+  );
 }
 
 export function AuditoriaView({ roleUserId = "" } = {}) {
@@ -84,118 +462,118 @@ export function AuditoriaView({ roleUserId = "" } = {}) {
   const toast = useToast();
   const { fuso } = useFusoClinica();
 
-  const [registros, setRegistros] = useState([]);
-  const [total, setTotal] = useState(0);
+  const [itens, setItens] = useState([]);
+  const [totalServidor, setTotalServidor] = useState(0);
   const [equipe, setEquipe] = useState([]);
   const [clinica, setClinica] = useState(null);
   const [carregando, setCarregando] = useState(true);
-  const [erro, setErro] = useState(false);
-  const [erroClinica, setErroClinica] = useState(false);
-  const [erroEquipe, setErroEquipe] = useState(false);
+  const [falhouHistorico, setFalhouHistorico] = useState(false);
+  const [falhouClinica, setFalhouClinica] = useState(false);
+  const [falhouEquipe, setFalhouEquipe] = useState(false);
 
-  const [busca, setBusca] = useState("");
-  const [filtroPeriodo, setFiltroPeriodo] = useState("");
-  const [filtroResp, setFiltroResp] = useState(roleUserId || "");
-  const [filtroAcao, setFiltroAcao] = useState("");
-  const [soSuspeitas, setSoSuspeitas] = useState(false);
-  const [ordem, setOrdem] = useState("desc");
+  const [termoBusca, setTermoBusca] = useState("");
+  const [periodo, setPeriodo] = useState("");
+  const [responsavel, setResponsavel] = useState(roleUserId || "");
+  const [acaoSel, setAcaoSel] = useState("");
+  const [apenasSuspeitas, setApenasSuspeitas] = useState(false);
+  const [sentido, setSentido] = useState("desc");
   const [pagina, setPagina] = useState(1);
 
-  const [selecionado, setSelecionado] = useState(null);
-  const [relatorioAberto, setRelatorioAberto] = useState(false);
-  const [exportando, setExportando] = useState(false);
-  const [entrada, setEntrada] = useState(true);
-  const [propAnterior, setPropAnterior] = useState(roleUserId);
+  const [aberto, setAberto] = useState(null);
+  const [mostrarRelatorio, setMostrarRelatorio] = useState(false);
+  const [gerando, setGerando] = useState(false);
+  const [animando, setAnimando] = useState(true);
+  const [propVista, setPropVista] = useState(roleUserId);
+  // Dentro da ficha da pessoa (recebe o responsável): cartões mais compactos.
+  const embutido = !!roleUserId;
 
   // A prop manda no filtro de responsável quando muda (ajuste no render, sem efeito).
-  if (propAnterior !== roleUserId) {
-    setPropAnterior(roleUserId);
-    setFiltroResp(roleUserId || "");
+  if (propVista !== roleUserId) {
+    setPropVista(roleUserId);
+    setResponsavel(roleUserId || "");
     setPagina(1);
   }
 
-  const carregarAuditoria = useCallback(async () => {
+  const buscarHistorico = useCallback(async () => {
     try {
-      const res = await auditoriaApi.list({ page: 0, size: TAMANHO_CARGA });
-      const content = res?.content ?? [];
-      setRegistros(content);
-      setTotal(res?.totalElements ?? content.length);
+      const resp = await auditoriaApi.list({ page: 0, size: LIMITE_CARGA });
+      const conteudo = resp?.content ?? [];
+      setItens(conteudo);
+      setTotalServidor(resp?.totalElements ?? conteudo.length);
     } catch (e) {
       console.error("Erro ao carregar auditoria:", e);
-      setErro(true);
-      setRegistros([]);
+      setFalhouHistorico(true);
+      setItens([]);
     } finally {
       setCarregando(false);
     }
   }, []);
 
-  const carregarClinica = useCallback(async () => {
+  const buscarClinica = useCallback(async () => {
     try {
       setClinica(await clinicaApi.buscar());
     } catch (e) {
       console.error("Erro ao carregar clínica:", e);
-      setErroClinica(true);
+      setFalhouClinica(true);
     }
   }, []);
 
-  const carregarEquipe = useCallback(async () => {
+  const buscarEquipe = useCallback(async () => {
     try {
       setEquipe((await equipeApi.list()) ?? []);
     } catch (e) {
       console.error("Erro ao carregar equipe:", e);
-      setErroEquipe(true);
+      setFalhouEquipe(true);
     }
   }, []);
 
   useEffect(() => {
-    carregarEquipe();
-    carregarAuditoria();
-    carregarClinica();
-    const t = setTimeout(() => setEntrada(false), 1800);
-    return () => clearTimeout(t);
-  }, [carregarEquipe, carregarAuditoria, carregarClinica]);
+    buscarEquipe();
+    buscarHistorico();
+    buscarClinica();
+    const timer = setTimeout(() => setAnimando(false), 1800);
+    return () => clearTimeout(timer);
+  }, [buscarEquipe, buscarHistorico, buscarClinica]);
 
-  const tentarAuditoria = () => {
-    setErro(false);
+  const repetirHistorico = () => {
+    setFalhouHistorico(false);
     setCarregando(true);
-    carregarAuditoria();
+    buscarHistorico();
   };
-  const tentarClinica = () => {
-    setErroClinica(false);
-    carregarClinica();
+  const repetirClinica = () => {
+    setFalhouClinica(false);
+    buscarClinica();
   };
-  const tentarEquipe = () => {
-    setErroEquipe(false);
-    carregarEquipe();
+  const repetirEquipe = () => {
+    setFalhouEquipe(false);
+    buscarEquipe();
   };
 
   // Todo filtro volta à página 1.
-  const filtro = (setter) => (valor) => {
-    setter(valor);
+  const comReinicio = (aplicar) => (valor) => {
+    aplicar(valor);
     setPagina(1);
   };
 
-  const limparFiltros = () => {
-    setBusca("");
-    setFiltroPeriodo("");
-    setFiltroResp(roleUserId || "");
-    setFiltroAcao("");
-    setSoSuspeitas(false);
-    setOrdem("desc");
+  const zerarFiltros = () => {
+    setTermoBusca("");
+    setPeriodo("");
+    setResponsavel(roleUserId || "");
+    setAcaoSel("");
+    setApenasSuspeitas(false);
+    setSentido("desc");
     setPagina(1);
   };
 
-  const filtrados = useMemo(() => {
-    const agoraMs = Date.now();
-    let lista = filtroPeriodo
-      ? registros.filter((r) =>
-          dentroDoPeriodo(r.criadoEm, filtroPeriodo, fuso, agoraMs),
-        )
-      : registros;
-    if (filtroResp) lista = lista.filter((r) => r.roleUserId === filtroResp);
-    if (filtroAcao) lista = lista.filter((r) => r.acao === filtroAcao);
-    const termo = busca.trim().toLowerCase();
-    if (termo) {
+  const visiveis = useMemo(() => {
+    const agora = Date.now();
+    let lista = periodo
+      ? itens.filter((r) => dentroDoPeriodo(r.criadoEm, periodo, fuso, agora))
+      : itens;
+    if (responsavel) lista = lista.filter((r) => r.roleUserId === responsavel);
+    if (acaoSel) lista = lista.filter((r) => r.acao === acaoSel);
+    const busca = termoBusca.trim().toLowerCase();
+    if (busca) {
       lista = lista.filter((r) =>
         [
           r.nomeUsuario,
@@ -210,370 +588,248 @@ export function AuditoriaView({ roleUserId = "" } = {}) {
           r.descricao,
           r.ipOrigem,
           r.userAgent,
-          motivoDe(r),
-        ].some((campo) => campo && String(campo).toLowerCase().includes(termo)),
+          motivoSuspeita(r),
+        ].some((c) => c && String(c).toLowerCase().includes(busca)),
       );
     }
-    if (soSuspeitas) lista = lista.filter(ehSuspeito);
-    const ms = (r) => new Date(r.criadoEm).getTime();
-    return [...lista].sort((a, b) =>
-      ordem === "asc" ? ms(a) - ms(b) : ms(b) - ms(a),
-    );
+    if (apenasSuspeitas) lista = lista.filter(marcadoSuspeito);
+    const instante = (r) => new Date(r.criadoEm).getTime();
+    const sinal = sentido === "asc" ? 1 : -1;
+    return [...lista].sort((a, b) => sinal * (instante(a) - instante(b)));
   }, [
-    registros,
-    filtroPeriodo,
-    filtroResp,
-    filtroAcao,
-    busca,
-    soSuspeitas,
-    ordem,
+    itens,
+    periodo,
+    responsavel,
+    acaoSel,
+    termoBusca,
+    apenasSuspeitas,
+    sentido,
     fuso,
   ]);
 
-  const totalPaginas = Math.max(
-    1,
-    Math.ceil(filtrados.length / TAMANHO_PAGINA),
-  );
-  const paginaAtual = Math.min(pagina, totalPaginas);
-  const itensDaPagina = filtrados.slice(
-    (paginaAtual - 1) * TAMANHO_PAGINA,
-    paginaAtual * TAMANHO_PAGINA,
+  const qtdPaginas = Math.max(1, Math.ceil(visiveis.length / ITENS_POR_PAGINA));
+  const paginaVigente = Math.min(pagina, qtdPaginas);
+  const daPagina = visiveis.slice(
+    (paginaVigente - 1) * ITENS_POR_PAGINA,
+    paginaVigente * ITENS_POR_PAGINA,
   );
 
-  const opcoesResp = useMemo(() => {
-    const ids = new Set(equipe.map((p) => p.id));
-    const extras = [];
-    registros.forEach((r) => {
-      if (r.roleUserId && !ids.has(r.roleUserId)) {
-        ids.add(r.roleUserId);
-        extras.push({
+  const opcoesResponsavel = useMemo(() => {
+    const conhecidos = new Set(equipe.map((p) => p.id));
+    const adicionais = [];
+    itens.forEach((r) => {
+      if (r.roleUserId && !conhecidos.has(r.roleUserId)) {
+        conhecidos.add(r.roleUserId);
+        adicionais.push({
           id: r.roleUserId,
           nomeCompleto: r.nomeUsuario || "Nome não registrado",
         });
       }
     });
-    return [...equipe, ...extras];
-  }, [equipe, registros]);
+    return [...equipe, ...adicionais];
+  }, [equipe, itens]);
 
   const opcoesAcao = useMemo(() => {
     const codigos = new Set([
       ...Object.keys(ACOES_MAP),
-      ...registros.map((r) => r.acao).filter(Boolean),
+      ...itens.map((r) => r.acao).filter(Boolean),
     ]);
     return [...codigos]
-      .map((codigo) => ({ codigo, rotulo: rotuloAcao(codigo) }))
+      .map((codigo) => ({ codigo, rotulo: nomeDaAcao(codigo) }))
       .sort((a, b) => a.rotulo.localeCompare(b.rotulo, "pt-BR"));
-  }, [registros]);
+  }, [itens]);
 
-  const suspeitas = filtrados.filter(ehSuspeito).length;
-  const pessoas = new Set(filtrados.map((r) => r.roleUserId).filter(Boolean))
+  const qtdSuspeitas = visiveis.filter(marcadoSuspeito).length;
+  const qtdPessoas = new Set(visiveis.map((r) => r.roleUserId).filter(Boolean))
     .size;
-  const truncado = total > registros.length;
-  const limite = truncado
-    ? `Mostrando as ${registros.length} ações mais recentes de ${total} no total.`
+  const parcial = totalServidor > itens.length;
+  const textoParcial = parcial
+    ? `Mostrando as ${itens.length} ações mais recentes de ${totalServidor} no total.`
     : "";
-  const valorResumo = (n) => (carregando || erro ? "—" : n);
-  const podeExportar =
-    !carregando && !erro && !!clinica && !erroClinica && filtrados.length > 0;
+  const indisponivel = carregando || falhouHistorico;
+  const exibir = (n) => (indisponivel ? "—" : n);
+  const exportacaoLiberada =
+    !indisponivel && !!clinica && !falhouClinica && visiveis.length > 0;
 
-  function gerarPdf() {
-    const doc = new jsPDF("landscape");
-    const M = 16;
-    const W = doc.internal.pageSize.getWidth();
-    const H = doc.internal.pageSize.getHeight();
-    const info = auditReportClinic(clinica);
-    doc.setFontSize(11);
-    const linhasClinica = doc.splitTextToSize(
-      higienizar(info.nome),
-      W - 2 * M - 40,
-    );
-    const linhasLimite = truncado ? doc.splitTextToSize(limite, W - 2 * M) : [];
-    const contexto = `${soSuspeitas ? "Apenas ações suspeitas" : "Todas as sinalizações"} | ${
-      ordem === "asc" ? "Mais antigas primeiro" : "Mais recentes primeiro"
-    }`;
-    const alturaCab = 44 + 5 * linhasClinica.length + 4 * linhasLimite.length;
-    const textosOriginais = new WeakMap();
-
-    const cabecalho = () => {
-      const yLinha = 39 + 5 * linhasClinica.length;
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(8);
-      doc.setTextColor(0, 127, 107);
-      doc.text("HISTÓRICO / AUDITORIA", M, 16);
-      doc.setFontSize(20);
-      doc.setTextColor(15, 23, 42);
-      doc.text("Registro de atividades", M, 26);
-      doc.setFontSize(11);
-      doc.text(linhasClinica, M, 34);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.setTextColor(100, 116, 139);
-      doc.text(`CNPJ: ${info.cnpj}`, M, 34 + 5 * linhasClinica.length);
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(24);
-      doc.setTextColor(15, 23, 42);
-      doc.text(String(filtrados.length), W - M, 24, { align: "right" });
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.setTextColor(100, 116, 139);
-      doc.text("registros", W - M, 30, { align: "right" });
-      doc.setDrawColor(0, 168, 142);
-      doc.setLineWidth(0.5);
-      doc.line(M, yLinha, W - M, yLinha);
-      doc.text(contexto, M, yLinha + 6);
-      if (linhasLimite.length) doc.text(linhasLimite, M, yLinha + 11);
-    };
-
-    const largura = W - 2 * M;
-    autoTable(doc, {
-      head: [["DATA E RESPONSÁVEL", "AÇÃO REALIZADA", "ORIGEM E SINALIZAÇÃO"]],
-      body: filtrados.map((r) => linhaDoPdf(r, fuso)),
-      theme: "plain",
-      startY: alturaCab + 8,
-      margin: { left: M, right: M, top: alturaCab + 8, bottom: 24 },
-      rowPageBreak: "avoid",
-      styles: {
-        font: "helvetica",
-        fontSize: 9,
-        cellPadding: 5,
-        overflow: "linebreak",
-        valign: "top",
-        textColor: [30, 41, 59],
-        lineColor: [226, 232, 240],
-        lineWidth: { bottom: 0.2 },
-      },
-      headStyles: {
-        fillColor: [248, 250, 252],
-        textColor: [100, 116, 139],
-        fontStyle: "bold",
-        fontSize: 8,
-        cellPadding: 4,
-      },
-      columnStyles: {
-        0: { cellWidth: largura * 0.24 },
-        1: { cellWidth: largura * 0.43 },
-        2: { cellWidth: largura * 0.33, fontSize: 8 },
-      },
-      // O autoTable não deixa estilizar linha a linha: esvazia a célula e redesenha à mão.
-      willDrawCell: (d) => {
-        if (d.section !== "body") return;
-        const c = d.cell;
-        if (d.column.index === 2 && ehSuspeito(filtrados[d.row.index])) {
-          doc.setFillColor(255, 241, 242);
-          doc.rect(c.x, c.y, c.width, c.height, "F");
-        }
-        textosOriginais.set(c, c.text);
-        c.text = [];
-      },
-      didDrawCell: (d) => {
-        if (d.section !== "body") return;
-        const c = d.cell;
-        const col = d.column.index;
-        const suspeita = col === 2 && ehSuspeito(filtrados[d.row.index]);
-        const tamanho = c.styles.fontSize;
-        const alturaLinha =
-          (tamanho / doc.internal.scaleFactor) * doc.getLineHeightFactor();
-        const x = c.x + c.padding("left");
-        let y = c.y + c.padding("top");
-        (textosOriginais.get(c) || []).forEach((linha, i) => {
-          if (linha) {
-            const forte = (col === 0 && i === 2) || (col === 1 && i <= 1);
-            const modulo = col === 1 && i === 1;
-            doc.setFont("helvetica", forte ? "bold" : "normal");
-            doc.setFontSize(tamanho);
-            if (modulo) {
-              doc.setFillColor(226, 247, 242);
-              const larg = Math.min(doc.getTextWidth(linha) + 2, c.width - 8);
-              doc.roundedRect(x - 1, y - 0.5, larg, alturaLinha + 1, 1, 1, "F");
-              doc.setTextColor(0, 127, 107);
-            } else if (forte) {
-              doc.setTextColor(15, 23, 42);
-            } else if (suspeita) {
-              doc.setTextColor(153, 27, 27);
-            } else {
-              doc.setTextColor(30, 41, 59);
-            }
-            doc.text(linha, x, y, { baseline: "top" });
-          }
-          y += alturaLinha;
-        });
-      },
-      willDrawPage: cabecalho,
-    });
-
-    const paginas = doc.getNumberOfPages();
-    for (let n = 1; n <= paginas; n += 1) {
-      doc.setPage(n);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(7);
-      doc.setTextColor(100, 116, 139);
-      doc.text(
-        "Sinalizações de ações suspeitas indicam necessidade de conferência e não confirmam uma irregularidade.",
-        M,
-        H - 15,
-      );
-      const geradoEm = formatarInstante(new Date().toISOString(), fuso, {
-        dateStyle: "short",
-        timeStyle: "short",
-      });
-      doc.text(`Gerado em: ${geradoEm}`, M, H - 9);
-      doc.text(`Página ${n} de ${paginas}`, W - M, H - 9, { align: "right" });
-    }
-    doc.save("relatorio_auditoria.pdf");
-  }
-
-  async function exportar() {
-    if (!canExportPdf || exportando || !podeExportar) return;
-    setExportando(true);
-    let registrada = false;
+  async function exportarPdf() {
+    if (!canExportPdf || gerando || !exportacaoLiberada) return;
+    setGerando(true);
     try {
       await auditoriaApi.registrarExportacao();
-      registrada = true;
     } catch (e) {
       console.error("Erro ao registrar exportação da auditoria:", e);
       toast.error(
         "Não foi possível registrar a auditoria da exportação. PDF não gerado.",
       );
-    }
-    if (!registrada) {
-      setExportando(false);
+      setGerando(false);
       return;
     }
     try {
-      gerarPdf();
+      gerarRelatorioPdf({
+        clinica,
+        linhas: visiveis,
+        apenasSuspeitas,
+        ordem: sentido,
+        aviso: textoParcial,
+        fuso,
+      });
     } catch (e) {
       console.error("Erro ao gerar PDF da auditoria:", e);
       toast.error("Não foi possível gerar o PDF. Tente novamente.");
     } finally {
-      setExportando(false);
+      setGerando(false);
     }
   }
 
-  const relatorio = {
+  const dadosRelatorio = {
     clinica,
-    rows: filtrados,
-    suspeitas: soSuspeitas,
-    ordem,
-    exportar,
-    exportando,
-    limite,
+    rows: visiveis,
+    suspeitas: apenasSuspeitas,
+    ordem: sentido,
+    exportar: exportarPdf,
+    exportando: gerando,
+    limite: textoParcial,
   };
 
-  const resumo = [
-    {
-      rotulo: "Registros encontrados",
-      valor: filtrados.length,
-      icone: "hist",
-      alerta: false,
-    },
+  const cartoesResumo = [
+    { rotulo: "Registros encontrados", valor: visiveis.length, icone: "hist" },
     {
       rotulo: "Ações suspeitas",
-      valor: suspeitas,
+      valor: qtdSuspeitas,
       icone: "info",
-      alerta: suspeitas > 0,
+      alerta: qtdSuspeitas > 0,
     },
-    {
-      rotulo: "Pessoas com atividade",
-      valor: pessoas,
-      icone: "users",
-      alerta: false,
-    },
+    { rotulo: "Pessoas com atividade", valor: qtdPessoas, icone: "users" },
   ];
 
-  return (
-    <section
-      className="prototype-equipe prototype-auditoria"
-      aria-label="Histórico de auditoria"
-    >
-      {!carregando && !erro && truncado && (
-        <div
-          className={`audit-warning ${agendaEnterClass(entrada, "agenda-delay-100")}`}
-          role="status"
+  const entrada100 = agendaEnterClass(animando, "agenda-delay-100");
+  const entrada150 = agendaEnterClass(animando, "agenda-delay-150");
+  const entrada250 = agendaEnterClass(animando, "agenda-delay-250");
+
+  let corpoLista;
+  if (carregando) {
+    corpoLista = (
+      <div
+        className="px-4 py-10 text-sm leading-[21px] text-slate-500"
+        role="status"
+        aria-label="Carregando histórico"
+      >
+        <ConfigCardStackSkeleton count={4} className="h-20" />
+      </div>
+    );
+  } else if (falhouHistorico) {
+    corpoLista = (
+      <div
+        className="px-4 py-10 text-center text-sm leading-[21px] text-slate-500"
+        role="alert"
+      >
+        Não foi possível carregar o histórico de auditoria. Tente novamente.
+        <br />
+        <button
+          type="button"
+          className={`${BOTAO_SECUNDARIO} mt-3 inline-flex px-3.5`}
+          onClick={repetirHistorico}
         >
-          <PrototypeIcon name="info" size="s" />
-          <span>{`${limite} Os filtros são aplicados apenas às ações carregadas.`}</span>
-        </div>
+          Tentar novamente
+        </button>
+      </div>
+    );
+  } else if (daPagina.length === 0) {
+    corpoLista = <ListaVazia semNenhum={itens.length === 0} />;
+  } else {
+    corpoLista = daPagina.map((reg) => (
+      <LinhaRegistro key={reg.id} reg={reg} fuso={fuso} aoAbrir={setAberto} />
+    ));
+  }
+
+  return (
+    <section className="text-app-ink" aria-label="Histórico de auditoria">
+      {!carregando && !falhouHistorico && parcial && (
+        <FaixaAviso
+          texto={`${textoParcial} Os filtros são aplicados apenas às ações carregadas.`}
+          classeEntrada={entrada100}
+        />
       )}
 
       <div
-        className={`audit-summary ${agendaEnterClass(entrada, "agenda-delay-100")}`}
+        className={`grid grid-cols-1 ${embutido ? "mb-[34px] gap-6" : "mb-5 gap-2.5"} md:grid-cols-3 md:gap-3.5 ${entrada100}`}
       >
-        {resumo.map((c) => (
-          <div
+        {cartoesResumo.map((c) => (
+          <CartaoResumo
             key={c.rotulo}
-            className={`box audit-summary-card${c.alerta ? " alert" : ""}`}
-          >
-            <div>
-              <div className="audit-summary-label">{c.rotulo}</div>
-              <div className="audit-summary-value">{valorResumo(c.valor)}</div>
-            </div>
-            <span className="audit-summary-icon">
-              <PrototypeIcon name={c.icone} size="l" />
-            </span>
-          </div>
+            rotulo={c.rotulo}
+            valor={exibir(c.valor)}
+            icone={c.icone}
+            alerta={!!c.alerta}
+            embutido={embutido}
+          />
         ))}
       </div>
 
-      <div className="box audit-content">
+      <div
+        className={`border-slate-200 bg-white p-4 ${embutido ? "" : "md:p-5"} ${FORMA_CARTAO}`}
+      >
         <div
-          className={`audit-filter-heading ${agendaEnterClass(entrada, "agenda-delay-150")}`}
+          className={`flex items-center gap-2 ${embutido ? "pb-2" : ""} text-sm font-bold leading-[21px] ${entrada150}`}
         >
-          <PrototypeIcon name="search" size="s" />
-          <h3>Filtrar histórico</h3>
+          <span className="flex text-[#007f6b]">
+            <PrototypeIcon name="search" size="s" />
+          </span>
+          <h3
+            className={`font-bold text-app-ink ${embutido ? "flex text-[15px] leading-[22.5px]" : "text-sm leading-[21px]"}`}
+          >
+            Filtrar histórico
+          </h3>
         </div>
 
         <div
-          className={`audit-filters ${agendaEnterClass(entrada, "agenda-delay-150")}`}
+          className={`mb-[18px] mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr] ${entrada150}`}
         >
-          <div className="audit-field audit-field-search">
-            <label htmlFor="audit-busca">Buscar registro</label>
+          <CampoComRotulo id="audit-busca" rotulo="Buscar registro">
             <input
               id="audit-busca"
-              className="inp"
+              className={`${CAMPO_FORM} w-full`}
               type="text"
-              value={busca}
+              value={termoBusca}
               placeholder="Pessoa, ação, perfil, módulo ou IP"
-              onChange={(e) => filtro(setBusca)(e.target.value)}
+              onChange={(e) => comReinicio(setTermoBusca)(e.target.value)}
             />
-          </div>
-          <div className="audit-field">
-            <label htmlFor="audit-periodo">Período</label>
+          </CampoComRotulo>
+          <CampoComRotulo id="audit-periodo" rotulo="Período">
             <select
               id="audit-periodo"
-              className="inp"
-              value={filtroPeriodo}
-              onChange={(e) => filtro(setFiltroPeriodo)(e.target.value)}
+              className={`${CAMPO_FORM} w-full`}
+              value={periodo}
+              onChange={(e) => comReinicio(setPeriodo)(e.target.value)}
             >
-              {PERIODOS.map(([valor, rotulo]) => (
+              {OPCOES_PERIODO.map(([valor, rotulo]) => (
                 <option key={valor} value={valor}>
                   {rotulo}
                 </option>
               ))}
             </select>
-          </div>
-          <div className="audit-field">
-            <label htmlFor="audit-responsavel">Responsável</label>
+          </CampoComRotulo>
+          <CampoComRotulo id="audit-responsavel" rotulo="Responsável">
             <select
               id="audit-responsavel"
-              className="inp"
-              value={filtroResp}
-              onChange={(e) => filtro(setFiltroResp)(e.target.value)}
+              className={`${CAMPO_FORM} w-full`}
+              value={responsavel}
+              onChange={(e) => comReinicio(setResponsavel)(e.target.value)}
             >
               <option value="">Todas as pessoas</option>
-              {opcoesResp.map((p) => (
+              {opcoesResponsavel.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.nomeCompleto}
                 </option>
               ))}
             </select>
-          </div>
-          <div className="audit-field">
-            <label htmlFor="audit-acao">Ação</label>
+          </CampoComRotulo>
+          <CampoComRotulo id="audit-acao" rotulo="Ação">
             <select
               id="audit-acao"
-              className="inp"
-              value={filtroAcao}
-              onChange={(e) => filtro(setFiltroAcao)(e.target.value)}
+              className={`${CAMPO_FORM} w-full`}
+              value={acaoSel}
+              onChange={(e) => comReinicio(setAcaoSel)(e.target.value)}
             >
               <option value="">Todas as ações</option>
               {opcoesAcao.map((a) => (
@@ -582,45 +838,48 @@ export function AuditoriaView({ roleUserId = "" } = {}) {
                 </option>
               ))}
             </select>
-          </div>
+          </CampoComRotulo>
         </div>
 
-        {erroClinica && (
-          <div className="audit-failure" role="alert">
-            <span>
-              Não foi possível carregar os dados da clínica para o relatório.
-            </span>
-            <button type="button" className="btn-s" onClick={tentarClinica}>
-              Tentar novamente
-            </button>
-          </div>
+        {falhouClinica && (
+          <FaixaFalha
+            texto="Não foi possível carregar os dados da clínica para o relatório."
+            aoTentar={repetirClinica}
+          />
         )}
-        {erroEquipe && (
-          <div className="audit-failure" role="alert">
-            <span>Não foi possível carregar a lista da equipe.</span>
-            <button type="button" className="btn-s" onClick={tentarEquipe}>
-              Tentar novamente
-            </button>
-          </div>
+        {falhouEquipe && (
+          <FaixaFalha
+            texto="Não foi possível carregar a lista da equipe."
+            aoTentar={repetirEquipe}
+          />
         )}
 
         <div
-          className={`audit-security ${agendaEnterClass(entrada, "agenda-delay-150")}`}
+          className={`mb-[18px] flex flex-wrap items-center gap-4 border-b border-slate-200 pb-[18px] ${entrada150}`}
         >
-          <label className={`audit-suspect-toggle${soSuspeitas ? " on" : ""}`}>
+          <label
+            className={`flex w-full cursor-pointer items-center gap-2 rounded-[10px] border px-3 py-2.5 text-xs font-semibold leading-[18px] md:w-auto ${
+              apenasSuspeitas
+                ? "border-orange-200 bg-orange-50 text-orange-800"
+                : "border-slate-200 bg-slate-50 text-app-ink"
+            }`}
+          >
             <input
               type="checkbox"
-              checked={soSuspeitas}
-              onChange={(e) => filtro(setSoSuspeitas)(e.target.checked)}
+              className="h-[18px] w-[18px] accent-app-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent"
+              checked={apenasSuspeitas}
+              onChange={(e) =>
+                comReinicio(setApenasSuspeitas)(e.target.checked)
+              }
             />
             <PrototypeIcon name="info" size="s" />
             Mostrar apenas ações suspeitas
           </label>
           <select
-            className="inp audit-order"
+            className={`${CAMPO_FORM} w-full md:ml-auto md:w-auto`}
             aria-label="Ordenação"
-            value={ordem}
-            onChange={(e) => filtro(setOrdem)(e.target.value)}
+            value={sentido}
+            onChange={(e) => comReinicio(setSentido)(e.target.value)}
           >
             <option value="desc">Mais recentes primeiro</option>
             <option value="asc">Mais antigas primeiro</option>
@@ -628,177 +887,81 @@ export function AuditoriaView({ roleUserId = "" } = {}) {
         </div>
 
         <div
-          className={`audit-count-row ${agendaEnterClass(entrada, "agenda-delay-200")}`}
+          className={`mb-3.5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between ${agendaEnterClass(animando, "agenda-delay-200")}`}
         >
-          <div className="audit-count" aria-live="polite">
+          <div
+            className="text-[13px] font-semibold leading-[19.5px] text-slate-800"
+            aria-live="polite"
+          >
             {carregando
               ? "Carregando registros…"
-              : erro
+              : falhouHistorico
                 ? "Histórico indisponível"
-                : `${filtrados.length} registros encontrados`}
+                : `${visiveis.length} registros encontrados`}
           </div>
-          <div className="audit-actions">
+          <div className="flex gap-2">
             {canExportPdf && (
               <button
                 type="button"
-                className="btn-p"
-                disabled={!podeExportar || exportando}
-                onClick={() => setRelatorioAberto(true)}
+                className={`${BOTAO_PRIMARIO} flex-1 md:flex-none`}
+                disabled={!exportacaoLiberada || gerando}
+                onClick={() => setMostrarRelatorio(true)}
               >
                 <PrototypeIcon name="file" size="s" />
-                {exportando ? "Gerando PDF…" : "Exportar / PDF"}
+                {gerando ? "Gerando PDF…" : "Exportar / PDF"}
               </button>
             )}
-            <button type="button" className="btn-s" onClick={limparFiltros}>
+            <button
+              type="button"
+              className={`${BOTAO_SECUNDARIO} flex-1 px-3.5 md:flex-none`}
+              onClick={zerarFiltros}
+            >
               Limpar filtros
             </button>
           </div>
         </div>
 
         <div
-          className={`audit-list ${agendaEnterClass(entrada, "agenda-delay-250")}`}
+          className={`overflow-hidden rounded-xl border border-slate-200 bg-white ${entrada250}`}
         >
-          {!carregando && !erro && itensDaPagina.length > 0 && (
-            <div className="audit-list-heading" aria-hidden="true">
+          {!indisponivel && daPagina.length > 0 && (
+            <div
+              className="hidden grid-cols-[112px_2fr_3fr_24px] gap-4 border-b border-slate-200 bg-slate-50 px-[18px] py-3 text-[11px] font-bold uppercase leading-[16.5px] tracking-[0.06em] text-slate-500 md:grid"
+              aria-hidden="true"
+            >
               <span>Data e hora</span>
               <span>Responsável</span>
               <span>Ação realizada</span>
               <span />
             </div>
           )}
-          {carregando ? (
-            <div
-              className="audit-state"
-              role="status"
-              aria-label="Carregando histórico"
-            >
-              <ConfigCardStackSkeleton count={4} className="h-20" />
-            </div>
-          ) : erro ? (
-            <div className="audit-state" role="alert">
-              Não foi possível carregar o histórico de auditoria. Tente
-              novamente.
-              <br />
-              <button type="button" className="btn-s" onClick={tentarAuditoria}>
-                Tentar novamente
-              </button>
-            </div>
-          ) : itensDaPagina.length === 0 ? (
-            <div className="empty">
-              <PrototypeIcon name="hist" size="l" />
-              <h3>
-                {registros.length === 0
-                  ? "Nenhum registro de auditoria"
-                  : "Nenhum registro encontrado"}
-              </h3>
-              <p>
-                {registros.length === 0
-                  ? "As ações realizadas na clínica aparecerão aqui."
-                  : "Tente outro período ou ajuste os filtros."}
-              </p>
-            </div>
-          ) : (
-            itensDaPagina.map((r) => {
-              const rotulo = rotuloAcao(r.acao);
-              const suspeito = ehSuspeito(r);
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  className={`audit-row${suspeito ? " suspect" : ""}`}
-                  aria-label={`Ver detalhes: ${rotulo} de ${r.nomeUsuario || "usuário não informado"}`}
-                  onClick={() => setSelecionado(r)}
-                >
-                  <time className="audit-time" dateTime={r.criadoEm}>
-                    <span className="audit-time-date">
-                      {formatarInstante(r.criadoEm, fuso, {
-                        day: "2-digit",
-                        month: "2-digit",
-                        year: "numeric",
-                      })}
-                    </span>
-                    <span className="audit-time-hour">
-                      {formatarInstante(r.criadoEm, fuso, {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                  </time>
-                  <span className="audit-meta">
-                    <span className="dot">
-                      <PrototypeIcon name={iconeDaAcao(rotulo)} size="s" />
-                    </span>
-                    <span>
-                      <b>{r.nomeUsuario || "Nome não registrado"}</b>
-                      <small>
-                        {r.perfilAcessoNome ||
-                          r.papel ||
-                          "Perfil não registrado"}
-                      </small>
-                    </span>
-                  </span>
-                  <span className="audit-event">
-                    <b>{rotulo}</b>
-                    <small>
-                      {`${r.descricao || r.permissaoDescricao || formatarEntidade(r.entidade)} · ${formatarEntidade(r.entidade || r.permissaoModulo)}`}
-                    </small>
-                    {suspeito && (
-                      <span className="audit-flag">
-                        <PrototypeIcon name="info" size="s" />
-                        Ação suspeita
-                      </span>
-                    )}
-                  </span>
-                  <span className="audit-arrow">
-                    <PrototypeIcon name="cr" size="s" />
-                  </span>
-                </button>
-              );
-            })
-          )}
+          {corpoLista}
         </div>
 
-        {!carregando && !erro && filtrados.length > 0 && (
-          <div
-            className={`audit-pager ${agendaEnterClass(entrada, "agenda-delay-250")}`}
-          >
-            <span className="audit-pager-text">{`Página ${paginaAtual} de ${totalPaginas}`}</span>
-            <button
-              type="button"
-              className="btn-s"
-              disabled={paginaAtual <= 1}
-              onClick={() => setPagina(paginaAtual - 1)}
-            >
-              <PrototypeIcon name="cl" size="s" />
-              Anterior
-            </button>
-            <button
-              type="button"
-              className="btn-s"
-              disabled={paginaAtual >= totalPaginas}
-              onClick={() => setPagina(paginaAtual + 1)}
-            >
-              Próxima
-              <PrototypeIcon name="cr" size="s" />
-            </button>
-          </div>
+        {!indisponivel && visiveis.length > 0 && (
+          <Paginador
+            atual={paginaVigente}
+            total={qtdPaginas}
+            classeEntrada={entrada250}
+            irPara={setPagina}
+          />
         )}
 
-        <p className="hint audit-note">
+        <p className="mt-4 text-xs leading-[19.2px] text-slate-500">
           As sinalizações de ações suspeitas devem ser conferidas e não
           confirmam uma irregularidade.
         </p>
       </div>
 
-      {relatorioAberto && canExportPdf && (
+      {mostrarRelatorio && canExportPdf && (
         <AuditoriaDetailsModal
-          relatorio={relatorio}
-          onClose={() => setRelatorioAberto(false)}
+          relatorio={dadosRelatorio}
+          onClose={() => setMostrarRelatorio(false)}
         />
       )}
       <AuditoriaDetailsModal
-        registro={selecionado}
-        onClose={() => setSelecionado(null)}
+        registro={aberto}
+        onClose={() => setAberto(null)}
       />
     </section>
   );

@@ -4,13 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { waitFor, within } from "@testing-library/react";
 import fixtures from "../../test/fixtures/equipePrototype.json";
 import { GestaoUsuariosView } from "./GestaoUsuariosView";
 import { setOrgId } from "../../services/api";
@@ -133,8 +128,8 @@ beforeEach(() => {
   setOrgId(ORG_ID);
 });
 afterEach(() => {
-  cleanup();
   setOrgId(null);
+  cleanup();
 });
 
 const clicarAguardando = async (alvo) => {
@@ -146,42 +141,35 @@ it("percorre barra de perfis, fichas, convite e auditoria sem gravar nada no ser
   montarComRoteador(<GestaoUsuariosView />, { caminho: "/equipe" });
   await screen.findByText("Helena Barros");
   await waitFor(() =>
-    expect(document.querySelector(".rail").textContent).toMatch(
+    expect(screen.getByTestId("trilho-perfis").textContent).toMatch(
       new RegExp(`2 de ${TOTAL}`),
     ),
   );
   capturar("01-barra");
   expect(
-    document.querySelector(".rail [role='grid'], .rail [role='gridcell']"),
+    within(screen.getByTestId("trilho-perfis")).queryByRole("grid"),
+  ).toBeNull();
+  expect(
+    within(screen.getByTestId("trilho-perfis")).queryByRole("gridcell"),
   ).toBeNull();
   // Ordem de hierarquia (Dono; depois mais funções, sem AGENDA_APARECER; empate pelo nome pt-BR):
   // Dono, Administrador e Sócio / Investidor (total do catálogo), Profissional Clínico 40,
   // Secretaria-3 13, Secretaria-2 7, Secretaria-1 2
-  let rail = document.querySelector(".rail");
+  let rail = screen.getByTestId("trilho-perfis");
   expect(
-    Array.from(rail.querySelectorAll(".rit .dot")).map((d) => d.className),
-  ).toEqual([
-    "dot all",
-    "dot dono",
-    "dot tpl",
-    "dot tpl",
-    "dot tpl",
-    "dot cli",
-    "dot cli",
-    "dot cli",
-  ]);
+    within(rail)
+      .getAllByTestId("ponto-perfil")
+      .map((d) => d.dataset.tipo),
+  ).toEqual(["all", "dono", "tpl", "tpl", "tpl", "cli", "cli", "cli"]);
   expect(
-    Array.from(rail.querySelectorAll(".rit .nm b")).map((b) => b.textContent),
-  ).toEqual([
-    "Toda a equipe",
-    "Dono",
-    "Administrador",
-    "Sócio / Investidor",
-    "Profissional Clínico",
-    "Secretaria-3",
-    "Secretaria-2",
-    "Secretaria-1",
-  ]);
+    within(rail)
+      .getAllByTestId("item-trilho-perfil")
+      .map((i) => i.querySelector("b").textContent),
+  ).toEqual(
+    "Toda a equipe|Dono|Administrador|Sócio / Investidor|Profissional Clínico|Secretaria-3|Secretaria-2|Secretaria-1".split(
+      "|",
+    ),
+  );
   capturar("02-rotulos");
   fireEvent.click(
     within(rail).getByRole("button", {
@@ -191,7 +179,9 @@ it("percorre barra de perfis, fichas, convite e auditoria sem gravar nada no ser
   await assentarMuito(2);
   capturar("03-dono");
   expect(
-    document.querySelector(".gauge b").textContent.replace(/\s+/g, " "),
+    screen
+      .getByTestId("medidor-funcoes-texto")
+      .textContent.replace(/\s+/g, " "),
   ).toBe(`${TOTAL} de ${TOTAL} funções`);
   fireEvent.click(
     within(rail).getByRole("button", {
@@ -200,7 +190,7 @@ it("percorre barra de perfis, fichas, convite e auditoria sem gravar nada no ser
   );
   await assentarMuito(2);
   capturar("04-modelo");
-  rail = document.querySelector(".rail");
+  rail = screen.getByTestId("trilho-perfis");
   await clicarAguardando(
     within(rail).getByRole("button", { name: /Toda a equipe/ }),
   );
@@ -211,13 +201,9 @@ it("percorre barra de perfis, fichas, convite e auditoria sem gravar nada no ser
   capturar("05-perfil-clinica");
   await clicarAguardando(screen.getByRole("button", { name: "Editar perfil" }));
   await screen.findByRole("heading", { name: "Editar perfil: Secretaria-3" });
-  for (const area of [
-    "Agenda",
-    "Pacientes",
-    "Atendimento",
-    "Prontuário",
-    "Documentos",
-  ]) {
+  for (const area of "Agenda Pacientes Atendimento Prontuário Documentos".split(
+    " ",
+  )) {
     expect(
       await screen.findByRole("radiogroup", { name: `Nível em ${area}` }),
     ).toBeInTheDocument();
@@ -226,7 +212,7 @@ it("percorre barra de perfis, fichas, convite e auditoria sem gravar nada no ser
   await clicarAguardando(
     screen.getByRole("button", { name: /Gestão de Equipe/ }),
   );
-  rail = document.querySelector(".rail");
+  rail = screen.getByTestId("trilho-perfis");
   fireEvent.click(
     within(rail).getByRole("button", {
       name: new RegExp(`Secretaria-1.*2 de ${TOTAL}`),
@@ -238,13 +224,9 @@ it("percorre barra de perfis, fichas, convite e auditoria sem gravar nada no ser
     await screen.findByRole("button", { name: /Abrir ficha de Nádia Peixoto/ }),
   );
   await screen.findByRole("tablist", { name: "Informações da pessoa" });
-  for (const aba of [
-    "Agenda",
-    "Atendimentos",
-    "Pacientes",
-    "Acesso",
-    "Histórico",
-  ]) {
+  for (const aba of "Agenda Atendimentos Pacientes Acesso Histórico".split(
+    " ",
+  )) {
     await clicarAguardando(screen.getByRole("tab", { name: aba, exact: true }));
     expect(screen.getByRole("tab", { name: aba, exact: true })).toHaveAttribute(
       "aria-selected",

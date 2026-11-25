@@ -5,13 +5,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { resolveApiUrl } from "../../config/apiEnv";
 import { authHeadersForFetch } from "../../services/api";
-import { atualizarPermissoesDoPerfil, criarPerfilComPermissoes } from "./gestaoUsuariosUtils";
+import {
+  atualizarPermissoesDoPerfil,
+  criarPerfilComPermissoes,
+} from "./gestaoUsuariosUtils";
 import {
   PROTOTYPE_OPERATIONAL_CODES as OPERACIONAIS,
   PROTOTYPE_ROOT_CODES as RAIZES,
-  generateUniqueProfileName,
+} from "./equipePrototypeUtils";
+import {
   getActiveDependentPermissions,
   getPrerequisitesForPermission,
+} from "./equipePrototypeUtils";
+import {
+  generateUniqueProfileName,
   isProfileNameDuplicate,
   profileType,
   summarizeModules,
@@ -59,16 +66,20 @@ export function useEquipePessoaAcesso({
   // ---- rascunho ----------------------------------------------------------------------------
   const [draftRole, setDraftRole] = useState(pessoa.roleId || "");
   const [draftPerfil, setDraftPerfil] = useState(pessoa.perfilAcessoId || "");
-  const [permissoesDoNivel, setPermissoesDoNivel] = useState(() => [...permissoesPerfil]);
+  const [permissoesDoNivel, setPermissoesDoNivel] = useState(() => [
+    ...permissoesPerfil,
+  ]);
   // Conjunto de funções do perfil base (o que "restaurar" devolve e contra o que se compara).
   const originalPermissoesRef = useRef([...permissoesPerfil]);
   // Cada escolha de perfil ganha um número; resposta de escolha mais antiga é descartada.
   const permissionRequest = useRef(0);
-  const [loadingTemplate, setLoadingTemplate] = useState(false);
-  const [permissionError, setPermissionError] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [modelo, setModelo] = useState({ carregando: false, erro: false });
+  const { carregando: loadingTemplate, erro: permissionError } = modelo;
+  // Qual gravação está em curso: "", "cargo" ou "acesso".
+  const [gravando, setGravando] = useState("");
+  const saving = gravando === "acesso";
+  const salvandoCargo = gravando === "cargo";
   const [saveError, setSaveError] = useState("");
-  const [salvandoCargo, setSalvandoCargo] = useState(false);
 
   const [uiBruto, setUiBruto] = useState({ escopo, ...UI_INICIAL });
   const ui = uiBruto.escopo === escopo ? uiBruto : UI_INICIAL;
@@ -76,7 +87,11 @@ export function useEquipePessoaAcesso({
     (parcial) =>
       setUiBruto((atual) => {
         const base = atual.escopo === escopo ? atual : UI_INICIAL;
-        return { ...base, ...(typeof parcial === "function" ? parcial(base) : parcial), escopo };
+        return {
+          ...base,
+          ...(typeof parcial === "function" ? parcial(base) : parcial),
+          escopo,
+        };
       }),
     [escopo],
   );
@@ -106,19 +121,27 @@ export function useEquipePessoaAcesso({
     [perfisOferecidos],
   );
   const draftPerfilObj = draftPerfil
-    ? perfisAcesso.find((p) => String(p.id) === String(draftPerfil)) || perfil || null
+    ? perfisAcesso.find((p) => String(p.id) === String(draftPerfil)) ||
+      perfil ||
+      null
     : null;
   const draftProfileType = profileType(draftPerfilObj);
 
   const matrixModules = useMemo(
-    () => modulosComFuncao(summarizeModules(permissoes, owner ? effectiveIds : permissoesDoNivel), owner),
+    () =>
+      modulosComFuncao(
+        summarizeModules(permissoes, owner ? effectiveIds : permissoesDoNivel),
+        owner,
+      ),
     [permissoes, owner, effectiveIds, permissoesDoNivel],
   );
   // Função -> módulo (chave, nome, ícone); função sem módulo conhecido cai em "outros".
   const permissionToModuleMap = useMemo(() => {
     const mapa = new Map();
     summarizeModules(permissoes, []).forEach((m) =>
-      m.permissions.forEach((p) => mapa.set(p.permissaoId, { key: m.key, name: m.name, icon: m.icon })),
+      m.permissions.forEach((p) =>
+        mapa.set(p.permissaoId, { key: m.key, name: m.name, icon: m.icon }),
+      ),
     );
     return mapa;
   }, [permissoes]);
@@ -126,9 +149,9 @@ export function useEquipePessoaAcesso({
   // Lê o perfil base direto da referência (ela muda sem renderizar sozinha): calcula a cada render.
   const original = new Set(originalPermissoesRef.current);
   const atuais = new Set(permissoesDoNivel);
-  const porModulo = {};
   let adicionadas = 0;
   let desmarcadas = 0;
+  const porModulo = {};
   permissoes.forEach((p) => {
     const estava = original.has(p.permissaoId);
     const esta = atuais.has(p.permissaoId);
@@ -153,21 +176,36 @@ export function useEquipePessoaAcesso({
       desmarcadas += 1;
     }
   });
-  const diffCalculado = { total: adicionadas + desmarcadas, adicionadas, desmarcadas, porModulo };
+  const diffCalculado = {
+    total: adicionadas + desmarcadas,
+    adicionadas,
+    desmarcadas,
+    porModulo,
+  };
   const isPerfilCustomizado = diffCalculado.total > 0;
 
   const isCargoDirty = String(draftRole) !== String(pessoa.roleId || "");
-  const isAccessDirty =
-    isCargoDirty || String(draftPerfil) !== String(pessoa.perfilAcessoId || "") || isPerfilCustomizado;
+  const trocouPerfil =
+    String(draftPerfil) !== String(pessoa.perfilAcessoId || "");
+  const isAccessDirty = [isCargoDirty, trocouPerfil, isPerfilCustomizado].some(
+    Boolean,
+  );
   // "Atende na agenda": o campo da pessoa tem prioridade; sem ele, vale a função do rascunho.
-  const idAparecer = permissoes.find((p) => p.codigo === "AGENDA_APARECER")?.permissaoId;
+  const idAparecer = permissoes.find(
+    (p) => p.codigo === "AGENDA_APARECER",
+  )?.permissaoId;
   const perfilSelecionadoAtendeAgenda =
-    pessoa.apareceNaAgenda ?? (idAparecer != null && permissoesDoNivel.includes(idAparecer));
+    pessoa.apareceNaAgenda ??
+    (idAparecer != null && permissoesDoNivel.includes(idAparecer));
   const membrosVinculadosAoPerfil = pessoas.filter(
-    (p) => p.ativo !== false && draftPerfil && String(p.perfilAcessoId) === String(draftPerfil),
+    (p) =>
+      p.ativo !== false &&
+      draftPerfil &&
+      String(p.perfilAcessoId) === String(draftPerfil),
   );
   const isNomeDuplicado =
-    ui.decisaoTipo === "novo" && isProfileNameDuplicate(ui.decisaoNome, perfisAcesso);
+    ui.decisaoTipo === "novo" &&
+    isProfileNameDuplicate(ui.decisaoNome, perfisAcesso);
 
   // ---- descartar e escolher perfil ----------------------------------------------------------
   const descartarAcesso = () => {
@@ -176,7 +214,7 @@ export function useEquipePessoaAcesso({
     setPermissoesDoNivel([...(permissoesPerfil || [])]);
     originalPermissoesRef.current = [...(permissoesPerfil || [])];
     permissionRequest.current++;
-    setLoadingTemplate(false);
+    setModelo((m) => ({ ...m, carregando: false }));
     setSaveError("");
   };
   const contagemAcesso = diffCalculado.total || 1;
@@ -189,55 +227,82 @@ export function useEquipePessoaAcesso({
     mudarUi({ expandedMatrixModuleKey: null });
     const pedido = ++permissionRequest.current;
     const atual = () => pedido === permissionRequest.current;
-    setPermissionError(false);
-    if (!novoPerfilId) {
-      setPermissoesDoNivel([]);
-      originalPermissoesRef.current = [];
-      return;
+    const assumir = (ids) => {
+      setPermissoesDoNivel(ids);
+      originalPermissoesRef.current = [...ids];
+      setModelo({ carregando: false, erro: false });
+    };
+    if (!novoPerfilId) return assumir([]);
+    // Voltou ao perfil atual e ele tem funções: usa as daqui, sem ir à API.
+    const voltouAoAtual =
+      String(novoPerfilId) === String(pessoa.perfilAcessoId || "");
+    if (voltouAoAtual && permissoesPerfil.length > 0) {
+      return assumir([...permissoesPerfil]);
     }
-    if (String(novoPerfilId) === String(pessoa.perfilAcessoId) && permissoesPerfil.length > 0) {
-      setPermissoesDoNivel([...permissoesPerfil]);
-      originalPermissoesRef.current = [...permissoesPerfil];
-      return;
-    }
-    setLoadingTemplate(true);
+    setModelo({ carregando: true, erro: false });
+    let falhou = false;
     try {
-      const resposta = await fetch(resolveApiUrl(`/api/v1/perfis-acesso/${novoPerfilId}/permissoes`), {
-        headers: await cabecalhos(),
-        credentials: "include",
-      });
+      const resposta = await fetch(
+        resolveApiUrl(`/api/v1/perfis-acesso/${novoPerfilId}/permissoes`),
+        {
+          headers: await cabecalhos(),
+          credentials: "include",
+        },
+      );
       const ids = resposta.ok ? await resposta.json() : null;
-      if (!Array.isArray(ids)) throw new Error("Resposta inválida do servidor.");
+      if (!Array.isArray(ids))
+        throw new Error("Resposta inválida do servidor.");
       if (!atual()) return;
       setPermissoesDoNivel([...ids]);
       originalPermissoesRef.current = [...ids];
     } catch {
-      if (atual()) setPermissionError(true);
-    } finally {
-      if (atual()) setLoadingTemplate(false);
+      falhou = true;
     }
+    if (atual()) setModelo({ carregando: false, erro: falhou });
   };
 
   // ---- marcar e desmarcar funções -----------------------------------------------------------
   const moduloDaMatriz = (modulo) =>
-    typeof modulo === "string" ? matrixModules.find((m) => m.key === modulo) : modulo;
+    typeof modulo === "string"
+      ? matrixModules.find((m) => m.key === modulo)
+      : modulo;
   const togglePermissao = (permissaoId, modulo) => {
     const permissao = permissoes.find((p) => p.permissaoId === permissaoId);
     if (!permissao) return;
     const doModulo =
       moduloDaMatriz(modulo) ||
-      matrixModules.find((m) => m.permissions.some((p) => p.permissaoId === permissaoId));
+      matrixModules.find((m) =>
+        m.permissions.some((p) => p.permissaoId === permissaoId),
+      );
     if (permissoesDoNivel.includes(permissaoId)) {
-      const dependentes = getActiveDependentPermissions(permissao, doModulo, permissoesDoNivel);
+      const dependentes = getActiveDependentPermissions(
+        permissao,
+        doModulo,
+        permissoesDoNivel,
+      );
       if (dependentes.length > 0) {
-        mudarUi({ confirmacaoDesativarRaiz: { modulo: doModulo, permissao, dependentes } });
+        mudarUi({
+          confirmacaoDesativarRaiz: {
+            modulo: doModulo,
+            permissao,
+            dependentes,
+          },
+        });
         return;
       }
-      setPermissoesDoNivel(permissoesDoNivel.filter((id) => id !== permissaoId));
+      setPermissoesDoNivel(
+        permissoesDoNivel.filter((id) => id !== permissaoId),
+      );
       return;
     }
-    const prerequisitos = getPrerequisitesForPermission(permissao, doModulo, permissoes);
-    setPermissoesDoNivel([...new Set([...permissoesDoNivel, permissaoId, ...prerequisitos])]);
+    const prerequisitos = getPrerequisitesForPermission(
+      permissao,
+      doModulo,
+      permissoes,
+    );
+    setPermissoesDoNivel([
+      ...new Set([...permissoesDoNivel, permissaoId, ...prerequisitos]),
+    ]);
   };
   const confirmarDesativarRaiz = () => {
     const pendente = ui.confirmacaoDesativarRaiz;
@@ -249,7 +314,8 @@ export function useEquipePessoaAcesso({
     setPermissoesDoNivel(permissoesDoNivel.filter((id) => !saem.has(id)));
     mudarUi({ confirmacaoDesativarRaiz: null });
   };
-  const fecharConfirmacaoRaiz = () => mudarUi({ confirmacaoDesativarRaiz: null });
+  const fecharConfirmacaoRaiz = () =>
+    mudarUi({ confirmacaoDesativarRaiz: null });
 
   // Nível por módulo: aceita o nome ("tudo", "so_ver", "ver_editar", "sem_acesso") ou o número da tela.
   const aplicarAcessoEmLote = (modo, modulo) => {
@@ -260,13 +326,21 @@ export function useEquipePessoaAcesso({
     const eVer = (p) => String(p.codigo || "").endsWith("_VER");
     const soVer = (p) => {
       const nome = String(p.nome || "").toLowerCase();
-      return RAIZES.has(p.codigo) || eVer(p) || nome.includes("visualizar") || nome.includes("ver ");
+      return (
+        RAIZES.has(p.codigo) ||
+        eVer(p) ||
+        nome.includes("visualizar") ||
+        nome.includes("ver ")
+      );
     };
     let entram = [];
     if (doNivel === "tudo" || doNivel === "3") entram = doModulo;
-    else if (doNivel === "so_ver" || doNivel === "1") entram = doModulo.filter(soVer);
+    else if (doNivel === "so_ver" || doNivel === "1")
+      entram = doModulo.filter(soVer);
     else if (doNivel === "ver_editar" || doNivel === "2") {
-      entram = doModulo.filter((p) => OPERACIONAIS.has(p.codigo) || RAIZES.has(p.codigo) || eVer(p));
+      entram = doModulo.filter(
+        (p) => OPERACIONAIS.has(p.codigo) || RAIZES.has(p.codigo) || eVer(p),
+      );
     }
     const doMesmoModulo = new Set(doModulo.map((p) => p.permissaoId));
     setPermissoesDoNivel([
@@ -274,16 +348,17 @@ export function useEquipePessoaAcesso({
       ...entram.map((p) => p.permissaoId),
     ]);
   };
-  const restaurarPerfilBase = () => setPermissoesDoNivel([...originalPermissoesRef.current]);
+  const restaurarPerfilBase = () =>
+    setPermissoesDoNivel([...originalPermissoesRef.current]);
 
   // ---- gravar ---------------------------------------------------------------------------------
   const handleSalvarCargo = async () => {
     if (!isCargoDirty || owner || !canManageUsers || !onSalvarAcesso) return;
-    setSalvandoCargo(true);
+    setGravando("cargo");
     setSaveError("");
     mudarUi({ cargoSalvoSucesso: false });
     try {
-      await onSalvarAcesso(pessoa, {
+      await onSalvarAcesso?.(pessoa, {
         roleId: draftRole,
         perfilAcessoId: pessoa.perfilAcessoId,
       });
@@ -292,19 +367,19 @@ export function useEquipePessoaAcesso({
     } catch (e) {
       setSaveError(e?.message || "Não foi possível salvar o cargo.");
     } finally {
-      setSalvandoCargo(false);
+      setGravando("");
     }
   };
 
   const executarSalvarAcessoDireto = async (perfilId, roleId) => {
-    setSaving(true);
+    setGravando("acesso");
     setSaveError("");
     try {
       await onSalvarAcesso?.(pessoa, { roleId, perfilAcessoId: perfilId });
     } catch (e) {
       setSaveError(e?.message || "Não foi possível salvar o acesso.");
     } finally {
-      setSaving(false);
+      setGravando("");
     }
   };
 
@@ -315,7 +390,10 @@ export function useEquipePessoaAcesso({
       mudarUi({
         showDecisao: true,
         decisaoTipo: draftProfileType === "cli" ? "existente" : "novo",
-        decisaoNome: generateUniqueProfileName(draftPerfilObj?.nome || "Perfil", perfisAcesso),
+        decisaoNome: generateUniqueProfileName(
+          draftPerfilObj?.nome || "Perfil",
+          perfisAcesso,
+        ),
         decisaoDescricao: "",
         decisaoErro: "",
       });
@@ -330,19 +408,22 @@ export function useEquipePessoaAcesso({
       const cabecalhoDaChamada = () => cabecalhos();
       let perfilFinal = draftPerfil;
       if (ui.decisaoTipo === "existente") {
-        if (draftProfileType !== "cli") {
+        const somenteModelo = draftProfileType !== "cli";
+        if (somenteModelo) {
           throw new Error(
             "Modelos prontos do sistema não podem ser alterados diretamente. Escolha a opção de criar um novo perfil.",
           );
         }
-        await atualizarPermissoesDoPerfil({
-          perfilId: draftPerfil,
-          permissoes: permissoesDoNivel,
+        const gravacao = {
           fetchHeaders: cabecalhoDaChamada,
-        });
+          permissoes: permissoesDoNivel,
+          perfilId: draftPerfil,
+        };
+        await atualizarPermissoesDoPerfil(gravacao);
       } else {
         const nomeLimpo = ui.decisaoNome.trim();
-        if (!nomeLimpo) throw new Error("Informe o nome do novo perfil de acesso.");
+        if (!nomeLimpo)
+          throw new Error("Informe o nome do novo perfil de acesso.");
         if (isProfileNameDuplicate(nomeLimpo, perfisAcesso)) {
           throw new Error("Já existe um perfil com este nome nesta clínica.");
         }
@@ -356,11 +437,16 @@ export function useEquipePessoaAcesso({
         onPerfilCriado?.(perfilNovo);
         setDraftPerfil(perfilNovo.id);
       }
-      await onSalvarAcesso?.(pessoa, { roleId: draftRole, perfilAcessoId: perfilFinal });
+      await onSalvarAcesso?.(pessoa, {
+        roleId: draftRole,
+        perfilAcessoId: perfilFinal,
+      });
       originalPermissoesRef.current = [...permissoesDoNivel];
       mudarUi({ showDecisao: false });
     } catch (e) {
-      mudarUi({ decisaoErro: e?.message || "Erro ao salvar alterações de acesso." });
+      mudarUi({
+        decisaoErro: e?.message || "Erro ao salvar alterações de acesso.",
+      });
     } finally {
       mudarUi({ salvandoDecisao: false });
     }
@@ -397,7 +483,10 @@ export function useEquipePessoaAcesso({
   useEffect(() => {
     if (!dropdownAberto) return undefined;
     const aoClicar = (e) => {
-      if (profileDropdownRef.current && !profileDropdownRef.current.contains(e.target)) {
+      if (
+        profileDropdownRef.current &&
+        !profileDropdownRef.current.contains(e.target)
+      ) {
         mudarUi({ profileDropdownOpen: false });
       }
     };
@@ -464,13 +553,21 @@ export function useEquipePessoaAcesso({
     // estado de tela da aba Acesso
     abertosAcesso: ui.abertosAcesso,
     alternarModuloAberto: (chave) =>
-      mudarUi((base) => ({ abertosAcesso: { ...base.abertosAcesso, [chave]: !base.abertosAcesso[chave] } })),
+      mudarUi((base) => ({
+        abertosAcesso: {
+          ...base.abertosAcesso,
+          [chave]: !base.abertosAcesso[chave],
+        },
+      })),
     expandedMatrixModuleKey: ui.expandedMatrixModuleKey,
-    setExpandedMatrixModuleKey: (expandedMatrixModuleKey) => mudarUi({ expandedMatrixModuleKey }),
+    setExpandedMatrixModuleKey: (expandedMatrixModuleKey) =>
+      mudarUi({ expandedMatrixModuleKey }),
     isAgendaRnfExpanded: ui.isAgendaRnfExpanded,
-    setIsAgendaRnfExpanded: (isAgendaRnfExpanded) => mudarUi({ isAgendaRnfExpanded }),
+    setIsAgendaRnfExpanded: (isAgendaRnfExpanded) =>
+      mudarUi({ isAgendaRnfExpanded }),
     profileDropdownOpen: ui.profileDropdownOpen,
-    setProfileDropdownOpen: (profileDropdownOpen) => mudarUi({ profileDropdownOpen }),
+    setProfileDropdownOpen: (profileDropdownOpen) =>
+      mudarUi({ profileDropdownOpen }),
     profileDropdownRef,
     showDiffPopover: ui.showDiffPopover,
     abrirDiffPopover,

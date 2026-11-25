@@ -1,6 +1,6 @@
-// Coroa do Dono na ficha (V2): fica dentro do avatar (.av), nao dentro do nome (h2.nm).
+// Coroa do Dono na ficha (V2): fica dentro do avatar (ficha-avatar), nao dentro do nome (ficha-nome).
 import { StrictMode } from "react";
-import { render } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import EquipePessoaCabecalho from "./EquipePessoaCabecalho";
 
@@ -34,15 +34,19 @@ const montar = (dono) =>
   );
 
 describe("EquipePessoaCabecalho: coroa do Dono", () => {
-  it("Dono: .crown dentro de .av e fora do h2.nm", () => {
-    const { container } = montar(true);
-    const coroa = container.querySelectorAll(".crown");
+  it("Dono: coroa dentro do avatar e fora do nome (h2)", () => {
+    montar(true);
+    const coroa = screen.getAllByTestId("ficha-coroa");
     expect(coroa).toHaveLength(1);
-    expect(coroa[0].closest(".av")).not.toBeNull();
-    expect(container.querySelector("h2.nm .crown")).toBeNull();
+    expect(
+      within(screen.getByTestId("ficha-avatar")).getByTestId("ficha-coroa"),
+    ).toBe(coroa[0]);
+    const nome = screen.getByRole("heading", { level: 2, name: "Bruno Silva" });
+    expect(nome).toBe(screen.getByTestId("ficha-nome"));
+    expect(within(nome).queryByTestId("ficha-coroa")).toBeNull();
   });
   it("nao Dono: sem coroa", () => {
-    const { container } = montar(false);
-    expect(container.querySelector(".crown")).toBeNull();
+    montar(false);
+    expect(screen.queryByTestId("ficha-coroa")).toBeNull();
   });
 });

@@ -74,14 +74,19 @@ const perfis = [
   { id: 20, nome: "Profissional", codigo: "PROFISSIONAL_CLINICO" },
 ];
 
+// Procura por data-testid (a matriz nao tem mais classes de CSS proprio).
+const porId = (raiz, id, varios = false) => {
+  const q = `[data-testid="${id}"]`;
+  return varios ? [...raiz.querySelectorAll(q)] : raiz.querySelector(q);
+};
 const txt = (e) => e.textContent.replace(/\s+/g, " ").trim();
 
 // Mesma extração usada para gerar a fixture a partir do HTML capturado.
 function linhasDaMatriz(container) {
   const out = [];
-  container.querySelectorAll(".mod").forEach((m) => {
+  porId(container, "modulo", true).forEach((m) => {
     out.push(
-      `MOD ${txt(m.querySelector(".nm b"))} | ${txt(m.querySelector(".nm .trunc"))}`,
+      `MOD ${txt(porId(m, "modulo-nome"))} | ${txt(porId(m, "modulo-descricao"))}`,
     );
     out.push(
       "  NIVEL " +
@@ -93,15 +98,15 @@ function linhasDaMatriz(container) {
           .join(" / "),
     );
     out.push(
-      `  CNT ${txt(m.querySelector(".cnt"))} | ${m
-        .querySelector(".expand-functions")
+      `  CNT ${txt(porId(m, "modulo-contagem"))} | ${m
+        .querySelector('[data-testid="modulo-expandir"]')
         ?.getAttribute("aria-expanded")}`,
     );
     m.querySelectorAll("section[role=group]").forEach((s) => {
       out.push(
         `  GRUPO ${txt(s.querySelector("[id^=grp-]"))} ${txt(s.children[0].lastElementChild)}`,
       );
-      s.querySelectorAll("label.perm-item").forEach((l) =>
+      porId(s, "funcao-item", true).forEach((l) =>
         out.push(
           `    FN ${l.querySelector("input").checked ? "[x] " : "[ ] "}${txt(l)}`,
         ),
@@ -190,8 +195,11 @@ describe("matriz de funções visível no editor (linhas da captura L0)", () => 
 
   it("ícones dos módulos são lucide (sem o conjunto do protótipo)", async () => {
     const c = await abrirPerfil([]);
-    const icones = c.querySelectorAll(".mod .ic svg");
+    const icones = porId(c, "modulo-icone", true).map((i) =>
+      i.querySelector("svg"),
+    );
     expect(icones.length).toBe(2);
+    icones.forEach((i) => expect(i).not.toBeNull());
     icones.forEach((i) => expect(i.getAttribute("class")).toMatch(/lucide/));
   });
 
@@ -206,5 +214,23 @@ describe("matriz de funções visível no editor (linhas da captura L0)", () => 
       target: { value: "zzzz" },
     });
     expect(screen.getByText(/Nenhuma função com/)).toBeInTheDocument();
+  });
+});
+
+describe("linha de função: altura igual ao antes (38px) em qualquer tela", () => {
+  it("min-h-[38px] e nenhuma variante de altura (toque: ou largura)", async () => {
+    await abrirPerfil([1, 3]);
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /Escolher funções uma a uma/ })[0],
+    );
+    const linhas = screen.getAllByTestId("funcao-item");
+    expect(linhas.length).toBeGreaterThan(0);
+    for (const l of linhas) {
+      const c = (l.getAttribute("class") || "").split(/\s+/);
+      expect(c).toContain("min-h-[38px]");
+      expect(
+        c.filter((k) => /min-h-|(^|:)h-/.test(k) && k.includes(":")),
+      ).toEqual([]);
+    }
   });
 });

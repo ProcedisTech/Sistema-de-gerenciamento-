@@ -20,7 +20,7 @@ const ehPersonalizado = (nome) => /^CST_/i.test(String(nome ?? "").trim());
 const doisDigitos = (n) => String(n).padStart(2, "0");
 
 const comoLista = (resposta) =>
-  Array.isArray(resposta) ? resposta : resposta?.content ?? [];
+  Array.isArray(resposta) ? resposta : (resposta?.content ?? []);
 
 /** Janela da agenda: do começo do período até o último dia do mês de hoje. */
 function janelaDaAgenda(hojeIso, periodo) {
@@ -50,11 +50,17 @@ function useCarga({ ativo, chave, buscar, mensagemDeErro, aoCarregar }) {
     buscar(controle.signal)
       .then((resposta) => {
         if (controle.signal.aborted) return;
-        setEstado({ chave, dados: aoCarregar ? aoCarregar(resposta) : resposta });
+        setEstado({
+          chave,
+          dados: aoCarregar ? aoCarregar(resposta) : resposta,
+        });
       })
       .catch((erro) => {
         if (controle.signal.aborted) return;
-        setEstado({ chave, erro: getApiErrorToastMessage(erro, mensagemDeErro) });
+        setEstado({
+          chave,
+          erro: getApiErrorToastMessage(erro, mensagemDeErro),
+        });
       });
     return () => controle.abort();
     // buscar/aoCarregar mudam a cada render; a chave já resume tudo o que importa.
@@ -66,36 +72,19 @@ function useCarga({ ativo, chave, buscar, mensagemDeErro, aoCarregar }) {
   return [valido, setEstado];
 }
 
-export function MeuPerfilConfigPanel({
-  onBackToHub,
-  onPerfilAtualizado,
-  onNavigateAgenda,
-  onSelectPatient,
-  onDisponibilidadeInvalidate,
-  onEquipeInvalidate,
-}) {
-  const {
-    orgId,
-    roleUserId,
-    roleNome,
-    perfilNome,
-    papel,
-    apareceNaAgenda,
-    permissoes: codigosDoContexto = [],
-    recarregarContextoOrg,
-  } = useOrg();
-  const {
-    isDono,
-    canManageUsers,
-    canSeeAgenda,
-    canSeeConfigPerfil,
-    canSeeConfigAuditoria,
-    canManageBloqueiosAgenda,
-  } = usePapel();
+export function MeuPerfilConfigPanel(props) {
+  const { onBackToHub, onPerfilAtualizado } = props;
+  const { onNavigateAgenda, onSelectPatient } = props;
+  const { onDisponibilidadeInvalidate, onEquipeInvalidate } = props;
+  const contexto = useOrg();
+  const { orgId, roleUserId, papel } = contexto;
+  const acesso = usePapel();
+  const { canSeeAgenda, canManageUsers, canManageBloqueiosAgenda, isDono } =
+    acesso;
   const { hojeIso, fuso } = useAgoraDaClinica(60000);
 
-  const [reload, setReload] = useState(0);
   const [periodo, setPeriodo] = useState("mes");
+  const [reload, setReload] = useState(0);
 
   const escopo = `${orgId}:${roleUserId}`;
   const chaveCadastro = `${escopo}|${reload}`;
@@ -132,6 +121,7 @@ export function MeuPerfilConfigPanel({
   const tentarDeNovo = useCallback(() => setReload((n) => n + 1), []);
 
   const catalogo = useMemo(() => funcoesCarga?.dados ?? [], [funcoesCarga]);
+  const codigosDoContexto = contexto.permissoes;
   const permissoesPerfil = useMemo(() => {
     const ids = catalogo
       .filter((p) => codigosDoContexto.includes(p.codigo))
@@ -140,26 +130,27 @@ export function MeuPerfilConfigPanel({
   }, [catalogo, codigosDoContexto, papel]);
 
   const perfilDoServidor = perfilCarga?.dados ?? null;
-  const pessoa = useMemo(() => {
-    if (!perfilDoServidor) return null;
-    const cargoBruto = perfilDoServidor.cargoNome || roleNome;
-    const nomeBruto = perfilDoServidor.perfilAcessoNome || perfilNome;
-    let nomeDoPerfil = nomeBruto;
-    if (ehPersonalizado(nomeBruto)) {
-      nomeDoPerfil = ehPersonalizado(papel) ? PERFIL_PERSONALIZADO : papel;
-    }
+  // O cadastro do servidor manda; o contexto da organização é a reserva.
+  const montarPessoa = (cadastro) => {
+    const nomePerfil = cadastro.perfilAcessoNome || contexto.perfilNome;
+    let perfilExibido = nomePerfil;
+    if (ehPersonalizado(nomePerfil))
+      perfilExibido = ehPersonalizado(papel) ? PERFIL_PERSONALIZADO : papel;
+    const cargo = cadastro.cargoNome || contexto.roleNome;
     return {
-      ...perfilDoServidor,
+      ...cadastro,
       id: roleUserId,
-      usuarioId: perfilDoServidor.id,
-      roleName: ehPersonalizado(cargoBruto) ? "" : cargoBruto,
+      usuarioId: cadastro.id,
+      roleName: ehPersonalizado(cargo) ? "" : cargo,
       perfilAcessoCodigo: papel,
-      perfilAcessoNome: nomeDoPerfil,
-      apareceNaAgenda: perfilDoServidor.apareceNaAgenda ?? apareceNaAgenda,
+      perfilAcessoNome: perfilExibido,
+      apareceNaAgenda: cadastro.apareceNaAgenda ?? contexto.apareceNaAgenda,
       agendaMultiVer:
-        perfilDoServidor.agendaMultiVer ?? codigosDoContexto.includes("AGENDA_MULTI_VER"),
+        cadastro.agendaMultiVer ??
+        contexto.permissoes.includes("AGENDA_MULTI_VER"),
     };
-  }, [perfilDoServidor, roleNome, perfilNome, papel, roleUserId, apareceNaAgenda, codigosDoContexto]);
+  };
+  const pessoa = perfilDoServidor && montarPessoa(perfilDoServidor);
 
   const aoAtualizarPerfil = (campos) => {
     const novos = { ...campos };
@@ -182,7 +173,10 @@ export function MeuPerfilConfigPanel({
 
   if (perfilCarga?.erro) {
     return (
-      <div role="alert" className="space-y-3 rounded-xl border border-red-200 bg-red-50 p-4">
+      <div
+        role="alert"
+        className="space-y-3 rounded-xl border border-red-200 bg-red-50 p-4"
+      >
         <p className="text-sm font-medium text-red-800">{perfilCarga.erro}</p>
         <button
           type="button"
@@ -198,7 +192,7 @@ export function MeuPerfilConfigPanel({
   if (!pessoa) return carregandoPerfil;
 
   return (
-    <div className="prototype-equipe">
+    <div className="prototype-equipe [&_:where(input:focus-visible)]:outline [&_:where(input:focus-visible)]:outline-2 [&_:where(input:focus-visible)]:outline-offset-2 [&_:where(input:focus-visible)]:outline-[#00a88e] [&_button:focus-visible]:outline [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-[#00a88e]">
       <EquipePessoaView
         key={escopo}
         isSelf
@@ -219,9 +213,10 @@ export function MeuPerfilConfigPanel({
         canManageUsers={canManageUsers}
         canDeleteUsers={false}
         canSeeAgenda={canSeeAgenda}
-        canSeeConfigPerfil={canSeeConfigPerfil}
-        canSeeConfigAuditoria={canSeeConfigAuditoria}
-        canManageDisponibilidade={Boolean(isDono || canManageUsers || canManageBloqueiosAgenda)}
+        canSeeConfigAuditoria={acesso.canSeeConfigAuditoria}
+        canManageDisponibilidade={Boolean(
+          isDono || canManageUsers || canManageBloqueiosAgenda,
+        )}
         onBack={onBackToHub}
         backLabel="Configurações"
         hideBreadcrumb={!onBackToHub}
@@ -231,7 +226,7 @@ export function MeuPerfilConfigPanel({
         onSelectPatient={onSelectPatient}
         onDisponibilidadeInvalidate={onDisponibilidadeInvalidate}
         onEquipeInvalidate={() => {
-          recarregarContextoOrg?.();
+          contexto.recarregarContextoOrg?.();
           onEquipeInvalidate?.();
         }}
         onPerfilAtualizado={aoAtualizarPerfil}

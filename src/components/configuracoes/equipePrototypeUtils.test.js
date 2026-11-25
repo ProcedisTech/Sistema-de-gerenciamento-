@@ -5,54 +5,69 @@ import {
   MODULE_PRIMARY_ROOTS,
   SPECIFIC_PREREQUISITES,
   profileType,
+} from "./equipePrototypeUtils";
+import {
   effectiveProfilePermissions,
   getActiveDependentPermissions,
   getPrerequisitesForPermission,
   getPermissionHierarchyRank,
+} from "./equipePrototypeUtils";
+import {
   sortPermissionsByHierarchy,
   permissionLevel,
   summarizeModules,
   sortPrototypeProfiles,
+} from "./equipePrototypeUtils";
+import {
   generateUniqueProfileName,
   isProfileNameDuplicate,
   catalogFunctionTotal,
   profileFunctionCount,
+} from "./equipePrototypeUtils";
+import {
   sortProfilesByHierarchy,
   compareMembersByHierarchy,
   prunePinnedProfileIds,
   contarPrecisamDeVoce,
-  FUNCOES_PEDEM_SENHA,
 } from "./equipePrototypeUtils";
+import { FUNCOES_PEDEM_SENHA } from "./equipePrototypeUtils";
 
-// Catálogo mínimo para os testes: id sequencial por código.
-function mk(itens) {
-  return itens.map(([codigo, nome, moduloCodigo], i) => ({
-    permissaoId: i + 1,
+// Catálogo mínimo para os testes: o permissaoId é a posição (1, 2, 3...).
+const mk = (itens) =>
+  itens.map(([codigo, nome, moduloCodigo], pos) => ({
     codigo,
     nome,
     moduloCodigo,
+    permissaoId: pos + 1,
   }));
-}
-const idDe = (cat, codigo) => cat.find((p) => p.codigo === codigo).permissaoId;
+const porModulo = (moduloCodigo, linhas) =>
+  mk(
+    linhas.map((linha) => {
+      const [codigo, nome] = linha.split(" = ");
+      return [codigo, nome, moduloCodigo];
+    }),
+  );
+const idDe = (cat, codigo) =>
+  cat.find((item) => item.codigo === codigo).permissaoId;
 const idsDe = (cat, codigos) => codigos.map((c) => idDe(cat, c));
-const codigosDe = (lista) => lista.map((p) => p.codigo);
+const codigosDe = (lista) => lista.map((item) => item.codigo);
 const modulo = (cat, ids, chave) =>
   summarizeModules(cat, ids).find((m) => m.key === chave);
 
-const catPacientes = mk([
-  ["PACIENTE_VER", "Ver pacientes", "Pacientes"],
-  ["PACIENTE_CRIAR", "Criar pacientes", "Pacientes"],
-  ["PACIENTE_EDITAR", "Editar pacientes", "Pacientes"],
-  ["PACIENTE_INATIVAR", "Inativar pacientes", "Pacientes"],
+const catPacientes = porModulo("Pacientes", [
+  "PACIENTE_VER = Ver pacientes",
+  "PACIENTE_CRIAR = Criar pacientes",
+  "PACIENTE_EDITAR = Editar pacientes",
+  "PACIENTE_INATIVAR = Inativar pacientes",
 ]);
 
-const catAgenda = mk([
-  ["AGENDA_VER", "Ver agenda", "Agenda"],
-  ["AGENDA_MULTI_VER", "Ver agenda de todos", "Agenda"],
-  ["AGENDA_CRIAR", "Criar agendamentos", "Agenda"],
-  ["AGENDA_EDITAR", "Editar agendamentos", "Agenda"],
-  ["AGENDA_EXCLUIR", "Excluir agendamentos", "Agenda"],
-  ["AGENDA_FORA_DISP_ENCAIXAR", "Encaixar fora da disponibilidade", "Agenda"],
+const catAgenda = porModulo("Agenda", [
+  "AGENDA_VER = Ver agenda",
+  "AGENDA_MULTI_VER = Ver agenda de todos",
+  "AGENDA_CRIAR = Criar agendamentos",
+  "AGENDA_EDITAR = Editar agendamentos",
+  "AGENDA_EXCLUIR = Excluir agendamentos",
+  "AGENDA_FORA_DISP_ENCAIXAR = Encaixar fora da disponibilidade",
 ]);
 
 describe("perfis: tipo e ordem dos modelos", () => {
@@ -244,39 +259,20 @@ describe("módulos do editor de perfis", () => {
 });
 
 describe("hierarquia de permissões (1 Ver, 2 Criar, 3 Editar/Operar, 4 Excluir/Inativar)", () => {
+  const separar = (texto) => texto.split(" ");
   const tiers = {
-    1: [
-      "AGENDA_VER",
-      "AGENDA_MULTI_VER",
-      "PACIENTE_VER",
-      "ATENDIMENTO_ANAMNESE_VER",
-      "ACESSO_CONFIGURACOES_VER",
-      "AUDITORIA_VER",
-    ],
-    2: [
-      "AGENDA_CRIAR",
-      "PACIENTE_CRIAR",
-      "ACESSO_COLABORADORES_CRIAR",
-      "ANAMNESE_MODELO_CRIAR",
-      "CLINICA_CATALOGO_CRIAR",
-    ],
-    3: [
-      "AGENDA_EDITAR",
-      "PACIENTE_EDITAR",
-      "ATENDIMENTO_PROCEDIMENTO_EXECUTAR",
-      "ATENDIMENTO_ANAMNESE_PREENCHER",
-      "AGENDA_BLOQUEIO_GERENCIAR",
-      "ACESSO_PERMISSOES_ATRIBUIR",
-      "ATENDIMENTO_REALIZAR",
-    ],
-    4: [
-      "AGENDA_EXCLUIR",
-      "PACIENTE_INATIVAR",
-      "ACESSO_COLABORADORES_INATIVAR",
-      "ACESSO_PERFIL_EXCLUIR",
-      "CLINICA_CATALOGO_EXCLUIR",
-      "TERMO_MODELO_EXCLUIR",
-    ],
+    1: separar(
+      "AGENDA_VER AGENDA_MULTI_VER PACIENTE_VER ATENDIMENTO_ANAMNESE_VER ACESSO_CONFIGURACOES_VER AUDITORIA_VER",
+    ),
+    2: separar(
+      "AGENDA_CRIAR PACIENTE_CRIAR ACESSO_COLABORADORES_CRIAR ANAMNESE_MODELO_CRIAR CLINICA_CATALOGO_CRIAR",
+    ),
+    3: separar(
+      "AGENDA_EDITAR PACIENTE_EDITAR ATENDIMENTO_PROCEDIMENTO_EXECUTAR ATENDIMENTO_ANAMNESE_PREENCHER AGENDA_BLOQUEIO_GERENCIAR ACESSO_PERMISSOES_ATRIBUIR ATENDIMENTO_REALIZAR",
+    ),
+    4: separar(
+      "AGENDA_EXCLUIR PACIENTE_INATIVAR ACESSO_COLABORADORES_INATIVAR ACESSO_PERFIL_EXCLUIR CLINICA_CATALOGO_EXCLUIR TERMO_MODELO_EXCLUIR",
+    ),
   };
 
   it.each(
@@ -294,22 +290,17 @@ describe("hierarquia de permissões (1 Ver, 2 Criar, 3 Editar/Operar, 4 Excluir/
   });
 
   it("ordena de forma determinística: Ver no topo, Criar, Editar no meio e Excluir no rodapé", () => {
-    const c = mk([
-      ["AGENDA_EXCLUIR", "Excluir agendamentos", "Agenda"],
-      ["AGENDA_BLOQUEIO_GERENCIAR", "Gerenciar bloqueios", "Agenda"],
-      ["AGENDA_CRIAR", "Criar agendamentos", "Agenda"],
-      ["AGENDA_MULTI_VER", "Ver agenda de todos", "Agenda"],
-      ["AGENDA_EDITAR", "Editar agendamentos", "Agenda"],
-      ["AGENDA_VER", "Ver agenda", "Agenda"],
+    const c = porModulo("Agenda", [
+      "AGENDA_EXCLUIR = Excluir agendamentos",
+      "AGENDA_BLOQUEIO_GERENCIAR = Gerenciar bloqueios",
+      "AGENDA_CRIAR = Criar agendamentos",
+      "AGENDA_MULTI_VER = Ver agenda de todos",
+      "AGENDA_EDITAR = Editar agendamentos",
+      "AGENDA_VER = Ver agenda",
     ]);
-    const esperado = [
-      "AGENDA_VER",
-      "AGENDA_MULTI_VER",
-      "AGENDA_CRIAR",
-      "AGENDA_EDITAR",
-      "AGENDA_BLOQUEIO_GERENCIAR",
-      "AGENDA_EXCLUIR",
-    ];
+    const esperado = separar(
+      "AGENDA_VER AGENDA_MULTI_VER AGENDA_CRIAR AGENDA_EDITAR AGENDA_BLOQUEIO_GERENCIAR AGENDA_EXCLUIR",
+    );
     expect(codigosDe(sortPermissionsByHierarchy(c))).toEqual(esperado);
     expect(codigosDe(sortPermissionsByHierarchy([...c].reverse()))).toEqual(
       esperado,
@@ -318,15 +309,15 @@ describe("hierarquia de permissões (1 Ver, 2 Criar, 3 Editar/Operar, 4 Excluir/
   });
 
   it("Equipe: Excluir e Inativar ficam estritamente no rodapé, depois de Atribuir", () => {
-    const c = mk([
-      ["ACESSO_PERFIL_EXCLUIR", "Excluir perfis", "Acesso"],
-      ["ACESSO_COLABORADORES_INATIVAR", "Inativar colaboradores", "Acesso"],
-      ["ACESSO_PERMISSOES_ATRIBUIR", "Atribuir permissões", "Acesso"],
-      ["ACESSO_PERFIL_EDITAR", "Editar perfis", "Acesso"],
-      ["ACESSO_COLABORADORES_EDITAR", "Editar colaboradores", "Acesso"],
-      ["ACESSO_PERFIL_CRIAR", "Criar perfis", "Acesso"],
-      ["ACESSO_COLABORADORES_CRIAR", "Convidar colaboradores", "Acesso"],
-      ["ACESSO_CONFIGURACOES_VER", "Ver configurações de acesso", "Acesso"],
+    const c = porModulo("Acesso", [
+      "ACESSO_PERFIL_EXCLUIR = Excluir perfis",
+      "ACESSO_COLABORADORES_INATIVAR = Inativar colaboradores",
+      "ACESSO_PERMISSOES_ATRIBUIR = Atribuir permissões",
+      "ACESSO_PERFIL_EDITAR = Editar perfis",
+      "ACESSO_COLABORADORES_EDITAR = Editar colaboradores",
+      "ACESSO_PERFIL_CRIAR = Criar perfis",
+      "ACESSO_COLABORADORES_CRIAR = Convidar colaboradores",
+      "ACESSO_CONFIGURACOES_VER = Ver configurações de acesso",
     ]);
     const ordem = codigosDe(modulo(c, [], "equipe").permissions);
     expect(ordem[0]).toBe("ACESSO_CONFIGURACOES_VER");
@@ -456,28 +447,47 @@ describe("nomes únicos e duplicidade de perfis", () => {
     expect(isProfileNameDuplicate("   ", [{ id: 1, nome: " " }])).toBe(false);
   });
 });
-describe('Onda 1: funcoes, hierarquia e pendencias', () => {
+describe("Onda 1: funcoes, hierarquia e pendencias", () => {
   const cat = [
-    { permissaoId: 'p1', codigo: 'AGENDA_VER', nome: 'Ver', moduloCodigo: 'AGENDA' },
-    { permissaoId: 'p2', codigo: 'AGENDA_CRIAR', nome: 'Criar', moduloCodigo: 'AGENDA' },
-    { permissaoId: 'p3', codigo: 'AGENDA_APARECER', nome: 'Aparecer', moduloCodigo: 'AGENDA' },
+    {
+      permissaoId: "p1",
+      codigo: "AGENDA_VER",
+      nome: "Ver",
+      moduloCodigo: "AGENDA",
+    },
+    {
+      permissaoId: "p2",
+      codigo: "AGENDA_CRIAR",
+      nome: "Criar",
+      moduloCodigo: "AGENDA",
+    },
+    {
+      permissaoId: "p3",
+      codigo: "AGENDA_APARECER",
+      nome: "Aparecer",
+      moduloCodigo: "AGENDA",
+    },
   ];
-  it('total ignora AGENDA_APARECER', () => {
+  it("total ignora AGENDA_APARECER", () => {
     expect(catalogFunctionTotal(cat)).toBe(2);
   });
-  it('contagem do perfil ignora APARECER e id inexistente; Dono mostra o total', () => {
-    expect(profileFunctionCount(['p1', 'p3', 'id-inexistente'], cat)).toBe(1);
+  it("contagem do perfil ignora APARECER e id inexistente; Dono mostra o total", () => {
+    expect(profileFunctionCount(["p1", "p3", "id-inexistente"], cat)).toBe(1);
     expect(profileFunctionCount([], cat, true)).toBe(2);
   });
-  const mk = (n) => Array.from({ length: n }, (_, i) => ({ permissaoId: `x${i}`, codigo: `C_${i}` }));
-  it('perfis: Dono, mais funcoes, empate por nome, sem entrada por ultimo', () => {
+  const mk = (n) =>
+    Array.from({ length: n }, (_, i) => ({
+      permissaoId: `x${i}`,
+      codigo: `C_${i}`,
+    }));
+  it("perfis: Dono, mais funcoes, empate por nome, sem entrada por ultimo", () => {
     const big = mk(10);
     const perfis = [
-      { id: 'w', nome: 'W', codigo: 'W' },
-      { id: 'x', nome: 'X', codigo: 'X' },
-      { id: 'z', nome: 'Z', codigo: 'Z' },
-      { id: 'd', nome: 'Dono', codigo: 'DONO' },
-      { id: 'a', nome: 'Alfa', codigo: 'A' },
+      { id: "w", nome: "W", codigo: "W" },
+      { id: "x", nome: "X", codigo: "X" },
+      { id: "z", nome: "Z", codigo: "Z" },
+      { id: "d", nome: "Dono", codigo: "DONO" },
+      { id: "a", nome: "Alfa", codigo: "A" },
     ];
     const ids = {
       d: [],
@@ -486,53 +496,126 @@ describe('Onda 1: funcoes, hierarquia e pendencias', () => {
       z: big.map((p) => p.permissaoId),
     };
     const out = sortProfilesByHierarchy(perfis, ids, big);
-    expect(out.map((p) => p.nome)).toEqual(['Dono', 'Z', 'Alfa', 'X', 'W']);
-    expect(perfis[0].nome).toBe('W');
+    expect(out.map((p) => p.nome)).toEqual(["Dono", "Z", "Alfa", "X", "W"]);
+    expect(perfis[0].nome).toBe("W");
   });
-  it('dois Donos empatam na hierarquia e caem no nome', () => {
+  it("dois Donos empatam na hierarquia e caem no nome", () => {
     const perfis = [
-      { id: 'c', nome: 'Comum', codigo: 'C' },
-      { id: 'b', nome: 'Dono B', codigo: 'DONO' },
-      { id: 'a', nome: 'Dono A', codigo: 'DONO' },
+      { id: "c", nome: "Comum", codigo: "C" },
+      { id: "b", nome: "Dono B", codigo: "DONO" },
+      { id: "a", nome: "Dono A", codigo: "DONO" },
     ];
-    const out = sortProfilesByHierarchy(perfis, { c: ['x0'] }, [{ permissaoId: 'x0', codigo: 'C_0' }]);
-    expect(out.map((p) => p.nome)).toEqual(['Dono A', 'Dono B', 'Comum']);
+    const out = sortProfilesByHierarchy(perfis, { c: ["x0"] }, [
+      { permissaoId: "x0", codigo: "C_0" },
+    ]);
+    expect(out.map((p) => p.nome)).toEqual(["Dono A", "Dono B", "Comum"]);
   });
-  it('pessoas: sem perfil por ultimo, empate pelo nome', () => {
-    const ordered = [{ id: 'd' }, { id: 'z' }];
+  it("pessoas: sem perfil por ultimo, empate pelo nome", () => {
+    const ordered = [{ id: "d" }, { id: "z" }];
     const cmp = compareMembersByHierarchy(ordered, (m) => m.nome);
     const pessoas = [
-      { nome: 'Ana', perfilAcessoId: null },
-      { nome: 'Zeca', perfilAcessoId: 'd' },
-      { nome: 'Bia', perfilAcessoId: 'z' },
-      { nome: 'Caio', perfilAcessoId: 'd' },
-      { nome: 'Fantasma', perfilAcessoId: 'nao-existe' },
+      { nome: "Ana", perfilAcessoId: null },
+      { nome: "Zeca", perfilAcessoId: "d" },
+      { nome: "Bia", perfilAcessoId: "z" },
+      { nome: "Caio", perfilAcessoId: "d" },
+      { nome: "Fantasma", perfilAcessoId: "nao-existe" },
     ];
-    expect([...pessoas].sort(cmp).map((p) => p.nome)).toEqual(['Caio', 'Zeca', 'Bia', 'Ana', 'Fantasma']);
+    expect([...pessoas].sort(cmp).map((p) => p.nome)).toEqual([
+      "Caio",
+      "Zeca",
+      "Bia",
+      "Ana",
+      "Fantasma",
+    ]);
   });
-  it('prune dos fixados', () => {
-    expect(prunePinnedProfileIds(['a', 'zz'], [{ id: 'a' }])).toEqual(['a']);
-    expect(prunePinnedProfileIds(['a'], [])).toEqual(['a']);
-    expect(prunePinnedProfileIds(null, [{ id: 'a' }])).toBeNull();
+  it("prune dos fixados", () => {
+    expect(prunePinnedProfileIds(["a", "zz"], [{ id: "a" }])).toEqual(["a"]);
+    expect(prunePinnedProfileIds(["a"], [])).toEqual(["a"]);
+    expect(prunePinnedProfileIds(null, [{ id: "a" }])).toBeNull();
   });
-  it('prune dos fixados: valor que nao e lista volta como veio, sem lancar', () => {
-    const perfis = [{ id: 'a' }];
-    expect(prunePinnedProfileIds(['a'], perfis)).toEqual(['a']);
+  it("prune dos fixados: valor que nao e lista volta como veio, sem lancar", () => {
+    const perfis = [{ id: "a" }];
+    expect(prunePinnedProfileIds(["a"], perfis)).toEqual(["a"]);
     expect(() => prunePinnedProfileIds(5, perfis)).not.toThrow();
     expect(prunePinnedProfileIds(5, perfis)).toBe(5);
     expect(() => prunePinnedProfileIds({}, perfis)).not.toThrow();
     expect(prunePinnedProfileIds({}, perfis)).toEqual({});
   });
-  it('contarPrecisamDeVoce: so ativa sem perfil', () => {
+  it("contarPrecisamDeVoce: so ativa sem perfil", () => {
     expect(
       contarPrecisamDeVoce([
         { ativo: true, perfilAcessoId: null },
         { ativo: false, perfilAcessoId: null },
-        { ativo: true, perfilAcessoId: 'p' },
+        { ativo: true, perfilAcessoId: "p" },
       ]),
     ).toBe(1);
   });
-  it('FUNCOES_PEDEM_SENHA tem exatamente as 2', () => {
-    expect([...FUNCOES_PEDEM_SENHA].sort()).toEqual(['ACESSO_COLABORADORES_INATIVAR', 'PACIENTE_INATIVAR']);
+  it("FUNCOES_PEDEM_SENHA tem exatamente as 2", () => {
+    expect([...FUNCOES_PEDEM_SENHA].sort()).toEqual([
+      "ACESSO_COLABORADORES_INATIVAR",
+      "PACIENTE_INATIVAR",
+    ]);
+  });
+});
+
+describe("fachada e bordas (B2-utils)", () => {
+  it("exporta exatamente os mesmos nomes do último commit", async () => {
+    const fachada = await import("./equipePrototypeUtils");
+    expect(Object.keys(fachada).sort()).toEqual(
+      [
+        "PROTOTYPE_OPERATIONAL_CODES",
+        "PROTOTYPE_MODULES",
+        "PRESETS_PERFIS",
+        "PROTOTYPE_ROOT_CODES",
+        "MODULE_PRIMARY_ROOTS",
+        "SPECIFIC_PREREQUISITES",
+        "moduleKey",
+        "profileType",
+        "effectiveProfilePermissions",
+        "getActiveDependentPermissions",
+        "getPrerequisitesForPermission",
+        "getPermissionHierarchyRank",
+        "sortPermissionsByHierarchy",
+        "permissionLevel",
+        "getVisualModuleKey",
+        "summarizeModules",
+        "sortPrototypeProfiles",
+        "generateUniqueProfileName",
+        "isProfileNameDuplicate",
+        "FUNCOES_PEDEM_SENHA",
+        "catalogFunctionTotal",
+        "profileFunctionCount",
+        "sortProfilesByHierarchy",
+        "compareMembersByHierarchy",
+        "prunePinnedProfileIds",
+        "contarPrecisamDeVoce",
+      ].sort(),
+    );
+  });
+
+  it("entradas nulas: contagens zeram e a lista vazia de equipe não pende", () => {
+    expect(catalogFunctionTotal(null)).toBe(0);
+    expect(catalogFunctionTotal(undefined)).toBe(0);
+    expect(profileFunctionCount(null, null)).toBe(0);
+    expect(
+      profileFunctionCount(undefined, [{ permissaoId: "p1", codigo: "X" }]),
+    ).toBe(0);
+    expect(
+      profileFunctionCount(null, [{ permissaoId: "p1", codigo: "X" }], true),
+    ).toBe(1);
+    expect(contarPrecisamDeVoce(null)).toBe(0);
+    expect(contarPrecisamDeVoce(undefined)).toBe(0);
+  });
+
+  it("id repetido no perfil conta duas vezes, como antes", () => {
+    expect(
+      profileFunctionCount(["p1", "p1"], [{ permissaoId: "p1", codigo: "X" }]),
+    ).toBe(2);
+  });
+
+  it("prune: lista de fixados vazia ou sem perfis volta como veio", () => {
+    expect(prunePinnedProfileIds(["a"], [])).toEqual(["a"]);
+    expect(prunePinnedProfileIds(["a"], null)).toEqual(["a"]);
+    expect(prunePinnedProfileIds([1, "2"], [{ id: "1" }])).toEqual([1]);
   });
 });

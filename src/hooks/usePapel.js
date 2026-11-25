@@ -10,20 +10,19 @@ import {
 export { PERMISSOES, PERFIS_ACESSO, PESOS_PERFIL };
 
 /** Cálculo puro (sem hooks): usePapel e navGrupos.menuParaFuncoes usam a mesma regra. */
-export function papelDe({ papel, permissoes = [], roleUserId = '' } = {}) {
+export function papelDe({ papel, permissoes = [], roleUserId = "" } = {}) {
   const identidade = identidadePapel(papel);
-  const { isAtLeast, ...flags } = identidade;
-  return {
-    papel,
-    roleUserId,
+  const capacidades = capacidadesPapel({
     permissoes,
-    PERMISSOES,
-    PERFIS_ACESSO,
-    isAtLeast,
-    ...flags,
-    ...capacidadesPapel({ permissoes, roleUserId, papel, identidade }),
-  };
+    roleUserId,
+    papel,
+    identidade,
+  });
+  return Object.assign(
+    { papel, roleUserId, permissoes, PERMISSOES, PERFIS_ACESSO },
+    identidade,
+    capacidades,
+  );
 }
-export function usePapel() {
-  return papelDe(useOrg());
-}
+
+export const usePapel = () => papelDe(useOrg());

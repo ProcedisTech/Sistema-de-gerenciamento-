@@ -208,10 +208,10 @@ describe("AuditoriaDetailsModal - detalhe do registro", () => {
 
   it("clique no fundo fecha, clique dentro não; botões X e rodapé fecham", async () => {
     const user = userEvent.setup();
-    const { onClose, container } = mostrar(base);
+    const { onClose } = mostrar(base);
     await user.click(screen.getByRole("dialog"));
     expect(onClose).not.toHaveBeenCalled();
-    fireEvent.click(container.querySelector(".prototype-auditoria-overlay"));
+    fireEvent.click(screen.getByTestId("auditoria-overlay"));
     expect(onClose).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole("button", { name: "Fechar" }));
     await user.click(screen.getByRole("button", { name: "Fechar detalhes" }));

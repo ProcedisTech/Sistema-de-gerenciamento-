@@ -1,40 +1,47 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PerfilProfissionalPanel } from "./PerfilProfissionalPanel";
 
-const mocks = vi.hoisted(() => ({
-  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
-  buscar: vi.fn(),
-  atualizar: vi.fn(),
-  uploadFoto: vi.fn(),
-  buscarAssinatura: vi.fn(),
-  salvarAssinatura: vi.fn(),
+const api = vi.hoisted(() => ({
+  aviso: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
+  ler: vi.fn(),
+  gravar: vi.fn(),
+  enviarFoto: vi.fn(),
+  lerAssinatura: vi.fn(),
+  gravarAssinatura: vi.fn(),
 }));
 
-vi.mock("../../services/api", () => ({
-  perfilApi: {
-    buscar: (...args) => mocks.buscar(...args),
-    atualizar: (...args) => mocks.atualizar(...args),
-    uploadFoto: (...args) => mocks.uploadFoto(...args),
-    buscarAssinatura: (...args) => mocks.buscarAssinatura(...args),
-    salvarAssinatura: (...args) => mocks.salvarAssinatura(...args),
-  },
-  getApiErrorToastMessage: (erro, padrao) => erro?.message || padrao,
-}));
+vi.mock("../../services/api", () => {
+  const ponte =
+    (nome) =>
+    (...argumentos) =>
+      api[nome](...argumentos);
+  return {
+    perfilApi: {
+      buscar: ponte("ler"),
+      atualizar: ponte("gravar"),
+      uploadFoto: ponte("enviarFoto"),
+      buscarAssinatura: ponte("lerAssinatura"),
+      salvarAssinatura: ponte("gravarAssinatura"),
+    },
+    getApiErrorToastMessage: (falha, reserva) => falha?.message || reserva,
+  };
+});
 
-vi.mock("../../contexts/useToast.js", () => ({ useToast: () => mocks.toast }));
+vi.mock("../../contexts/useToast.js", () => ({ useToast: () => api.aviso }));
 
 vi.mock("../hooks/useFusoClinica.js", () => ({
-  useFusoClinica: () => ({ fuso: "America/Sao_Paulo", pronto: true }),
+  useFusoClinica: () => ({ pronto: true, fuso: "America/Sao_Paulo" }),
 }));
 
 vi.mock("../../hooks/useEstadosCivis.js", () => ({
   useEstadosCivis: () => ({
-    estadosCivis: [{ id: "civil", nome: "Solteiro(a)" }],
-    loading: false,
-    error: null,
     reload: vi.fn(),
+    error: undefined,
+    loading: false,
+    estadosCivis: [{ nome: "Solteiro(a)", id: "civil" }],
   }),
 }));
 
@@ -42,145 +49,223 @@ vi.mock("../journey/Step4LGPD.jsx", () => ({
   SignatureFullscreenModal: () => null,
 }));
 
-const PERFIL = {
-  id: "user-id",
-  nomeCompleto: "Maria Souza",
-  apelido: "Maria",
-  telefone: "11988887777",
-  fotoUrl: null,
-  statusPresenca: "online",
-  cpf: "529.982.247-25",
-  dataNascimento: "1990-05-15",
-  estadoCivilId: "civil",
-  cep: "01310000",
-  logradouro: "Avenida Paulista",
-  numero: "1000",
-  complemento: "",
-  bairro: "Bela Vista",
-  cidade: "São Paulo",
-  uf: "SP",
-};
+const PERFIL = Object.fromEntries([
+  ["id", "user-id"],
+  ["nomeCompleto", "Maria Souza"],
+  ["apelido", "Maria"],
+  ["telefone", "11988887777"],
+  ["fotoUrl", null],
+  ["statusPresenca", "online"],
+  ["cpf", "529.982.247-25"],
+  ["dataNascimento", "1990-05-15"],
+  ["estadoCivilId", "civil"],
+  ["cep", "01310000"],
+  ["logradouro", "Avenida Paulista"],
+  ["numero", "1000"],
+  ["complemento", ""],
+  ["bairro", "Bela Vista"],
+  ["cidade", "São Paulo"],
+  ["uf", "SP"],
+]);
 
-const campo = (nome) => screen.getByLabelText(new RegExp(`^${nome}`));
-const esperarCampo = (nome) => screen.findByLabelText(new RegExp(`^${nome}`));
+const porRotulo = (texto) => new RegExp(`^${texto}`);
+const campo = (texto) => screen.getByLabelText(porRotulo(texto));
+const aguardarCampo = (texto) => screen.findByLabelText(porRotulo(texto));
+const clicarSalvar = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+const pressionado = (nome) =>
+  screen.getByRole("button", { name: nome }).getAttribute("aria-pressed");
+
+const midiaFalsa = (media) => ({
+  media,
+  matches: !1,
+  addEventListener() {},
+  removeEventListener() {},
+});
 
 beforeEach(() => {
-  Object.defineProperty(window, "matchMedia", {
-    writable: true,
-    value: vi.fn().mockImplementation((query) => ({
-      matches: false,
-      media: query,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    })),
-  });
-  mocks.buscar.mockReset().mockResolvedValue(PERFIL);
-  mocks.atualizar.mockReset().mockImplementation(async (corpo) => ({ ...corpo, id: "user-id" }));
-  mocks.buscarAssinatura.mockReset().mockResolvedValue({ assinaturaPadrao: null });
-  mocks.salvarAssinatura.mockReset().mockResolvedValue({});
-  mocks.uploadFoto.mockReset();
+  window.matchMedia = vi.fn(midiaFalsa);
+  api.ler.mockReset().mockResolvedValue(PERFIL);
+  api.gravar
+    .mockReset()
+    .mockImplementation(async (enviado) => ({ id: "user-id", ...enviado }));
+  api.lerAssinatura.mockReset().mockResolvedValue({ assinaturaPadrao: null });
+  api.gravarAssinatura.mockReset().mockResolvedValue({});
+  api.enviarFoto.mockReset();
   vi.stubGlobal("fetch", vi.fn());
 });
 
+afterEach(cleanup);
 afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
   vi.unstubAllGlobals();
+  vi.clearAllMocks();
 });
 
 describe("PerfilProfissionalPanel", () => {
   it("carrega o perfil próprio e preenche o formulário", async () => {
     render(<PerfilProfissionalPanel modal />);
 
-    expect(await esperarCampo("Nome completo")).toHaveValue("Maria Souza");
+    expect(await aguardarCampo("Nome completo")).toHaveValue("Maria Souza");
     expect(campo("Telefone / WhatsApp")).toHaveValue("(11) 98888-7777");
     expect(campo("CPF")).toHaveValue("529.982.247-25");
     expect(campo("Data de nascimento")).toHaveValue("15/05/1990");
     expect(screen.getByText(/^\d+ anos$/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Online" })).toHaveAttribute("aria-pressed", "true");
-    expect(mocks.buscar).toHaveBeenCalledTimes(1);
-    expect(mocks.buscarAssinatura).toHaveBeenCalledTimes(1);
+    expect(pressionado("Online")).toBe("true");
+    expect(api.ler).toHaveBeenCalledTimes(1);
+    expect(api.lerAssinatura).toHaveBeenCalledTimes(1);
   });
 
   it("barra o salvamento sem os obrigatórios e mostra um aviso por campo", async () => {
     render(<PerfilProfissionalPanel modal />);
-    fireEvent.change(await esperarCampo("Nome completo"), { target: { value: "  " } });
+    const nome = await aguardarCampo("Nome completo");
+    fireEvent.change(nome, { target: { value: "  " } });
     fireEvent.change(campo("Telefone / WhatsApp"), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    clicarSalvar();
 
-    expect(await screen.findByText("Nome é obrigatório.")).toBeInTheDocument();
-    expect(screen.getByText("Telefone é obrigatório.")).toBeInTheDocument();
-    expect(campo("Nome completo")).toHaveAttribute("aria-invalid", "true");
-    expect(mocks.atualizar).not.toHaveBeenCalled();
+    expect(await screen.findByText("Nome é obrigatório.")).toBeVisible();
+    expect(screen.getByText("Telefone é obrigatório.")).toBeVisible();
+    expect(nome).toHaveAttribute("aria-invalid", "true");
+    expect(api.gravar).not.toHaveBeenCalled();
   });
 
   it("salva com os textos aparados, só dígitos e avisa o pai com a resposta do servidor", async () => {
-    const onPerfilAtualizado = vi.fn();
-    render(<PerfilProfissionalPanel modal onPerfilAtualizado={onPerfilAtualizado} />);
-    fireEvent.change(await esperarCampo("Nome completo"), { target: { value: "  Maria Silva  " } });
-    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    const avisarPai = vi.fn();
+    render(<PerfilProfissionalPanel onPerfilAtualizado={avisarPai} modal />);
+    fireEvent.change(await aguardarCampo("Nome completo"), {
+      target: { value: "  Maria Silva  " },
+    });
+    clicarSalvar();
 
-    await waitFor(() => expect(mocks.atualizar).toHaveBeenCalledTimes(1));
-    expect(mocks.atualizar.mock.calls[0][0]).toMatchObject({
+    await waitFor(() => expect(api.gravar).toHaveBeenCalledTimes(1));
+    expect(api.gravar.mock.calls[0][0]).toMatchObject({
+      statusPresenca: "online",
+      cep: "01310000",
       nomeCompleto: "Maria Silva",
+      estadoCivilId: "civil",
       telefone: "11988887777",
+      dataNascimento: "1990-05-15",
       cpf: "52998224725",
+    });
+    await waitFor(() => expect(avisarPai).toHaveBeenCalledTimes(1));
+    expect(avisarPai.mock.calls[0][0]).toMatchObject({
+      nomeCompleto: "Maria Silva",
+      id: "user-id",
+    });
+    expect(api.aviso.success).toHaveBeenCalledWith("Perfil salvo com sucesso.");
+    expect(api.ler).toHaveBeenCalledTimes(1);
+  });
+
+  it("salva o endereço com cada campo aparado e o CEP só com dígitos (corpo exato)", async () => {
+    api.ler.mockResolvedValue({ ...PERFIL, cep: "01310-000" });
+    render(<PerfilProfissionalPanel modal />);
+    await aguardarCampo("Nome completo");
+    expect(campo("Estado civil")).toHaveValue("civil");
+    const preencher = (parte, value) =>
+      fireEvent.change(document.getElementById(`patient-endereco-${parte}`), {
+        target: { value },
+      });
+    const sujos = {
+      logradouro: "  Avenida Paulista ",
+      numero: " 1000 ",
+      complemento: "  Sala 2 ",
+      bairro: " Bela Vista  ",
+      cidade: " São Paulo ",
+      uf: "SP",
+    };
+    Object.entries(sujos).forEach(([parte, valor]) => preencher(parte, valor));
+    clicarSalvar();
+
+    await waitFor(() => expect(api.gravar).toHaveBeenCalledTimes(1));
+    expect(api.gravar.mock.calls[0][0]).toEqual({
+      uf: "SP",
+      cidade: "São Paulo",
+      bairro: "Bela Vista",
+      complemento: "Sala 2",
+      numero: "1000",
+      logradouro: "Avenida Paulista",
+      cep: "01310000",
+      cpf: "52998224725",
+      fotoUrl: "",
+      apelido: "Maria",
+      telefone: "11988887777",
+      nomeCompleto: "Maria Souza",
       dataNascimento: "1990-05-15",
       estadoCivilId: "civil",
-      cep: "01310000",
       statusPresenca: "online",
     });
-    await waitFor(() => expect(onPerfilAtualizado).toHaveBeenCalledTimes(1));
-    expect(onPerfilAtualizado.mock.calls[0][0]).toMatchObject({ id: "user-id", nomeCompleto: "Maria Silva" });
-    expect(mocks.toast.success).toHaveBeenCalledWith("Perfil salvo com sucesso.");
-    expect(mocks.buscar).toHaveBeenCalledTimes(1);
+  });
+
+  it("sem estado civil, o rótulo aponta para o seletor e o erro some ao escolher", async () => {
+    api.ler.mockResolvedValue({ ...PERFIL, estadoCivilId: "" });
+    render(<PerfilProfissionalPanel modal />);
+    await aguardarCampo("Nome completo");
+    clicarSalvar();
+    expect(
+      await screen.findByText("Estado civil é obrigatório."),
+    ).toBeVisible();
+    expect(api.gravar).not.toHaveBeenCalled();
+    fireEvent.change(campo("Estado civil"), { target: { value: "civil" } });
+    expect(screen.queryByText("Estado civil é obrigatório.")).toBeNull();
   });
 
   it("fora do modo janela, recarrega o perfil em silêncio depois de salvar", async () => {
     render(<PerfilProfissionalPanel />);
-    await esperarCampo("Nome completo");
-    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await aguardarCampo("Nome completo");
+    clicarSalvar();
 
-    await waitFor(() => expect(mocks.atualizar).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(mocks.buscar).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.gravar).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.ler).toHaveBeenCalledTimes(2));
   });
 
   it("409 vira aviso de CPF repetido e destaca o campo", async () => {
-    mocks.atualizar.mockRejectedValue(Object.assign(new Error("qualquer"), { status: 409 }));
+    const duplicado = new Error("qualquer");
+    duplicado.status = 409;
+    api.gravar.mockRejectedValue(duplicado);
     render(<PerfilProfissionalPanel modal />);
-    await esperarCampo("Nome completo");
-    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await aguardarCampo("Nome completo");
+    clicarSalvar();
 
-    expect(await screen.findByText("Já existe um usuário cadastrado com este CPF.")).toBeInTheDocument();
-    expect(mocks.toast.error).toHaveBeenCalledWith("Já existe um usuário cadastrado com este CPF.");
+    expect(
+      await screen.findByText("Já existe um usuário cadastrado com este CPF."),
+    ).toBeInTheDocument();
+    expect(api.aviso.error).toHaveBeenCalledWith(
+      "Já existe um usuário cadastrado com este CPF.",
+    );
     expect(campo("CPF")).toBeEnabled();
     expect(campo("CPF")).toHaveAttribute("aria-invalid", "true");
   });
 
   it("status de presença desconhecido vira offline", async () => {
-    mocks.buscar.mockResolvedValue({ ...PERFIL, statusPresenca: "ausente" });
+    api.ler.mockResolvedValue({ ...PERFIL, statusPresenca: "ausente" });
     render(<PerfilProfissionalPanel modal />);
-    await esperarCampo("Nome completo");
+    await aguardarCampo("Nome completo");
 
-    expect(screen.getByRole("button", { name: "Offline" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Online" })).toHaveAttribute("aria-pressed", "false");
+    expect(pressionado("Offline")).toBe("true");
+    expect(pressionado("Online")).toBe("false");
   });
 
   it("para outra pessoa mostra os dados recebidos sem consultar o servidor", async () => {
+    const pessoa = {
+      perfilAcessoNome: "Clínico",
+      roleName: "médica",
+      nomeCompleto: "Dra. Camila",
+      id: "r1",
+    };
     render(
       <PerfilProfissionalPanel
         modal
-        readOnly
-        isSelf={false}
-        colaborador={{ id: "r1", nomeCompleto: "Dra. Camila", roleName: "médica", perfilAcessoNome: "Clínico" }}
+        {...{ readOnly: true, isSelf: false }}
+        colaborador={pessoa}
       />,
     );
 
-    expect(await esperarCampo("Nome completo")).toHaveValue("Dra. Camila");
+    expect(await aguardarCampo("Nome completo")).toHaveValue("Dra. Camila");
     expect(screen.getByText("Médica")).toBeInTheDocument();
-    expect(mocks.buscar).not.toHaveBeenCalled();
-    expect(mocks.buscarAssinatura).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Salvar alterações" })).not.toBeInTheDocument();
+    expect(api.ler).not.toHaveBeenCalled();
+    expect(api.lerAssinatura).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: "Salvar alterações" }),
+    ).toBeNull();
   });
 
   it("monta dentro de React.StrictMode e carrega uma vez por montagem efetiva", async () => {
@@ -190,8 +275,8 @@ describe("PerfilProfissionalPanel", () => {
       </React.StrictMode>,
     );
 
-    expect(await esperarCampo("Nome completo")).toHaveValue("Maria Souza");
-    expect(mocks.buscar).toHaveBeenCalledTimes(1);
-    expect(mocks.buscarAssinatura).toHaveBeenCalledTimes(1);
+    expect(await aguardarCampo("Nome completo")).toHaveValue("Maria Souza");
+    expect(api.ler).toHaveBeenCalledTimes(1);
+    expect(api.lerAssinatura).toHaveBeenCalledTimes(1);
   });
 });

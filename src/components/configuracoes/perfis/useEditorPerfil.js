@@ -77,20 +77,16 @@ const rascunhoNovo = {
   original: { ids: VAZIO, nome: "", descricao: "" },
 };
 
-export function useEditorPerfil({
-  perfisAcesso = VAZIO,
-  permissoes = VAZIO,
-  usuarios = VAZIO,
-  onReload,
-  fetchHeaders,
-  perfilParaAbrir,
-  onPerfilParaAbrirConsumido,
-  criarNovoNonce = 0,
-  canEdit = false,
-  onBack,
-  onSaved,
-  onDirtyChange,
-} = {}) {
+const padraoSe = (v, padrao) => (v === undefined ? padrao : v);
+
+export function useEditorPerfil(opcoes = {}) {
+  const perfisAcesso = padraoSe(opcoes.perfisAcesso, VAZIO);
+  const permissoes = padraoSe(opcoes.permissoes, VAZIO);
+  const usuarios = padraoSe(opcoes.usuarios, VAZIO);
+  const criarNovoNonce = padraoSe(opcoes.criarNovoNonce, 0);
+  const canEdit = padraoSe(opcoes.canEdit, false);
+  const { onReload, fetchHeaders, perfilParaAbrir } = opcoes;
+  const { onPerfilParaAbrirConsumido, onBack, onSaved, onDirtyChange } = opcoes;
   const toast = useToast();
   const [rascunho, setRascunho] = useState(rascunhoNovo);
   const [base, setBase] = useState("BRANCO");
@@ -234,20 +230,21 @@ export function useEditorPerfil({
     [buscarIds, comAparecer],
   );
 
+  // Pedido do pai: "<id>" abre o perfil, "copy:<id>" abre uma cópia. Sem o perfil na lista, o pedido espera.
   useEffect(() => {
-    if (!canEdit || !perfilParaAbrir) return;
-    const texto = String(perfilParaAbrir);
-    if (abertoPara.current === texto) return;
-    const copia = texto.startsWith("copy:");
-    const id = copia ? texto.slice(5) : texto;
-    const alvo = perfisAcesso.find((p) => String(p.id) === id);
-    if (!alvo) return; // ainda não chegou: não consome o pedido
-    abertoPara.current = texto;
-    if (alvo.codigo !== "DONO") abrir(alvo, copia);
+    if (!perfilParaAbrir || !canEdit || abertoPara.current === perfilParaAbrir)
+      return;
+    const pedido = String(perfilParaAbrir);
+    const querCopia = pedido.startsWith("copy:");
+    const idPedido = querCopia ? pedido.slice("copy:".length) : pedido;
+    const alvo = perfisAcesso.find((p) => String(p.id) === idPedido);
+    if (!alvo) return;
+    abertoPara.current = perfilParaAbrir;
+    if (alvo.codigo !== "DONO") abrir(alvo, querCopia);
     onPerfilParaAbrirConsumido?.();
   }, [
-    canEdit,
     perfilParaAbrir,
+    canEdit,
     perfisAcesso,
     abrir,
     onPerfilParaAbrirConsumido,
@@ -562,50 +559,53 @@ export function useEditorPerfil({
     setModal("salvar");
   };
 
+  // Envia o perfil e depois as permissões. Devolve null quando já avisou o erro e a gravação para.
+  const enviarPerfil = async (modo, corpoPerfil) => {
+    // A cópia já criada só vale para "novo"; "atualizar" sempre mira o perfil aberto.
+    const reaproveitado = modo === "novo" ? criadoRef.current : null;
+    const metodo = reaproveitado || modo === "atualizar" ? "PUT" : "POST";
+    const caminho =
+      metodo === "POST"
+        ? "perfis-acesso"
+        : `perfis-acesso/${reaproveitado ? reaproveitado.id : perfil.id}`;
+    const resPerfil = await chamar(caminho, metodo, corpoPerfil);
+    if (!resPerfil.ok) {
+      toast.error(
+        (await lerErro(resPerfil)) ||
+          (modo === "novo" && !reaproveitado
+            ? "Erro ao criar perfil."
+            : "Erro ao atualizar perfil."),
+      );
+      return null;
+    }
+    // 200/204 sem corpo não é falha: cai no perfil reaproveitado ou no aberto.
+    const devolvido =
+      (await resPerfil.json().catch(() => null)) ?? reaproveitado ?? perfil;
+    const idGravado = devolvido?.id ?? reaproveitado?.id ?? perfil?.id;
+    if (modo === "novo") criadoRef.current = { id: idGravado };
+    const resPerms = await chamar(
+      `perfis-acesso/${idGravado}/permissoes`,
+      "PUT",
+      ids,
+    );
+    return {
+      devolvido,
+      permissoesOk: resPerms.ok,
+      erroPermissoes: resPerms.ok ? null : await lerErro(resPerms),
+    };
+  };
+
   const gravar = async (modo, corpoPerfil) => {
     setSalvando(true);
     let resultado = null;
     try {
-      const jaCriado = modo === "novo" ? criadoRef.current : null;
-      const res = jaCriado
-        ? await chamar(
-            `perfis-acesso/${jaCriado.devolvido.id}`,
-            "PUT",
-            corpoPerfil,
-          )
-        : modo === "novo"
-          ? await chamar("perfis-acesso", "POST", corpoPerfil)
-          : await chamar(`perfis-acesso/${perfil.id}`, "PUT", corpoPerfil);
-      if (!res.ok) {
-        const detalhe = await lerErro(res);
-        toast.error(
-          detalhe ||
-            (modo === "novo" && !jaCriado
-              ? "Erro ao criar perfil."
-              : "Erro ao atualizar perfil."),
-        );
-        return;
-      }
-      const devolvido =
-        (await res.json().catch(() => null)) || jaCriado?.devolvido || perfil;
-      const idFinal = modo === "novo" ? devolvido?.id : perfil.id;
-      if (modo === "novo") criadoRef.current = { devolvido };
-      const resPerm = await chamar(
-        `perfis-acesso/${idFinal}/permissoes`,
-        "PUT",
-        ids,
-      );
-      resultado = {
-        devolvido,
-        permissoesOk: resPerm.ok,
-        erroPermissoes: resPerm.ok ? "" : await lerErro(resPerm),
-      };
+      resultado = await enviarPerfil(modo, corpoPerfil);
     } catch {
       toast.error("Falha de rede ao salvar perfil.");
-      return;
     } finally {
       setSalvando(false);
     }
+    if (!resultado) return;
     setModal(null);
     if (resultado.permissoesOk) criadoRef.current = null;
     if (!resultado.permissoesOk) {

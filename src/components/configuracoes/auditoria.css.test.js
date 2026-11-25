@@ -1,51 +1,69 @@
-import { describe, it, expect } from "vitest";
+import { createElement as h, StrictMode } from "react";
+import { describe, it, expect, vi } from "vitest";
+import { render } from "@testing-library/react";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { AuditoriaDetailsModal } from "./AuditoriaDetailsModal";
 
+vi.mock("../hooks/useFusoClinica", () => ({
+  useFusoClinica: () => ({ fuso: "America/Sao_Paulo" }),
+}));
+
+// O auditoria.css saiu: a garantia migrou para o DOM renderizado (nenhuma classe
+// herdada do css sem regra, nenhuma classe generica vazando) e para a ausencia de import de .css.
 const dir = path.dirname(fileURLToPath(import.meta.url));
-const cssPath =
-  import.meta.env.VITE_AUDITORIA_CSS_PATH || path.join(dir, "auditoria.css");
-const css = fs.readFileSync(cssPath, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-const jsx = ["AuditoriaView.jsx", "AuditoriaDetailsModal.jsx"]
-  .map((f) => fs.readFileSync(path.join(dir, f), "utf8"))
-  .join("\n");
+const registro = {
+  id: "a1",
+  criadoEm: "2026-10-01T00:30:00Z",
+  nomeUsuario: "Pessoa A",
+  acao: "PACIENTE_EDITAR",
+  entidade: "PACIENTE",
+  suspeito: true,
+  motivoSuspeita: "Fora do horário",
+  dadosAntigos: '{"nome":"Antes","ativo":false}',
+  dadosNovos: '{"nome":"Depois","ativo":true}',
+};
+const relatorio = {
+  clinica: { nomeFantasia: "Clínica Aurora", cnpj: "11222333000181" },
+  rows: [registro],
+  suspeitas: false,
+  ordem: "desc",
+  exportar: vi.fn(),
+  exportando: false,
+  limite: "",
+};
+// Classes do css antigo (generica ou audit-*) que nao tem mais regra alguma.
+const LEGADAS =
+  /^(box|inp|btn-p|btn-s|hint|empty|alert|suspect|dot|prototype-(?!icon$)[\w-]+|audit-(?!report-overlay$)[\w-]+)$/;
 
-// Seletores = texto antes de cada "{" que nao seja at-rule nem passo de keyframes.
-const seletores = [...css.matchAll(/([^{}]+)\{/g)]
-  .map((m) => m[1].trim())
-  .filter(
-    (s) =>
-      s &&
-      !s.startsWith("@") &&
-      !/^(from|to|[\d.]+%)(\s*,\s*(from|to|[\d.]+%))*$/.test(s),
-  )
-  .flatMap((s) => s.split(",").map((x) => x.trim()));
+const classesDe = (props) => {
+  const { container } = render(
+    h(
+      StrictMode,
+      null,
+      h(AuditoriaDetailsModal, { onClose: vi.fn(), ...props }),
+    ),
+  );
+  return [...container.querySelectorAll("[class]")].flatMap((el) =>
+    [...el.classList].map((c) => ({ c, tag: el.tagName })),
+  );
+};
 
-describe("auditoria.css", () => {
-  it("toda classe audit-* usada em className tem regra no css", () => {
-    const usadas = new Set();
-    for (const m of jsx.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})/g)) {
-      for (const t of (m[1] ?? m[2]).matchAll(/\baudit-[a-z0-9-]+/g))
-        usadas.add(t[0]);
-    }
-    expect(usadas.size).toBeGreaterThan(20);
-    const todos = seletores.join(" | ");
-    // ganchos de marcacao sem regra propria (os filhos tem classes audit-* proprias)
-    const ganchos = ["audit-field-search", "audit-detail", "audit-diff"];
-    usadas.forEach((c) => ganchos.includes(c) && usadas.delete(c));
-    const semRegra = [...usadas].filter(
-      (c) => !new RegExp(String.raw`\.${c}(?![\w-])`).test(todos),
-    );
-    expect(semRegra).toEqual([]);
+describe("auditoria sem auditoria.css", () => {
+  it("detalhe e relatorio renderizados nao usam classe herdada do css (so o gancho audit-report-overlay)", () => {
+    const todas = [
+      ...classesDe({ registro }),
+      ...classesDe({ relatorio, registro }),
+    ];
+    expect(todas.length).toBeGreaterThan(20);
+    expect(todas.filter(({ c }) => LEGADAS.test(c))).toEqual([]);
   });
 
-  it("classe generica so aparece escopada sob .prototype-auditoria[-overlay]", () => {
-    // escopo valido: comeca em .prototype-auditoria[-overlay] ou em uma classe audit-* (unica da tela)
-    const vazados = seletores.filter(
-      (s) =>
-        !/^\.(prototype-auditoria(-overlay)?|audit-[\w-]+)(?![\w-])/.test(s),
-    );
-    expect(vazados).toEqual([]);
+  it("nenhum componente da tela importa .css", () => {
+    for (const f of ["AuditoriaView.jsx", "AuditoriaDetailsModal.jsx"]) {
+      const src = fs.readFileSync(path.join(dir, f), "utf8");
+      expect(src).not.toMatch(/import\s+["'][^"']*\.css["']/);
+    }
   });
 });

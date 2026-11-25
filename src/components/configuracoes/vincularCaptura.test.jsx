@@ -4,18 +4,17 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { VincularMembrosAoPerfilModal } from "./VincularMembrosAoPerfilModal";
 
-const mocks = vi.hoisted(() => ({
-  update: vi.fn(),
-  toast: { success: vi.fn(), error: vi.fn() },
+const dublês = vi.hoisted(() => ({
+  gravarVinculo: vi.fn(),
+  aviso: { success: vi.fn(), error: vi.fn() },
 }));
 
 vi.mock("../../services/api", () => ({
-  equipeApi: { update: (...args) => mocks.update(...args) },
-  getApiErrorToastMessage: (e, fallback) => e?.message || fallback,
+  equipeApi: { update: (...a) => dublês.gravarVinculo(...a) },
+  getApiErrorToastMessage: (err, padrao) => err?.message || padrao,
 }));
-
 vi.mock("../../contexts/useToast.js", () => ({
-  useToast: () => mocks.toast,
+  useToast: () => dublês.aviso,
 }));
 
 const perfil = { id: "perfil-recepcao-1", nome: "Recepção / Secretária" };
@@ -45,13 +44,12 @@ const usuarios = [
     email: "carlos@x.invalid",
     perfilAcessoId: "perfil-clinico-1",
     ativo: true,
-    fotoUrl: "",
   },
   {
     id: "u3",
     nomeCompleto: "Bruna Apoio",
     email: "bruna@x.invalid",
-    perfilAcessoId: "perfil-desconhecido",
+    perfilAcessoId: "perfil-que-nao-existe",
     ativo: true,
   },
   {
@@ -97,7 +95,7 @@ beforeEach(() => {
     addEventListener() {},
     removeEventListener() {},
   }));
-  mocks.update.mockResolvedValue({ id: "ok" });
+  dublês.gravarVinculo.mockResolvedValue({ id: "ok" });
 });
 
 describe("Vincular: estados capturados do antigo", () => {
@@ -265,7 +263,7 @@ describe("Vincular: estados capturados do antigo", () => {
 
   it("salvando: botão 'Salvando...', tudo desabilitado e nada fecha (nem Escape na busca)", async () => {
     let soltar;
-    mocks.update.mockReturnValueOnce(new Promise((r) => (soltar = r)));
+    dublês.gravarVinculo.mockReturnValueOnce(new Promise((r) => (soltar = r)));
     const { onClose, onSuccess } = abrir();
     marcar("Carlos Clínico");
     confirmar("Adicionar 1 colaborador");
@@ -293,8 +291,8 @@ describe("Vincular: estados capturados do antigo", () => {
     marcar("Carlos Clínico");
     confirmar("Adicionar 1 colaborador");
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(mocks.update).toHaveBeenCalledTimes(1);
-    const [id, corpo] = mocks.update.mock.calls[0];
+    expect(dublês.gravarVinculo).toHaveBeenCalledTimes(1);
+    const [id, corpo] = dublês.gravarVinculo.mock.calls[0];
     expect(id).toBe("u2");
     expect(corpo).toMatchObject({
       id: "u2",
@@ -308,7 +306,7 @@ describe("Vincular: estados capturados do antigo", () => {
     );
     expect(corpo.apareceNaAgenda).toBeUndefined();
     expect(corpo.agendaMultiVer).toBeUndefined();
-    expect(mocks.toast.success).toHaveBeenCalledWith(
+    expect(dublês.aviso.success).toHaveBeenCalledWith(
       "1 colaborador vinculado a Recepção / Secretária com sucesso.",
     );
     expect(ordem).toEqual(["onSuccess", "onClose"]);
@@ -321,24 +319,26 @@ describe("Vincular: estados capturados do antigo", () => {
     marcar("Carlos Clínico");
     confirmar("Adicionar 3 colaboradores");
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(mocks.update.mock.calls.map((c) => c[0])).toEqual([
+    expect(dublês.gravarVinculo.mock.calls.map((c) => c[0])).toEqual([
       "u4",
       "u3",
       "u2",
     ]);
-    expect(mocks.update.mock.calls[0][1]).toMatchObject({
+    expect(dublês.gravarVinculo.mock.calls[0][1]).toMatchObject({
       id: "u4",
       usuarioNome: "Sem Nome Completo",
       nomeCompleto: "Sem Nome Completo",
       perfilAcessoId: "perfil-recepcao-1",
     });
-    expect(mocks.toast.success).toHaveBeenCalledWith(
+    expect(dublês.aviso.success).toHaveBeenCalledWith(
       "3 colaboradores vinculados a Recepção / Secretária com sucesso.",
     );
   });
 
   it("erro total: mostra 'Nome: mensagem', não fecha, sem toast, sem papel de alerta, seleção preservada", async () => {
-    mocks.update.mockRejectedValueOnce(new Error("Servidor recusou o vínculo"));
+    dublês.gravarVinculo.mockRejectedValueOnce(
+      new Error("Servidor recusou o vínculo"),
+    );
     const { onClose, onSuccess } = abrir();
     marcar("Carlos Clínico");
     confirmar("Adicionar 1 colaborador");
@@ -348,8 +348,8 @@ describe("Vincular: estados capturados do antigo", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
     expect(onSuccess).not.toHaveBeenCalled();
-    expect(mocks.toast.success).not.toHaveBeenCalled();
-    expect(mocks.toast.error).not.toHaveBeenCalled();
+    expect(dublês.aviso.success).not.toHaveBeenCalled();
+    expect(dublês.aviso.error).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Selecionar Carlos Clínico")).toBeChecked();
     expect(
       screen.getByRole("button", { name: "Adicionar 1 colaborador" }),
@@ -357,7 +357,7 @@ describe("Vincular: estados capturados do antigo", () => {
   });
 
   it("erro total sem mensagem: 'Falha ao vincular' e só o PRIMEIRO erro", async () => {
-    mocks.update.mockRejectedValue({});
+    dublês.gravarVinculo.mockRejectedValue({});
     abrir();
     marcar("Bruna Apoio");
     marcar("Carlos Clínico");
@@ -366,12 +366,12 @@ describe("Vincular: estados capturados do antigo", () => {
       await screen.findByText("Bruna Apoio: Falha ao vincular"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Carlos Clínico: Falha/)).toBeNull();
-    expect(mocks.update).toHaveBeenCalledTimes(2);
+    expect(dublês.gravarVinculo).toHaveBeenCalledTimes(2);
   });
 
   // Trava o comportamento de hoje de propósito (a falha some); há um card para mudar isso.
   it("falha parcial: fecha, conta só os sucessos e ESCONDE a falha", async () => {
-    mocks.update
+    dublês.gravarVinculo
       .mockResolvedValueOnce({})
       .mockRejectedValueOnce(new Error("Falhou Bruna"));
     const { onClose, onSuccess } = abrir();
@@ -380,10 +380,10 @@ describe("Vincular: estados capturados do antigo", () => {
     confirmar("Adicionar 2 colaboradores");
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(onSuccess).toHaveBeenCalledTimes(1);
-    expect(mocks.toast.success).toHaveBeenCalledWith(
+    expect(dublês.aviso.success).toHaveBeenCalledWith(
       "1 colaborador vinculado a Recepção / Secretária com sucesso.",
     );
-    expect(mocks.toast.error).not.toHaveBeenCalled();
+    expect(dublês.aviso.error).not.toHaveBeenCalled();
     expect(screen.queryByText(/Falhou Bruna/)).toBeNull();
   });
 });

@@ -102,7 +102,7 @@ export function PrototypeIcon({ name, size, className = "", ...rest }) {
   return (
     <Icone
       size={pixels(size)}
-      className={`prototype-icon ${className}`.trim()}
+      className={`prototype-icon shrink-0 ${className}`.trim()}
       aria-hidden="true"
       {...rest}
     />

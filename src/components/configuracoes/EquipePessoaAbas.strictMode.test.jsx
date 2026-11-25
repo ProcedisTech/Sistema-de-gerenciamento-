@@ -1,13 +1,7 @@
+import { act, fireEvent, render } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { vi, expect, it, describe, beforeEach, afterEach } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   disponibilidadeBuscar: vi.fn(),
@@ -169,16 +163,14 @@ const irParaAba = (nome) =>
   fireEvent.click(screen.getByRole("tab", { name: nome }));
 
 beforeEach(() => {
-  mocks.disponibilidadeBuscar
-    .mockReset()
-    .mockResolvedValue([
-      {
-        diaSemana: 1,
-        horaInicio: "08:00:00",
-        horaFim: "12:00:00",
-        ativo: true,
-      },
-    ]);
+  mocks.disponibilidadeBuscar.mockReset().mockResolvedValue([
+    {
+      diaSemana: 1,
+      horaInicio: "08:00:00",
+      horaFim: "12:00:00",
+      ativo: true,
+    },
+  ]);
   mocks.listInativos.mockReset().mockResolvedValue([]);
   mocks.listar.mockReset().mockResolvedValue([]);
   vi.stubGlobal(

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { ResumoPerfilLateral } from "./ResumoPerfilLateral";
 
 afterEach(cleanup);
@@ -17,22 +17,20 @@ describe("ResumoPerfilLateral: avatares", () => {
       pessoa(2, "Beatriz Lima"),
       ...[3, 4, 5, 6, 7, 8].map((i) => pessoa(i, `Pessoa${i} Teste`)),
     ];
-    const { container } = render(
-      <ResumoPerfilLateral membros={membros} modoNovo={false} />,
-    );
-    const avatares = [...container.querySelectorAll(".av")].map(
-      (e) => e.textContent,
-    );
+    render(<ResumoPerfilLateral membros={membros} modoNovo={false} />);
+    const avatares = screen
+      .getAllByTestId("resumo-avatar")
+      .map((e) => e.textContent);
     expect(avatares).toHaveLength(6);
     expect(avatares.slice(0, 2)).toEqual(["MD", "BL"]);
   });
   it("nome completo vazio cai no nome", () => {
-    const { container } = render(
+    render(
       <ResumoPerfilLateral
         membros={[{ id: 1, nome: "Ana", completo: "" }]}
         modoNovo={false}
       />,
     );
-    expect(container.querySelector(".av").textContent).toBe("A");
+    expect(screen.getByTestId("resumo-avatar").textContent).toBe("A");
   });
 });

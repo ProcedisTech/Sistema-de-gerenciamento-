@@ -1,158 +1,134 @@
 import React from "react";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PerfilProfissionalPanel } from "./PerfilProfissionalPanel";
 
-// Garante que a trava de carga de loadPerfil não deixa o "carregando" preso em React.StrictMode
-// (o efeito roda duas vezes ao montar).
-const mocks = vi.hoisted(() => ({
-  buscar: vi.fn(),
-  buscarAssinatura: vi.fn(),
+// A trava de carga de loadPerfil não pode deixar o "carregando" preso em StrictMode,
+// onde o efeito de montagem roda duas vezes.
+const dado = vi.hoisted(() => ({
+  ler: vi.fn(),
+  lerAssinatura: vi.fn(),
 }));
 
 vi.mock("../../services/api", () => ({
   perfilApi: {
-    buscar: (...args) => mocks.buscar(...args),
-    atualizar: vi.fn(),
-    uploadFoto: vi.fn(),
-    buscarAssinatura: (...args) => mocks.buscarAssinatura(...args),
-    salvarAssinatura: vi.fn(),
+    ...Object.fromEntries(
+      ["uploadFoto", "atualizar", "salvarAssinatura"].map((n) => [n, vi.fn()]),
+    ),
+    buscar: (...argumentos) => dado.ler(...argumentos),
+    buscarAssinatura: (...argumentos) => dado.lerAssinatura(...argumentos),
   },
-  getApiErrorToastMessage: (erro, padrao) => erro?.message || padrao,
+  getApiErrorToastMessage: (falha, reserva) => falha?.message || reserva,
 }));
 
-vi.mock("../../contexts/useToast.js", () => ({
-  useToast: () => ({
-    success: vi.fn(),
-    error: vi.fn(),
-    warning: vi.fn(),
-    info: vi.fn(),
-  }),
-}));
+vi.mock("../../contexts/useToast.js", () => {
+  const aviso = { success: vi.fn(), error: vi.fn() };
+  aviso.warning = vi.fn();
+  aviso.info = vi.fn();
+  return { useToast: () => aviso };
+});
 vi.mock("../hooks/useFusoClinica.js", () => ({
-  useFusoClinica: () => ({ fuso: "America/Sao_Paulo", pronto: true }),
+  useFusoClinica: () => ({ pronto: true, fuso: "America/Sao_Paulo" }),
 }));
 vi.mock("../../hooks/useEstadosCivis.js", () => ({
   useEstadosCivis: () => ({
-    estadosCivis: [{ id: "civil", nome: "Solteiro(a)" }],
-    loading: false,
-    error: null,
     reload: vi.fn(),
+    error: undefined,
+    loading: false,
+    estadosCivis: [{ nome: "Solteiro(a)", id: "civil" }],
   }),
 }));
 vi.mock("../journey/Step4LGPD.jsx", () => ({
   SignatureFullscreenModal: () => null,
 }));
 
-const PERFIL = {
-  id: "user-id",
-  nomeCompleto: "Maria Souza",
-  apelido: "Maria",
-  telefone: "11988887777",
-  fotoUrl: null,
-  statusPresenca: "online",
-  cpf: "529.982.247-25",
-  dataNascimento: "1990-05-15",
-  estadoCivilId: "civil",
-  cep: "01310000",
-  logradouro: "Avenida Paulista",
-  numero: "1000",
-  complemento: "",
-  bairro: "Bela Vista",
-  cidade: "São Paulo",
-  uf: "SP",
-};
+const PERFIL = Object.fromEntries([
+  ["id", "user-id"],
+  ["nomeCompleto", "Maria Souza"],
+  ["apelido", "Maria"],
+  ["telefone", "11988887777"],
+  ["fotoUrl", null],
+  ["statusPresenca", "online"],
+  ["cpf", "529.982.247-25"],
+  ["dataNascimento", "1990-05-15"],
+  ["estadoCivilId", "civil"],
+  ["cep", "01310000"],
+  ["logradouro", "Avenida Paulista"],
+  ["numero", "1000"],
+  ["complemento", ""],
+  ["bairro", "Bela Vista"],
+  ["cidade", "São Paulo"],
+  ["uf", "SP"],
+]);
 
-const esqueleto = () => document.querySelector(".animate-pulse");
-const strict = (ui) => render(<React.StrictMode>{ui}</React.StrictMode>);
+const carregando = () => document.querySelector(".animate-pulse");
+const emStrictMode = (arvore) =>
+  render(<React.StrictMode>{arvore}</React.StrictMode>);
+const campoNome = () => screen.findByLabelText(/^Nome completo/);
+
+const midiaFalsa = (media) => ({
+  media,
+  matches: !1,
+  addEventListener() {},
+  removeEventListener() {},
+});
 
 beforeEach(() => {
-  Object.defineProperty(window, "matchMedia", {
-    writable: true,
-    value: vi
-      .fn()
-      .mockImplementation((query) => ({
-        matches: false,
-        media: query,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-      })),
-  });
-  mocks.buscar.mockReset().mockResolvedValue(PERFIL);
-  mocks.buscarAssinatura
-    .mockReset()
-    .mockResolvedValue({ assinaturaPadrao: null });
+  window.matchMedia = vi.fn(midiaFalsa);
+  dado.ler.mockReset().mockResolvedValue(PERFIL);
+  dado.lerAssinatura.mockReset().mockResolvedValue({ assinaturaPadrao: null });
   vi.stubGlobal("fetch", vi.fn());
 });
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+afterEach(cleanup);
+afterEach(vi.unstubAllGlobals);
 
 describe("PerfilProfissionalPanel em StrictMode: o carregando desliga", () => {
   it("carga lenta: mostra o esqueleto, depois os dados, sem esqueleto e com uma só consulta", async () => {
-    let resolver;
-    mocks.buscar.mockReturnValue(
-      new Promise((resolve) => {
-        resolver = resolve;
-      }),
-    );
-    strict(<PerfilProfissionalPanel modal />);
+    let entregar;
+    dado.ler.mockReturnValue(new Promise((ok) => (entregar = ok)));
+    emStrictMode(<PerfilProfissionalPanel modal />);
 
-    expect(esqueleto()).not.toBeNull();
-    expect(screen.queryByLabelText(/^Nome completo/)).not.toBeInTheDocument();
-    resolver(PERFIL);
+    expect(carregando()).not.toBeNull();
+    expect(screen.queryByLabelText(/^Nome completo/)).toBeNull();
+    entregar(PERFIL);
 
-    expect(await screen.findByLabelText(/^Nome completo/)).toHaveValue(
-      "Maria Souza",
-    );
-    expect(esqueleto()).toBeNull();
-    expect(mocks.buscar).toHaveBeenCalledTimes(1);
+    expect(await campoNome()).toHaveValue("Maria Souza");
+    expect(carregando()).toBeNull();
+    expect(dado.ler).toHaveBeenCalledTimes(1);
   });
 
   it("falha na carga e Tentar novamente carrega os dados (a trava não bloqueia a nova tentativa)", async () => {
-    mocks.buscar
+    dado.ler
       .mockRejectedValueOnce(new Error("Servidor fora do ar"))
       .mockResolvedValue(PERFIL);
-    strict(<PerfilProfissionalPanel modal />);
+    emStrictMode(<PerfilProfissionalPanel modal />);
 
-    expect(await screen.findByText("Servidor fora do ar")).toBeInTheDocument();
-    expect(esqueleto()).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByText("Servidor fora do ar")).toBeVisible();
+    expect(carregando()).toBeNull();
+    const repetir = screen.getByRole("button", { name: "Tentar novamente" });
+    fireEvent.click(repetir);
 
-    expect(await screen.findByLabelText(/^Nome completo/)).toHaveValue(
-      "Maria Souza",
-    );
-    expect(esqueleto()).toBeNull();
-    expect(mocks.buscar).toHaveBeenCalledTimes(2);
+    expect(await campoNome()).toHaveValue("Maria Souza");
+    expect(carregando()).toBeNull();
+    expect(dado.ler).toHaveBeenCalledTimes(2);
   });
 
   it("colaborador sem rede: mostra os dados na hora e não consulta o servidor", async () => {
-    strict(
-      <PerfilProfissionalPanel
-        modal
-        readOnly
-        isSelf={false}
-        colaborador={{
-          id: "r1",
-          nomeCompleto: "Dra. Camila",
-          roleName: "médica",
-          perfilAcessoNome: "Clínico",
-        }}
-      />,
+    const alvo = {
+      id: "r1",
+      nomeCompleto: "Dra. Camila",
+      roleName: "médica",
+      perfilAcessoNome: "Clínico",
+    };
+    const somenteLeitura = { readOnly: true, isSelf: false };
+    emStrictMode(
+      <PerfilProfissionalPanel {...somenteLeitura} colaborador={alvo} modal />,
     );
 
-    expect(await screen.findByLabelText(/^Nome completo/)).toHaveValue(
-      "Dra. Camila",
-    );
-    await waitFor(() => expect(esqueleto()).toBeNull());
-    expect(mocks.buscar).not.toHaveBeenCalled();
+    expect(await campoNome()).toHaveValue("Dra. Camila");
+    await waitFor(() => expect(carregando()).toBeNull());
+    expect(dado.ler).not.toHaveBeenCalled();
   });
 });

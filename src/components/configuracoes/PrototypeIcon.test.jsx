@@ -5,14 +5,52 @@ import { describe, expect, it } from "vitest";
 import DefaultIcon, { PrototypeIcon } from "./PrototypeIcon";
 
 const NOMES = [
-  "users", "cal", "calok", "caloff", "ucog", "gear", "out", "bell", "search", "filter",
-  "cr", "cd", "cl", "plus", "check", "x", "crown", "wa", "shield", "sort",
-  "sliders", "pen", "copy", "trash", "info", "lock", "uplus", "hist", "mail", "phone",
-  "clip", "steth", "book", "bld", "file", "fold", "bulb", "sparkles", "shield-check", "pin",
+  "users",
+  "cal",
+  "calok",
+  "caloff",
+  "ucog",
+  "gear",
+  "out",
+  "bell",
+  "search",
+  "filter",
+  "cr",
+  "cd",
+  "cl",
+  "plus",
+  "check",
+  "x",
+  "crown",
+  "wa",
+  "shield",
+  "sort",
+  "sliders",
+  "pen",
+  "copy",
+  "trash",
+  "info",
+  "lock",
+  "uplus",
+  "hist",
+  "mail",
+  "phone",
+  "clip",
+  "steth",
+  "book",
+  "bld",
+  "file",
+  "fold",
+  "bulb",
+  "sparkles",
+  "shield-check",
+  "pin",
 ];
 
-const miolo = (html) => html.slice(html.indexOf(">") + 1, html.lastIndexOf("</svg>"));
-const svgDe = (props) => render(<PrototypeIcon {...props} />).container.querySelector("svg");
+const miolo = (html) =>
+  html.slice(html.indexOf(">") + 1, html.lastIndexOf("</svg>"));
+const svgDe = (props) =>
+  render(<PrototypeIcon {...props} />).container.querySelector("svg");
 
 describe("PrototypeIcon", () => {
   it("tem 40 nomes distintos na lista do contrato", () => {
@@ -28,14 +66,19 @@ describe("PrototypeIcon", () => {
 
   it("nome desconhecido ou ausente cai no escudo", () => {
     const escudo = miolo(renderToStaticMarkup(<PrototypeIcon name="shield" />));
-    expect(miolo(renderToStaticMarkup(<PrototypeIcon name="nao-existe" />))).toBe(escudo);
+    expect(
+      miolo(renderToStaticMarkup(<PrototypeIcon name="nao-existe" />)),
+    ).toBe(escudo);
     expect(miolo(renderToStaticMarkup(<PrototypeIcon />))).toBe(escudo);
   });
 
   it("todo nome com desenho próprio é diferente do escudo", () => {
     const escudo = miolo(renderToStaticMarkup(<PrototypeIcon name="shield" />));
     for (const n of NOMES.filter((x) => x !== "shield")) {
-      expect(miolo(renderToStaticMarkup(<PrototypeIcon name={n} />)), n).not.toBe(escudo);
+      expect(
+        miolo(renderToStaticMarkup(<PrototypeIcon name={n} />)),
+        n,
+      ).not.toBe(escudo);
     }
   });
 
@@ -52,11 +95,17 @@ describe("PrototypeIcon", () => {
   });
 
   it("classe, aria-hidden e props repassadas", () => {
-    const svg = svgDe({ name: "x", className: "custom", "aria-label": "Fechar" });
+    const svg = svgDe({
+      name: "x",
+      className: "custom",
+      "aria-label": "Fechar",
+    });
     expect(svg).toHaveClass("prototype-icon", "custom");
     expect(svg.getAttribute("aria-hidden")).toBe("true");
     expect(svg.getAttribute("aria-label")).toBe("Fechar");
-    expect(svgDe({ name: "x", "aria-hidden": "false" }).getAttribute("aria-hidden")).toBe("false");
+    expect(
+      svgDe({ name: "x", "aria-hidden": "false" }).getAttribute("aria-hidden"),
+    ).toBe("false");
   });
 
   it("monta dentro de React.StrictMode", () => {
@@ -70,4 +119,18 @@ describe("PrototypeIcon", () => {
     expect(svgs[0].getAttribute("width")).toBe("22");
     expect(svgs[0]).toHaveClass("prototype-icon", "a");
   });
+});
+
+describe("PrototypeIcon: nao encolhe ao lado de texto que quebra", () => {
+  it.each(["check", "shield", "x"])(
+    "%s tem shrink-0 e mantem a classe do contrato",
+    (name) => {
+      const c = svgDe({ name, className: "extra" })
+        .getAttribute("class")
+        .split(/\s+/);
+      expect(c).toEqual(
+        expect.arrayContaining(["prototype-icon", "shrink-0", "extra"]),
+      );
+    },
+  );
 });

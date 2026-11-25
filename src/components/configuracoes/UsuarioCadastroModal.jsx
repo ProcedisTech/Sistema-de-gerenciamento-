@@ -3,122 +3,109 @@ import { createPortal } from "react-dom";
 import { Pencil, User, X } from "lucide-react";
 import { PerfilProfissionalPanel } from "./PerfilProfissionalPanel";
 
-const FOCAVEIS =
+const SELETOR_TAB =
   'button, input:not([type="hidden"]), select, textarea, a[href], [tabindex="0"]';
+const SELETOR_ASSINATURA = "[data-signature-dialog]";
 
-// Elementos que o Tab pode alcançar dentro do escopo (sem desabilitados nem os só para leitor de tela).
-function listarFocaveis(escopo) {
-  return Array.from(escopo.querySelectorAll(FOCAVEIS)).filter(
+// Alvos do Tab dentro da área: fora desabilitados e conteúdo só para leitor de tela.
+const alvosDoTab = (area) =>
+  [...area.querySelectorAll(SELETOR_TAB)].filter(
     (el) => !el.disabled && !el.closest(".sr-only"),
   );
+
+// Prende o Tab na área: do fim volta ao começo e vice-versa.
+function voltarNaBorda(e, area) {
+  const alvos = alvosDoTab(area);
+  const atual = document.activeElement;
+  let destino = null;
+  if (!alvos.length) {
+    destino = area;
+  } else if (e.shiftKey) {
+    if (atual === alvos[0] || atual === area) destino = alvos[alvos.length - 1];
+  } else if (atual === alvos[alvos.length - 1] || !area.contains(atual)) {
+    destino = alvos[0];
+  }
+  if (!destino) return;
+  e.preventDefault();
+  destino.focus();
 }
 
 /**
  * Cadastro pessoal em janela. A casca só cuida da janela (foco, Escape, rolagem);
  * os dados moram em PerfilProfissionalPanel.
  */
-export default function UsuarioCadastroModal({
-  pessoa = null,
-  isSelf = true,
-  canManageUsers = false,
-  onAlterarAcesso,
-  onClose,
-  onSaved,
-  onMediaAtualizada,
-}) {
-  const [readOnly, setReadOnly] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [signatureOpen, setSignatureOpen] = useState(false);
-  const dialogRef = useRef(null);
-  const titleId = useId();
+export default function UsuarioCadastroModal(props) {
+  const { pessoa = null, isSelf = true, canManageUsers = false } = props;
+  const { onAlterarAcesso, onClose, onSaved, onMediaAtualizada } = props;
+  const janelaRef = useRef(null);
+  const idTitulo = useId();
+  const [somenteLeitura, setSomenteLeitura] = useState(true);
+  const [gravando, setGravando] = useState(false);
+  const [assinando, setAssinando] = useState(false);
 
-  // O ouvinte do documento lê o estado mais novo por aqui e não precisa se reinscrever.
-  const vivo = useRef({ busy, signatureOpen, onClose });
+  // O ouvinte do documento lê daqui o estado atual sem se reinscrever.
+  const vivo = useRef(null);
   useEffect(() => {
-    vivo.current = { busy, signatureOpen, onClose };
+    vivo.current = { gravando, assinando, onClose };
   });
 
+  // Teclado, trava de rolagem e devolução do foco nascem e morrem juntos.
   useEffect(() => {
-    const onKeyDown = (e) => {
-      const {
-        busy: ocupado,
-        signatureOpen: assinando,
-        onClose: fecharJanela,
-      } = vivo.current;
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        if (assinando) {
-          document
-            .querySelector('[data-signature-dialog] [aria-label="Fechar"]')
-            ?.click();
-        } else if (!ocupado) {
-          fecharJanela?.();
-        }
+    const foco0 = document.activeElement;
+    const overflow0 = document.body.style.overflow;
+    const aoTeclar = (e) => {
+      const { gravando: g, assinando: a, onClose: sair } = vivo.current;
+      if (e.key === "Tab") {
+        const area = a
+          ? document.querySelector(SELETOR_ASSINATURA)
+          : janelaRef.current;
+        if (area) voltarNaBorda(e, area);
         return;
       }
-      if (e.key !== "Tab") return;
-      const escopo = assinando
-        ? document.querySelector("[data-signature-dialog]")
-        : dialogRef.current;
-      if (!escopo) return;
-      const focaveis = listarFocaveis(escopo);
-      if (focaveis.length === 0) {
-        e.preventDefault();
-        escopo.focus();
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (a) {
+        document
+          .querySelector(`${SELETOR_ASSINATURA} [aria-label="Fechar"]`)
+          ?.click();
         return;
       }
-      const primeiro = focaveis[0];
-      const ultimo = focaveis[focaveis.length - 1];
-      const ativo = document.activeElement;
-      if (e.shiftKey && (ativo === primeiro || ativo === escopo)) {
-        e.preventDefault();
-        ultimo.focus();
-      } else if (!e.shiftKey && (ativo === ultimo || !escopo.contains(ativo))) {
-        e.preventDefault();
-        primeiro.focus();
-      }
+      if (!g) sair?.();
     };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  // Trava a rolagem do fundo e devolve o foco a quem o tinha ao abrir.
-  useEffect(() => {
-    const anterior = document.activeElement;
-    const overflowAnterior = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    dialogRef.current?.focus();
+    document.addEventListener("keydown", aoTeclar);
     return () => {
-      document.body.style.overflow = overflowAnterior;
-      if (anterior instanceof HTMLElement && document.contains(anterior))
-        anterior.focus();
+      document.removeEventListener("keydown", aoTeclar);
+      document.body.style.overflow = overflow0;
+      if (foco0 instanceof HTMLElement && foco0.isConnected) foco0.focus();
     };
   }, []);
 
-  // Com a assinatura aberta o foco vai para ela; ao fechar volta para o diálogo.
-  const assinaturaJaAbriu = useRef(false);
+  // Assinatura aberta recebe o foco; ao fechar, o foco volta ao diálogo.
+  const veioDaAssinatura = useRef(false);
   useEffect(() => {
-    if (signatureOpen) {
-      assinaturaJaAbriu.current = true;
-      document.querySelector("[data-signature-dialog] button")?.focus();
-    } else if (assinaturaJaAbriu.current) {
-      assinaturaJaAbriu.current = false;
-      dialogRef.current?.focus();
+    if (!assinando) {
+      if (veioDaAssinatura.current) janelaRef.current?.focus();
+      veioDaAssinatura.current = false;
+      return;
     }
-  }, [signatureOpen]);
+    veioDaAssinatura.current = true;
+    document.querySelector(`${SELETOR_ASSINATURA} button`)?.focus();
+  }, [assinando]);
 
-  const fechar = useCallback(() => {
-    if (busy || signatureOpen) return;
-    onClose?.();
-  }, [busy, signatureOpen, onClose]);
+  const fecharJanela = useCallback(() => {
+    const ocupado = gravando || assinando;
+    if (!ocupado) onClose?.();
+  }, [gravando, assinando, onClose]);
 
   const nomeAlvo = pessoa?.nomeCompleto || pessoa?.usuarioNome || "colaborador";
+  const proprioEmLeitura = isSelf && somenteLeitura;
   let titulo = "Cadastro do Colaborador";
   let subtitulo = `Visualização dos dados cadastrais de ${nomeAlvo}`;
   if (isSelf) {
-    titulo = readOnly ? "Cadastro do Usuário" : "Editar Cadastro";
-    subtitulo = readOnly
+    titulo = somenteLeitura ? "Cadastro do Usuário" : "Editar Cadastro";
+    subtitulo = somenteLeitura
       ? "Visualização dos dados cadastrais"
       : "Atualize seus dados pessoais e de contato";
   }
@@ -129,17 +116,17 @@ export default function UsuarioCadastroModal({
         type="button"
         aria-label="Fechar cadastro pelo fundo"
         tabIndex={-1}
-        disabled={busy}
-        onClick={fechar}
+        onClick={fecharJanela}
+        disabled={gravando}
         className="absolute inset-0 cursor-default bg-black/60"
       />
       <div
-        ref={dialogRef}
+        ref={janelaRef}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
-        aria-busy={busy || undefined}
+        aria-labelledby={idTitulo}
+        aria-busy={gravando}
         className="relative flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl outline-none"
       >
         <div className="flex shrink-0 items-center gap-3 border-b border-slate-200 px-5 py-4">
@@ -148,7 +135,7 @@ export default function UsuarioCadastroModal({
           </div>
           <div className="min-w-0 flex-1">
             <h2
-              id={titleId}
+              id={idTitulo}
               className="text-[18px] font-bold text-[#0f172a] sm:text-[20px]"
             >
               {titulo}
@@ -157,11 +144,11 @@ export default function UsuarioCadastroModal({
               {subtitulo}
             </p>
           </div>
-          {isSelf && readOnly ? (
+          {proprioEmLeitura ? (
             <button
               type="button"
-              onClick={() => setReadOnly(false)}
-              disabled={busy}
+              onClick={() => setSomenteLeitura(false)}
+              disabled={gravando}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#00a88e] bg-[#e6f7f5] px-4 py-2 text-[13px] font-bold text-[#00a88e] transition hover:bg-[#00a88e] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Pencil className="h-4 w-4" strokeWidth={2.5} aria-hidden />
@@ -170,8 +157,8 @@ export default function UsuarioCadastroModal({
           ) : null}
           <button
             type="button"
-            onClick={fechar}
-            disabled={busy}
+            onClick={fecharJanela}
+            disabled={gravando}
             aria-label="Fechar cadastro do usuário"
             className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
           >
@@ -185,10 +172,10 @@ export default function UsuarioCadastroModal({
             isSelf={isSelf}
             canManageUsers={canManageUsers}
             onAlterarAcesso={onAlterarAcesso}
-            readOnly={!isSelf || readOnly}
-            onCancel={() => setReadOnly(true)}
-            onBusyChange={setBusy}
-            onSignatureOpenChange={setSignatureOpen}
+            readOnly={!isSelf || somenteLeitura}
+            onCancel={() => setSomenteLeitura(true)}
+            onBusyChange={setGravando}
+            onSignatureOpenChange={setAssinando}
             onMediaAtualizada={onMediaAtualizada}
             onPerfilAtualizado={onSaved}
           />

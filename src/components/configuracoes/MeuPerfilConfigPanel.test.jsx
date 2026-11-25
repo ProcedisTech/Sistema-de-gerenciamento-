@@ -5,112 +5,135 @@ import { MeuPerfilConfigPanel } from "./MeuPerfilConfigPanel";
 import { ConfigDetailView } from "./ConfigDetailView";
 import { ConfiguracoesView } from "./ConfiguracoesView";
 
-const mocks = vi.hoisted(() => ({
-  org: {},
-  access: {},
-  catalog: vi.fn(),
-  perfilBuscar: vi.fn(),
-  byRange: vi.fn(),
-  equipeUpdate: vi.fn(),
-  equipeGet: vi.fn(),
-}));
+const mocks = vi.hoisted(() => {
+  const novo = () => vi.fn();
+  return {
+    org: null,
+    access: null,
+    catalog: novo(),
+    perfilBuscar: novo(),
+    byRange: novo(),
+    equipeUpdate: novo(),
+    equipeGet: novo(),
+  };
+});
 
-vi.mock("../../contexts/OrgContext", () => ({ useOrg: () => mocks.org }));
-vi.mock("../../hooks/usePapel", async (importOriginal) => ({
-  ...(await importOriginal()),
-  usePapel: () => mocks.access,
-}));
+vi.mock("../../contexts/OrgContext", () => {
+  return { useOrg: () => mocks.org };
+});
+vi.mock("../../hooks/usePapel", async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, usePapel: () => mocks.access };
+});
+vi.mock("../hooks/useAgoraDaClinica.js", () => {
+  const relogio = { pronto: true, fuso: "America/Sao_Paulo" };
+  return { useAgoraDaClinica: () => ({ ...relogio, hojeIso: "2026-10-08" }) };
+});
+vi.mock("./UsuarioCadastroModal", () => {
+  const novosDados = {
+    id: "id-que-nao-pode-subir",
+    nomeCompleto: "Ana Atualizada",
+    telefone: "11999999999",
+    fotoUrl: "https://exemplo.test/foto-nova.webp",
+  };
+  return {
+    default: ({ onSaved }) => (
+      <section role="dialog" aria-label="Cadastro do Usuário">
+        <button type="button" onClick={() => onSaved(novosDados)}>
+          Salvar cadastro
+        </button>
+      </section>
+    ),
+  };
+});
+vi.mock("./AuditoriaView", () => {
+  return { AuditoriaView: (p) => <p>{`Histórico de ${p.roleUserId}`}</p> };
+});
+vi.mock("../../services/api", () => {
+  const vazio = () => vi.fn().mockResolvedValue([]);
+  return {
+    pacientesApi: { inativos: vazio(), listInativos: vazio() },
+    termosApi: { list: vazio() },
+    clinicaApi: { buscar: vi.fn().mockResolvedValue({}) },
+    perfilApi: { buscar: (...a) => mocks.perfilBuscar(...a) },
+    permissoesApi: { list: (...a) => mocks.catalog(...a) },
+    disponibilidadeApi: { buscar: vi.fn().mockResolvedValue({ turnos: [] }) },
+    agendasApi: { byRange: (...a) => mocks.byRange(...a) },
+    equipeApi: { update: mocks.equipeUpdate, get: mocks.equipeGet },
+    getApiErrorToastMessage: (erro, padrao) => erro?.message || padrao,
+  };
+});
 
-vi.mock("../hooks/useAgoraDaClinica.js", () => ({
-  useAgoraDaClinica: () => ({ pronto: true, hojeIso: "2026-10-08", fuso: "America/Sao_Paulo" }),
-}));
-
-vi.mock("./UsuarioCadastroModal", () => ({
-  default: ({ onSaved }) => (
-    <div role="dialog" aria-label="Cadastro do Usuário">
-      <button
-        type="button"
-        onClick={() =>
-          onSaved({
-            id: "user-id",
-            nomeCompleto: "Ana Atualizada",
-            telefone: "11999999999",
-            fotoUrl: "https://exemplo.test/foto-nova.webp",
-          })
-        }
-      >
-        Salvar cadastro
-      </button>
-    </div>
-  ),
-}));
-
-vi.mock("./AuditoriaView", () => ({
-  AuditoriaView: (props) => (
-    <div>
-      Histórico de {props.roleUserId ?? props.pessoaId ?? props.alvoId ?? props.usuarioId}
-    </div>
-  ),
-}));
-
-vi.mock("../../services/api", () => ({
-  pacientesApi: { inativos: vi.fn().mockResolvedValue([]), listInativos: vi.fn().mockResolvedValue([]) },
-  termosApi: { list: vi.fn().mockResolvedValue([]) },
-  clinicaApi: { buscar: vi.fn().mockResolvedValue({}) },
-  perfilApi: { buscar: (...args) => mocks.perfilBuscar(...args) },
-  permissoesApi: { list: (...args) => mocks.catalog(...args) },
-  disponibilidadeApi: { buscar: vi.fn().mockResolvedValue({ turnos: [] }) },
-  agendasApi: { byRange: (...args) => mocks.byRange(...args) },
-  equipeApi: { update: mocks.equipeUpdate, get: mocks.equipeGet },
-  getApiErrorToastMessage: (erro, padrao) => erro?.message || padrao,
-}));
-
+const ROTULO_CARGA = "Carregando meu perfil";
+const IDENTIDADE = { id: "user-id", nomeCompleto: "Ana Souza" };
 const PERFIL = {
-  id: "user-id",
+  ...IDENTIDADE,
   email: "ana@clinica.test",
-  nomeCompleto: "Ana Souza",
   telefone: "11988887777",
   cargoNome: "DENTISTA",
 };
 
-const consulta = (id, paciente, profissional, pacienteNome) => ({
+const DIA = "2026-10-08";
+const [HORA_DE, HORA_ATE] = ["09:00:00", "09:30:00"];
+const novaConsulta = (
   id,
-  dataAgendamento: "2026-10-08",
-  horaInicio: "09:00:00",
-  horaFim: "09:30:00",
-  statusCodigo: "REALIZADO",
-  statusNome: "Realizado",
-  profissionalRoleUserId: profissional,
-  pacienteId: paciente,
+  pacienteId,
+  profissionalRoleUserId,
   pacienteNome,
+) => ({
+  id,
+  pacienteId,
+  profissionalRoleUserId,
+  pacienteNome,
+  dataAgendamento: DIA,
+  horaInicio: HORA_DE,
+  horaFim: HORA_ATE,
+  ...{ statusCodigo: "REALIZADO", statusNome: "Realizado" },
   pacienteAtivo: true,
 });
 
 const AGENDA = [
-  consulta("ag-1", "patient", "self-role", "Paciente atendido"),
-  consulta("ag-2", "outro", "colega-role", "Paciente de terceiro"),
+  novaConsulta("ag-1", "patient", "self-role", "Paciente atendido"),
+  novaConsulta("ag-2", "outro", "colega-role", "Paciente de terceiro"),
 ];
 
-const FUNCAO_PACIENTE = { permissaoId: "pv", codigo: "PACIENTE_VER", modulo: "Pacientes" };
+const FUNCAO_PACIENTE = {
+  permissaoId: "pv",
+  codigo: "PACIENTE_VER",
+  modulo: "Pacientes",
+};
 
-const esperarFicha = (nome = "Ana Souza") => screen.findAllByText(nome);
-const abrirAba = (nome) => fireEvent.click(screen.getByRole("tab", { name: nome }));
+const aguardarFicha = (nome = "Ana Souza") => screen.findAllByText(nome);
+const clicarAba = (nome) =>
+  fireEvent.click(screen.getByRole("tab", { name: nome }));
+const botao = (name) => screen.getByRole("button", { name });
+const talvezBotao = (name) => screen.queryByRole("button", { name });
+const carga = () => screen.queryByRole("status", { name: ROTULO_CARGA });
+const abrirCadastro = () => fireEvent.click(botao("Abrir cadastro do usuário"));
 const abrirHistoricoDoPaciente = () =>
-  fireEvent.click(screen.getByRole("button", { name: "Abrir histórico de Paciente atendido" }));
+  fireEvent.click(botao("Abrir histórico de Paciente atendido"));
+// o clique no histórico não sobe o paciente; só a "Ficha completa" sobe, uma vez
+const subirFichaDoPaciente = (aoSelecionar) => {
+  abrirHistoricoDoPaciente();
+  expect(aoSelecionar).not.toHaveBeenCalled();
+  fireEvent.click(botao("Ficha completa do paciente"));
+  expect(aoSelecionar).toHaveBeenCalledTimes(1);
+};
+const comoDono = () => {
+  mocks.access = { ...mocks.access, isDono: true };
+  mocks.org = { ...mocks.org, papel: "DONO" };
+};
 
 beforeEach(() => {
-  Object.defineProperty(window, "matchMedia", {
-    writable: true,
-    value: vi.fn().mockImplementation((query) => ({
-      matches: false,
-      media: query,
-      onchange: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    })),
-  });
+  const ouvinte = ["addEventListener", "removeEventListener", "dispatchEvent"];
+  window.matchMedia = vi.fn((media) => ({
+    matches: false,
+    media,
+    onchange: null,
+    ...Object.fromEntries(ouvinte.map((nome) => [nome, vi.fn()])),
+  }));
   mocks.org = {
+    recarregarContextoOrg: vi.fn(),
     orgId: "org-a",
     roleUserId: "self-role",
     roleNome: "DENTISTA",
@@ -118,15 +141,16 @@ beforeEach(() => {
     papel: "PROFISSIONAL_CLINICO",
     apareceNaAgenda: true,
     permissoes: ["PACIENTE_VER"],
-    recarregarContextoOrg: vi.fn(),
   };
+  const ligadas = [
+    "canSeeAgenda",
+    "canSeeConfigPerfil",
+    "canSeeConfigAuditoria",
+  ];
+  const desligadas = ["isDono", "canManageUsers", "canManageBloqueiosAgenda"];
   mocks.access = {
-    isDono: false,
-    canManageUsers: false,
-    canSeeAgenda: true,
-    canSeeConfigPerfil: true,
-    canSeeConfigAuditoria: true,
-    canManageBloqueiosAgenda: false,
+    ...Object.fromEntries(ligadas.map((k) => [k, true])),
+    ...Object.fromEntries(desligadas.map((k) => [k, false])),
   };
   mocks.catalog.mockReset().mockResolvedValue([FUNCAO_PACIENTE]);
   mocks.perfilBuscar.mockReset().mockResolvedValue(PERFIL);
@@ -135,152 +159,171 @@ beforeEach(() => {
   mocks.equipeGet.mockReset();
 });
 
-it("mostra o esqueleto enquanto o cadastro não chega e pede a leitura com sinal de cancelamento", async () => {
-  let responder;
-  mocks.perfilBuscar.mockReturnValue(new Promise((resolve) => (responder = resolve)));
+it("enquanto o cadastro não chega só há o esqueleto, e a leitura leva sinal de cancelamento", async () => {
+  let liberar;
+  mocks.perfilBuscar.mockReturnValue(
+    new Promise((ok) => {
+      liberar = ok;
+    }),
+  );
   render(<MeuPerfilConfigPanel />);
 
-  expect(screen.getByRole("status", { name: "Carregando meu perfil" })).toBeInTheDocument();
-  expect(mocks.perfilBuscar.mock.calls[0][0].signal).toBeInstanceOf(AbortSignal);
+  expect(carga()).toBeInTheDocument();
+  const [argumentos] = mocks.perfilBuscar.mock.calls;
+  expect(argumentos[0].signal).toBeInstanceOf(AbortSignal);
 
-  responder(PERFIL);
-  await esperarFicha();
-  expect(screen.queryByRole("status", { name: "Carregando meu perfil" })).not.toBeInTheDocument();
+  liberar(PERFIL);
+  await aguardarFicha();
+  expect(carga()).not.toBeInTheDocument();
 });
 
-it("sem o vínculo da pessoa só mostra o esqueleto e não consulta nada", () => {
+it("se a pessoa não tem vínculo, mostra o esqueleto e nenhuma busca sai", () => {
   mocks.org = { ...mocks.org, roleUserId: "" };
   render(<MeuPerfilConfigPanel />);
 
-  expect(screen.getByRole("status", { name: "Carregando meu perfil" })).toBeInTheDocument();
-  expect(mocks.perfilBuscar).not.toHaveBeenCalled();
-  expect(mocks.catalog).not.toHaveBeenCalled();
-  expect(mocks.byRange).not.toHaveBeenCalled();
-});
-
-it("monta a ficha própria sem a migalha interna e abre o cadastro pelo botão", async () => {
-  const { container } = render(<MeuPerfilConfigPanel />);
-  await esperarFicha();
-
-  expect(container.querySelector(".prototype-equipe")).toBeInTheDocument();
-  for (const aba of ["Visão geral", "Agenda", "Atendimentos", "Pacientes", "Acesso", "Histórico"]) {
-    expect(screen.getByRole("tab", { name: aba })).toBeInTheDocument();
+  expect(carga()).toBeInTheDocument();
+  for (const busca of [mocks.perfilBuscar, mocks.catalog, mocks.byRange]) {
+    expect(busca).not.toHaveBeenCalled();
   }
-  expect(screen.queryByRole("button", { name: "Configurações" })).not.toBeInTheDocument();
-
-  fireEvent.click(screen.getByRole("button", { name: "Abrir cadastro do usuário" }));
-  expect(screen.getByRole("dialog", { name: "Cadastro do Usuário" })).toBeInTheDocument();
 });
 
-it("lê só a agenda do próprio vínculo no mês, sem cancelados, e leva à Agenda e à ficha do paciente", async () => {
+it("a ficha própria vem sem migalha interna e o cadastro abre pelo botão", async () => {
+  const { container } = render(<MeuPerfilConfigPanel />);
+  await aguardarFicha();
+
+  const hero = screen.getByTestId("ficha-hero");
+  expect(hero).toBeInTheDocument();
+  expect(container.firstElementChild).toContainElement(hero);
+  const abas = "Visão geral|Agenda|Atendimentos|Pacientes|Acesso|Histórico";
+  abas.split("|").forEach((aba) => {
+    expect(screen.getByRole("tab", { name: aba })).toBeInTheDocument();
+  });
+  expect(talvezBotao("Configurações")).not.toBeInTheDocument();
+
+  abrirCadastro();
+  expect(
+    screen.getByRole("dialog", { name: "Cadastro do Usuário" }),
+  ).toBeInTheDocument();
+});
+
+it("a agenda lida é só a do próprio vínculo, no mês e sem cancelados; leva à Agenda e à ficha do paciente", async () => {
   const onNavigateAgenda = vi.fn();
   const onSelectPatient = vi.fn();
-  render(<MeuPerfilConfigPanel onNavigateAgenda={onNavigateAgenda} onSelectPatient={onSelectPatient} />);
-  await esperarFicha();
+  const navegacao = { onSelectPatient, onNavigateAgenda };
+  render(<MeuPerfilConfigPanel {...navegacao} />);
+  await aguardarFicha();
 
   await waitFor(() => expect(mocks.byRange).toHaveBeenCalled());
+  const [mesDe, mesAte] = ["2026-10-01", "2026-10-31"];
+  const soMeu = { profissionalRoleUserId: "self-role", excluirCancelado: true };
   expect(mocks.byRange).toHaveBeenCalledWith(
-    "2026-10-01",
-    "2026-10-31",
-    expect.objectContaining({ profissionalRoleUserId: "self-role", excluirCancelado: true }),
+    mesDe,
+    mesAte,
+    expect.objectContaining(soMeu),
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "Agendar com Ana" }));
+  fireEvent.click(botao("Agendar com Ana"));
   expect(onNavigateAgenda).toHaveBeenCalledTimes(1);
 
-  abrirAba("Pacientes");
+  clicarAba("Pacientes");
   expect(await screen.findByText("Paciente atendido")).toBeInTheDocument();
   expect(screen.queryByText("Paciente de terceiro")).not.toBeInTheDocument();
-  abrirHistoricoDoPaciente();
-  expect(onSelectPatient).not.toHaveBeenCalled();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Ficha completa do paciente" }),
-  );
-  expect(onSelectPatient).toHaveBeenCalledTimes(1);
+  subirFichaDoPaciente(onSelectPatient);
 
-  abrirAba("Histórico");
+  clicarAba("Histórico");
   expect(await screen.findByText("Histórico de self-role")).toBeInTheDocument();
 });
 
-it("sem permissão de agenda não consulta a agenda e mantém o cadastro à mão", async () => {
+it("quem não vê a agenda não dispara a busca dela e continua com o cadastro à mão", async () => {
   mocks.access = { ...mocks.access, canSeeAgenda: false };
   render(<MeuPerfilConfigPanel onNavigateAgenda={vi.fn()} />);
-  await esperarFicha();
+  await aguardarFicha();
 
   expect(mocks.byRange).not.toHaveBeenCalled();
-  expect(screen.getByRole("button", { name: "Abrir cadastro do usuário" })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Agendar com Ana" })).not.toBeInTheDocument();
+  expect(botao("Abrir cadastro do usuário")).toBeInTheDocument();
+  expect(talvezBotao("Agendar com Ana")).not.toBeInTheDocument();
 });
 
-it("falha ao ler o cadastro mostra só o alerta e, ao tentar de novo, refaz a leitura", async () => {
+it("erro ao ler o cadastro deixa só o alerta; tentar de novo repete a leitura", async () => {
   mocks.perfilBuscar.mockRejectedValueOnce(new Error(""));
   render(<MeuPerfilConfigPanel />);
 
-  const alerta = await screen.findByRole("alert");
-  expect(alerta).toHaveTextContent("Não foi possível carregar seu cadastro.");
-  expect(screen.queryByRole("button", { name: "Abrir cadastro do usuário" })).not.toBeInTheDocument();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Não foi possível carregar seu cadastro.",
+  );
+  expect(talvezBotao("Abrir cadastro do usuário")).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-  await esperarFicha();
+  fireEvent.click(botao("Tentar novamente"));
+  await aguardarFicha();
   expect(mocks.perfilBuscar).toHaveBeenCalledTimes(2);
 });
 
-it("falha na agenda deixa o cadastro de pé e não inventa números de sucesso", async () => {
+it("erro na agenda mantém o cadastro e os números ficam em travessão, sem sucesso inventado", async () => {
   mocks.byRange.mockRejectedValue(new Error("Agenda indisponível"));
   render(<MeuPerfilConfigPanel />);
-  await esperarFicha();
+  await aguardarFicha();
 
-  const [primeiroAlerta] = await screen.findAllByRole("alert");
-  expect(primeiroAlerta).toHaveTextContent("Agenda indisponível");
-  expect(screen.getByRole("button", { name: "Abrir cadastro do usuário" })).toBeInTheDocument();
+  const alertas = await screen.findAllByRole("alert");
+  expect(alertas[0]).toHaveTextContent("Agenda indisponível");
+  expect(botao("Abrir cadastro do usuário")).toBeInTheDocument();
   expect(screen.getAllByText("—").length).toBeGreaterThan(0);
 });
 
-it("depois de salvar o cadastro atualiza o topo e o contato e avisa o pai sem trocar o id do vínculo", async () => {
+it("salvar o cadastro atualiza topo e contato e avisa o pai, sem trocar o id do vínculo", async () => {
   const onPerfilAtualizado = vi.fn();
   render(<MeuPerfilConfigPanel onPerfilAtualizado={onPerfilAtualizado} />);
-  await esperarFicha();
+  await aguardarFicha();
 
-  fireEvent.click(screen.getByRole("button", { name: "Abrir cadastro do usuário" }));
-  fireEvent.click(screen.getByRole("button", { name: "Salvar cadastro" }));
+  abrirCadastro();
+  fireEvent.click(botao("Salvar cadastro"));
 
-  expect((await screen.findAllByText("Ana Atualizada")).length).toBeGreaterThan(0);
+  expect((await screen.findAllByText("Ana Atualizada")).length).toBeGreaterThan(
+    0,
+  );
   expect(screen.getAllByText("11999999999").length).toBeGreaterThan(0);
   expect(onPerfilAtualizado).toHaveBeenCalledTimes(1);
-  const campos = onPerfilAtualizado.mock.calls[0][0];
-  expect(campos).toMatchObject({
+  const [enviado] = onPerfilAtualizado.mock.calls[0];
+  expect(enviado).toMatchObject({
     nomeCompleto: "Ana Atualizada",
     fotoUrl: "https://exemplo.test/foto-nova.webp",
   });
-  expect(campos).not.toHaveProperty("id");
+  expect(enviado).not.toHaveProperty("id");
 
-  abrirAba("Histórico");
+  clicarAba("Histórico");
   expect(await screen.findByText("Histórico de self-role")).toBeInTheDocument();
 });
 
-it("ao escolher três meses nos atendimentos a agenda é pedida desde agosto", async () => {
+it("escolher três meses em Atendimentos pede a agenda desde agosto", async () => {
   render(<MeuPerfilConfigPanel />);
-  await esperarFicha();
+  await aguardarFicha();
   await waitFor(() => expect(mocks.byRange).toHaveBeenCalledTimes(1));
 
-  abrirAba("Atendimentos");
+  clicarAba("Atendimentos");
   fireEvent.click(screen.getByText("Últimos 3 meses"));
 
   await waitFor(() => expect(mocks.byRange).toHaveBeenCalledTimes(2));
-  expect(mocks.byRange.mock.calls[1].slice(0, 2)).toEqual(["2026-08-01", "2026-10-31"]);
+  const [inicio, fim] = mocks.byRange.mock.calls[1];
+  expect([inicio, fim]).toEqual(["2026-08-01", "2026-10-31"]);
 });
 
-it("ao trocar de clínica cancela a leitura antiga e ignora a resposta que chegar atrasada", async () => {
+it("trocar de clínica aborta a leitura antiga e descarta a resposta atrasada dela", async () => {
   let responderAntigo;
-  mocks.perfilBuscar.mockReturnValueOnce(new Promise((resolve) => (responderAntigo = resolve)));
+  mocks.perfilBuscar.mockReturnValueOnce(
+    new Promise((ok) => {
+      responderAntigo = ok;
+    }),
+  );
   const view = render(<MeuPerfilConfigPanel />);
   const sinalAntigo = mocks.perfilBuscar.mock.calls[0][0].signal;
 
   mocks.org = { ...mocks.org, orgId: "org-b", roleUserId: "role-b" };
-  mocks.perfilBuscar.mockResolvedValue({ ...PERFIL, nomeCompleto: "Pessoa na nova clínica" });
+  mocks.perfilBuscar.mockResolvedValue({
+    ...PERFIL,
+    nomeCompleto: "Pessoa na nova clínica",
+  });
   view.rerender(<MeuPerfilConfigPanel />);
 
-  await esperarFicha("Pessoa na nova clínica");
+  await aguardarFicha("Pessoa na nova clínica");
   expect(sinalAntigo.aborted).toBe(true);
 
   responderAntigo(PERFIL);
@@ -288,124 +331,132 @@ it("ao trocar de clínica cancela a leitura antiga e ignora a resposta que chega
   expect(screen.queryByText("Ana Souza")).not.toBeInTheDocument();
 });
 
-it("dentro das Configurações mantém a migalha, não oferece a equipe e repassa as navegações", async () => {
-  const onNavigateAgenda = vi.fn();
-  const onSelectPatient = vi.fn();
-  const onBackToHub = vi.fn();
+it("nas Configurações a migalha fica, a equipe não é oferecida e as navegações são repassadas", async () => {
+  const [onNavigateAgenda, onSelectPatient, onBackToHub] = [
+    vi.fn(),
+    vi.fn(),
+    vi.fn(),
+  ];
+  const secao = { categoryKey: "meu-perfil", configSection: "perfil" };
+  const repasses = { onBackToHub, onNavigateAgenda, onSelectPatient };
   render(
     <ConfigDetailView
-      configSection="perfil"
-      canSeePerfil
+      {...secao}
+      {...repasses}
       irParaSecao={vi.fn()}
-      onBackToHub={onBackToHub}
-      onNavigateAgenda={onNavigateAgenda}
-      onSelectPatient={onSelectPatient}
+      canSeePerfil
     />,
   );
-  await esperarFicha();
+  await aguardarFicha();
 
   expect(screen.getAllByText("Meu Perfil").length).toBeGreaterThan(0);
-  expect(screen.queryByRole("button", { name: "Gestão de Equipe" })).not.toBeInTheDocument();
+  expect(talvezBotao("Gestão de Equipe")).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Agendar com Ana" }));
+  fireEvent.click(botao("Agendar com Ana"));
   expect(onNavigateAgenda).toHaveBeenCalledTimes(1);
 
-  abrirAba("Pacientes");
+  clicarAba("Pacientes");
   await screen.findByText("Paciente atendido");
-  abrirHistoricoDoPaciente();
-  expect(onSelectPatient).not.toHaveBeenCalled();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Ficha completa do paciente" }),
-  );
-  expect(onSelectPatient).toHaveBeenCalledTimes(1);
+  subirFichaDoPaciente(onSelectPatient);
 
-  fireEvent.click(screen.getByRole("button", { name: "Configurações" }));
+  fireEvent.click(botao("Configurações"));
   expect(onBackToHub).toHaveBeenCalledTimes(1);
 });
 
-it("Dono vê todas as funções do catálogo, sem mostrar 0 de 0", async () => {
-  mocks.access = { ...mocks.access, isDono: true };
-  mocks.org = { ...mocks.org, papel: "DONO" };
+it("o Dono enxerga todo o catálogo de funções e nunca '0 de 0'", async () => {
+  comoDono();
   render(<MeuPerfilConfigPanel />);
-  await esperarFicha();
+  await aguardarFicha();
 
   expect(await screen.findByText(/1 de 1 funções/)).toBeInTheDocument();
   expect(mocks.catalog.mock.calls[0][0].signal).toBeInstanceOf(AbortSignal);
 });
 
-it("falha ao carregar o catálogo oferece nova tentativa em vez de uma contagem vazia", async () => {
-  mocks.access = { ...mocks.access, isDono: true };
-  mocks.org = { ...mocks.org, papel: "DONO" };
+it("catálogo que falha mostra o erro com nova tentativa, não uma contagem vazia", async () => {
+  comoDono();
   mocks.catalog.mockRejectedValueOnce(new Error("Falha no catálogo"));
   render(<MeuPerfilConfigPanel />);
-  await esperarFicha();
+  await aguardarFicha();
 
-  const [alerta] = await screen.findAllByRole("alert");
-  expect(alerta).toHaveTextContent("Falha no catálogo");
+  const alertas = await screen.findAllByRole("alert");
+  expect(alertas[0]).toHaveTextContent("Falha no catálogo");
   expect(screen.queryByText(/0 de 0 funções/)).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+  fireEvent.click(botao("Tentar novamente"));
   expect(await screen.findByText(/1 de 1 funções/)).toBeInTheDocument();
 });
 
-it("a escolha do paciente atendido sobe para a aplicação", async () => {
-  const onSelectPatient = vi.fn();
-  render(<MeuPerfilConfigPanel onSelectPatient={onSelectPatient} />);
-  await esperarFicha();
+it("o paciente atendido escolhido chega ao callback da aplicação", async () => {
+  const aoEscolher = vi.fn();
+  render(<MeuPerfilConfigPanel onSelectPatient={aoEscolher} />);
+  await aguardarFicha();
 
-  abrirAba("Pacientes");
+  clicarAba("Pacientes");
   await screen.findByText("Paciente atendido");
-  abrirHistoricoDoPaciente();
-  expect(onSelectPatient).not.toHaveBeenCalled();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Ficha completa do paciente" }),
-  );
-  expect(onSelectPatient).toHaveBeenCalledTimes(1);
+  subirFichaDoPaciente(aoEscolher);
 });
 
-it("acompanha o deep-link depois da montagem e limpa a seção ao voltar", async () => {
+it("o deep-link vale depois da montagem e a seção é limpa ao voltar", async () => {
   const irParaSecao = vi.fn();
-  const view = render(<ConfiguracoesView canSeePerfil configSection={null} irParaSecao={irParaSecao} />);
-  expect(screen.getAllByText("Selecione uma área para configurar").length).toBeGreaterThan(0);
-  view.rerender(<ConfiguracoesView canSeePerfil configSection="perfil" irParaSecao={irParaSecao} />);
-  await esperarFicha();
+  const AVISO = "Selecione uma área para configurar";
+  const tela = (secao) => (
+    <ConfiguracoesView
+      canSeePerfil
+      irParaSecao={irParaSecao}
+      configSection={secao}
+    />
+  );
+  const verAviso = async () =>
+    expect((await screen.findAllByText(AVISO)).length).toBeGreaterThan(0);
+
+  const view = render(tela(null));
+  await verAviso();
+
+  view.rerender(tela("perfil"));
+  await aguardarFicha();
   fireEvent.click(screen.getAllByRole("button", { name: "Configurações" })[0]);
   expect(irParaSecao).toHaveBeenCalledWith(null);
-  view.rerender(<ConfiguracoesView canSeePerfil configSection={null} irParaSecao={irParaSecao} />);
-  expect((await screen.findAllByText("Selecione uma área para configurar")).length).toBeGreaterThan(0);
-  view.rerender(<ConfiguracoesView canSeePerfil configSection={null} irParaSecao={irParaSecao} />);
-  expect(screen.getAllByText("Selecione uma área para configurar").length).toBeGreaterThan(0);
-  view.rerender(<ConfiguracoesView canSeePerfil configSection="perfil" irParaSecao={irParaSecao} />);
-  await esperarFicha();
+
+  view.rerender(tela(null));
+  await verAviso();
+  view.rerender(tela(null));
+  await verAviso();
+
+  view.rerender(tela("perfil"));
+  await aguardarFicha();
 });
 
-it("quem só enxerga o Meu Perfil entra sem tela branca", async () => {
+it("quem só vê o Meu Perfil entra sem tela branca", async () => {
   render(
     <ConfiguracoesView
-      configSection="perfil"
       canSeePerfil
+      configSection="perfil"
       irParaSecao={vi.fn()}
     />,
   );
 
-  await esperarFicha();
-  expect(screen.getAllByText("Seus dados e assinatura profissional").length).toBeGreaterThan(0);
+  await aguardarFicha();
+  expect(
+    screen.getAllByText("Seus dados e assinatura profissional").length,
+  ).toBeGreaterThan(0);
 });
 
-it("monta dentro de React.StrictMode e termina com um único cadastro na tela", async () => {
+it("sob React.StrictMode termina com um único cadastro na tela", async () => {
   render(
     <React.StrictMode>
       <MeuPerfilConfigPanel />
     </React.StrictMode>,
   );
 
-  await esperarFicha();
-  expect(screen.queryByRole("status", { name: "Carregando meu perfil" })).not.toBeInTheDocument();
-  expect(screen.getAllByRole("button", { name: "Abrir cadastro do usuário" })).toHaveLength(1);
+  await aguardarFicha();
+  expect(carga()).not.toBeInTheDocument();
+  expect(
+    screen.getAllByRole("button", { name: "Abrir cadastro do usuário" }),
+  ).toHaveLength(1);
   expect(mocks.perfilBuscar).toHaveBeenCalled();
 });
 
-it("Dono liga e desliga Ver múltiplas agendas em Meu Perfil e cada clique chama equipeApi.update", async () => {
+it("o Dono liga e desliga Ver múltiplas agendas em Meu Perfil e cada clique chama equipeApi.update", async () => {
   mocks.access = { ...mocks.access, isDono: true, canManageUsers: true };
   mocks.org = {
     ...mocks.org,
@@ -418,31 +469,63 @@ it("Dono liga e desliga Ver múltiplas agendas em Meu Perfil e cada clique chama
     { permissaoId: "mv", codigo: "AGENDA_MULTI_VER", modulo: "Agenda" },
   ]);
   mocks.equipeUpdate.mockResolvedValue({});
-  mocks.equipeGet.mockResolvedValue({ usuarioId: "user-id", roleId: "role-dentista" });
+  mocks.equipeGet.mockResolvedValue({
+    usuarioId: "user-id",
+    roleId: "role-dentista",
+  });
   render(<MeuPerfilConfigPanel />);
-  await esperarFicha();
-  abrirAba("Acesso");
-  const trigger = await screen.findByRole("button", { name: "Expandir configurações da agenda" });
-  fireEvent.click(trigger);
-  const sw = () => screen.getByRole("switch", { name: "Ver múltiplas agendas" });
-  expect(sw()).toHaveAttribute("aria-checked", "false");
-  fireEvent.click(sw());
-  await waitFor(() =>
-    expect(mocks.equipeUpdate).toHaveBeenNthCalledWith(1, "self-role", {
-      usuarioId: "user-id",
-      roleId: "role-dentista",
-      agendaMultiVer: true,
+  await aguardarFicha();
+  clicarAba("Acesso");
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "Expandir configurações da agenda",
     }),
   );
-  await waitFor(() => expect(sw()).toHaveAttribute("aria-checked", "true"));
-  fireEvent.click(sw());
-  await waitFor(() =>
-    expect(mocks.equipeUpdate).toHaveBeenNthCalledWith(2, "self-role", {
-      usuarioId: "user-id",
-      roleId: "role-dentista",
-      agendaMultiVer: false,
-    }),
-  );
-  await waitFor(() => expect(sw()).toHaveAttribute("aria-checked", "false"));
+
+  const chave = () =>
+    screen.getByRole("switch", { name: "Ver múltiplas agendas" });
+  const esperarChamada = (ordem, agendaMultiVer) =>
+    waitFor(() =>
+      expect(mocks.equipeUpdate).toHaveBeenNthCalledWith(ordem, "self-role", {
+        usuarioId: "user-id",
+        roleId: "role-dentista",
+        agendaMultiVer,
+      }),
+    );
+  const esperarLigada = (ligada) =>
+    waitFor(() =>
+      expect(chave()).toHaveAttribute("aria-checked", String(ligada)),
+    );
+
+  expect(chave()).toHaveAttribute("aria-checked", "false");
+  fireEvent.click(chave());
+  await esperarChamada(1, true);
+  await esperarLigada(true);
+  fireEvent.click(chave());
+  await esperarChamada(2, false);
+  await esperarLigada(false);
   expect(mocks.equipeUpdate).toHaveBeenCalledTimes(2);
+});
+
+it("raiz do Meu Perfil: anel de foco #00a88e 2px offset 2 para button (forte) e input (sem forcar o proprio)", async () => {
+  const { container } = render(<MeuPerfilConfigPanel />);
+  await aguardarFicha();
+  const raiz = container.querySelector(".prototype-equipe");
+  expect(raiz).not.toBeNull();
+  const classes = (raiz.getAttribute("class") || "").split(/\s+/);
+  const alvos = ["_button:focus-visible", "_:where(input:focus-visible)"];
+  const efeitos = [
+    "outline",
+    "outline-2",
+    "outline-offset-2",
+    "outline-[#00a88e]",
+  ];
+  alvos.forEach((alvo) =>
+    efeitos.forEach((efeito) =>
+      expect(classes).toContain(`[&${alvo}]:${efeito}`),
+    ),
+  );
+  expect(classes.some((k) => /select|\[&_a|\[&_:focus-visible/.test(k))).toBe(
+    false,
+  );
 });

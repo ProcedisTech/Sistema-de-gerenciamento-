@@ -1,163 +1,201 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import UsuarioCadastroModal from "./UsuarioCadastroModal";
 
-const mocks = vi.hoisted(() => ({
-  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
-  buscar: vi.fn(),
-  atualizar: vi.fn(),
-  uploadFoto: vi.fn(),
-  buscarAssinatura: vi.fn(),
-  salvarAssinatura: vi.fn(),
+const dubles = vi.hoisted(() => ({
+  aviso: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
+  ler: vi.fn(),
+  gravar: vi.fn(),
+  enviarFoto: vi.fn(),
+  lerAssinatura: vi.fn(),
+  gravarAssinatura: vi.fn(),
 }));
 
-vi.mock("../../services/api", () => ({
-  perfilApi: {
-    buscar: (...args) => mocks.buscar(...args),
-    atualizar: (...args) => mocks.atualizar(...args),
-    uploadFoto: (...args) => mocks.uploadFoto(...args),
-    buscarAssinatura: (...args) => mocks.buscarAssinatura(...args),
-    salvarAssinatura: (...args) => mocks.salvarAssinatura(...args),
-  },
-  getApiErrorToastMessage: (erro, padrao) => erro?.message || padrao,
-}));
+vi.mock("../../services/api", () => {
+  const ponte =
+    (nome) =>
+    (...argumentos) =>
+      dubles[nome](...argumentos);
+  return {
+    perfilApi: {
+      buscar: ponte("ler"),
+      atualizar: ponte("gravar"),
+      uploadFoto: ponte("enviarFoto"),
+      buscarAssinatura: ponte("lerAssinatura"),
+      salvarAssinatura: ponte("gravarAssinatura"),
+    },
+    getApiErrorToastMessage: (falha, reserva) => falha?.message || reserva,
+  };
+});
 
-vi.mock("../../contexts/useToast.js", () => ({ useToast: () => mocks.toast }));
+vi.mock("../../contexts/useToast.js", () => ({
+  useToast: () => dubles.aviso,
+}));
 
 vi.mock("../hooks/useFusoClinica.js", () => ({
-  useFusoClinica: () => ({ fuso: "America/Sao_Paulo", pronto: true }),
+  useFusoClinica: () => ({ pronto: true, fuso: "America/Sao_Paulo" }),
 }));
 
 vi.mock("../../hooks/useEstadosCivis.js", () => ({
   useEstadosCivis: () => ({
-    estadosCivis: [{ id: "civil", nome: "Solteiro(a)" }],
     loading: false,
     error: null,
     reload: vi.fn(),
+    estadosCivis: [{ nome: "Solteiro(a)", id: "civil" }],
   }),
 }));
 
-// Janela de assinatura falsa: marca o diálogo como o componente real faz e só expõe o que o cadastro usa.
+// Assinatura falsa: só o par de botões que o cadastro aciona.
 vi.mock("../journey/Step4LGPD.jsx", () => ({
-  SignatureFullscreenModal: ({ open, title, onClose, onConfirm, saving }) =>
-    open ? (
-      <div role="dialog" aria-label={title} data-signature-dialog>
-        <button type="button" aria-label="Fechar" onClick={onClose} disabled={saving}>
-          x
-        </button>
-        <button
-          type="button"
-          onClick={() => onConfirm("data:image/png;base64,assinatura-falsa")}
-          disabled={saving}
-        >
-          Confirmar assinatura
-        </button>
-      </div>
-    ) : null,
+  SignatureFullscreenModal: (props) => {
+    if (!props.open) return null;
+    const comum = { type: "button", disabled: props.saving };
+    return React.createElement(
+      "div",
+      {
+        role: "dialog",
+        "aria-label": props.title,
+        "data-signature-dialog": "",
+      },
+      React.createElement(
+        "button",
+        { ...comum, "aria-label": "Fechar", onClick: props.onClose },
+        "x",
+      ),
+      React.createElement(
+        "button",
+        {
+          ...comum,
+          onClick: () =>
+            props.onConfirm("data:image/png;base64,assinatura-falsa"),
+        },
+        "Confirmar assinatura",
+      ),
+    );
+  },
 }));
 
-const PERFIL = {
-  id: "user-id",
-  email: "maria@clinica.test",
-  nomeCompleto: "Maria Souza",
-  apelido: "Maria",
-  telefone: "11988887777",
-  fotoUrl: null,
-  statusPresenca: "online",
-  cpf: "529.982.247-25",
-  dataNascimento: "1990-05-15",
-  estadoCivilId: "civil",
-  cep: "01310000",
-  logradouro: "Avenida Paulista",
-  numero: "1000",
-  complemento: "Sala 10",
-  bairro: "Bela Vista",
-  cidade: "São Paulo",
-  uf: "SP",
-};
+const PERFIL = Object.assign(
+  {
+    uf: "SP",
+    cidade: "São Paulo",
+    bairro: "Bela Vista",
+    complemento: "Sala 10",
+    numero: "1000",
+    logradouro: "Avenida Paulista",
+    cep: "01310000",
+    estadoCivilId: "civil",
+  },
+  {
+    dataNascimento: "1990-05-15",
+    cpf: "529.982.247-25",
+    statusPresenca: "online",
+    fotoUrl: null,
+    telefone: "11988887777",
+    apelido: "Maria",
+    nomeCompleto: "Maria Souza",
+    email: "maria@clinica.test",
+    id: "user-id",
+  },
+);
 
-let onClose;
-let onSaved;
-let onMediaAtualizada;
+let aoFechar;
+let aoSalvar;
+let aoMidia;
 
-const montar = (props = {}) =>
+const abrir = (extras = {}) =>
   render(
     <UsuarioCadastroModal
-      onClose={onClose}
-      onSaved={onSaved}
-      onMediaAtualizada={onMediaAtualizada}
-      {...props}
+      {...extras}
+      onClose={aoFechar}
+      onSaved={aoSalvar}
+      onMediaAtualizada={aoMidia}
     />,
   );
 
-// Os rótulos do painel terminam com " *" quando o campo é obrigatório.
-const campo = (nome) => screen.getByLabelText(new RegExp(`^${nome}`));
-const esperarCampo = (nome) => screen.findByLabelText(new RegExp(`^${nome}`));
+// Rótulos de campo obrigatório terminam em " *", então casamos só o começo.
+const porRotulo = (texto) => new RegExp(`^${texto}`);
+const campo = (texto) => screen.getByLabelText(porRotulo(texto));
+const aguardarCampo = (texto) => screen.findByLabelText(porRotulo(texto));
+const botao = (name) => screen.getByRole("button", { name });
+const clicarSalvar = () => fireEvent.click(botao("Salvar alterações"));
+const digitar = (texto, value) =>
+  fireEvent.change(campo(texto), { target: { value } });
 
-const entrarNaEdicao = async () => {
-  await esperarCampo("Nome completo");
-  fireEvent.click(screen.getByRole("button", { name: "Editar" }));
-};
+async function abrirEdicao() {
+  await aguardarCampo("Nome completo");
+  fireEvent.click(botao("Editar"));
+}
 
 beforeEach(() => {
-  Object.defineProperty(window, "matchMedia", {
-    writable: true,
-    value: vi.fn().mockImplementation((query) => ({
-      matches: false,
-      media: query,
-      onchange: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    })),
-  });
-  onClose = vi.fn();
-  onSaved = vi.fn();
-  onMediaAtualizada = vi.fn();
-  mocks.buscar.mockReset().mockResolvedValue(PERFIL);
-  mocks.atualizar.mockReset().mockImplementation(async (corpo) => ({ ...corpo, id: "user-id" }));
-  mocks.uploadFoto.mockReset().mockResolvedValue({ fotoUrl: "https://exemplo.test/foto.webp" });
-  mocks.buscarAssinatura.mockReset().mockResolvedValue({ assinaturaPadrao: null });
-  mocks.salvarAssinatura.mockReset().mockResolvedValue({});
+  window.matchMedia = vi.fn().mockImplementation((media) => ({
+    media,
+    matches: false,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+  aoFechar = vi.fn();
+  aoSalvar = vi.fn();
+  aoMidia = vi.fn();
+  dubles.ler.mockReset().mockResolvedValue(PERFIL);
+  dubles.gravar
+    .mockReset()
+    .mockImplementation(async (enviado) => ({ id: "user-id", ...enviado }));
+  dubles.enviarFoto
+    .mockReset()
+    .mockResolvedValue({ fotoUrl: "https://exemplo.test/foto.webp" });
+  dubles.lerAssinatura
+    .mockReset()
+    .mockResolvedValue({ assinaturaPadrao: null });
+  dubles.gravarAssinatura.mockReset().mockResolvedValue({});
   vi.stubGlobal("fetch", vi.fn());
 });
 
 afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
   vi.unstubAllGlobals();
+  vi.clearAllMocks();
+  cleanup();
 });
 
 describe("UsuarioCadastroModal", () => {
   it("abre só para leitura e, ao editar, libera os campos sem consultar CEP nem salvar", async () => {
-    montar();
-    expect(screen.getByRole("dialog", { name: "Cadastro do Usuário" })).toBeInTheDocument();
-    await esperarCampo("Nome completo");
+    abrir();
+    expect(
+      screen.getByRole("dialog", { name: "Cadastro do Usuário" }),
+    ).toBeInTheDocument();
+    await aguardarCampo("Nome completo");
     expect(campo("Nome completo")).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Salvar alterações" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Salvar alterações" }),
+    ).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.click(botao("Editar"));
 
-    expect(screen.getByRole("dialog", { name: "Editar Cadastro" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Editar Cadastro" }),
+    ).toBeInTheDocument();
     expect(campo("Nome completo")).toBeEnabled();
     expect(campo("CPF")).toBeDisabled();
     expect(campo("CEP")).toHaveValue("01310000");
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await new Promise((fim) => setTimeout(fim, 300));
     expect(fetch).not.toHaveBeenCalled();
-    expect(mocks.atualizar).not.toHaveBeenCalled();
+    expect(dubles.gravar).not.toHaveBeenCalled();
   });
 
   it("grava o cadastro com os textos aparados e devolve ao pai a resposta do servidor", async () => {
-    montar();
-    await entrarNaEdicao();
-    fireEvent.change(campo("Nome completo"), { target: { value: "  Maria Silva  " } });
-    fireEvent.change(campo("Complemento"), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    abrir();
+    await abrirEdicao();
+    digitar("Nome completo", "  Maria Silva  ");
+    digitar("Complemento", "");
+    clicarSalvar();
 
-    await waitFor(() => expect(mocks.atualizar).toHaveBeenCalledTimes(1));
-    const corpo = mocks.atualizar.mock.calls[0][0];
-    expect(corpo).toMatchObject({
+    await waitFor(() => expect(dubles.gravar).toHaveBeenCalledTimes(1));
+    const [enviado] = dubles.gravar.mock.calls[0];
+    expect(enviado).toMatchObject({
       nomeCompleto: "Maria Silva",
       cpf: "52998224725",
       telefone: "11988887777",
@@ -165,202 +203,258 @@ describe("UsuarioCadastroModal", () => {
       estadoCivilId: "civil",
       complemento: "",
     });
-    expect(corpo).not.toHaveProperty("id");
-    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-    expect(onSaved.mock.calls[0][0]).toMatchObject({ id: "user-id", nomeCompleto: "Maria Silva" });
+    expect(enviado).not.toHaveProperty("id");
+    await waitFor(() => expect(aoSalvar).toHaveBeenCalledTimes(1));
+    expect(aoSalvar.mock.calls[0][0]).toMatchObject({
+      nomeCompleto: "Maria Silva",
+      id: "user-id",
+    });
   });
 
   it("trata 409 como CPF repetido: mantém a edição, libera o CPF e não avisa o pai", async () => {
-    mocks.atualizar.mockRejectedValue(
-      Object.assign(new Error("Já existe um usuário cadastrado com este CPF."), { status: 409 }),
+    const duplicado = new Error(
+      "Já existe um usuário cadastrado com este CPF.",
     );
-    montar();
-    await entrarNaEdicao();
-    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    duplicado.status = 409;
+    dubles.gravar.mockRejectedValue(duplicado);
+    abrir();
+    await abrirEdicao();
+    clicarSalvar();
 
     expect(
-      (await screen.findAllByText("Já existe um usuário cadastrado com este CPF.")).length,
+      (
+        await screen.findAllByText(
+          "Já existe um usuário cadastrado com este CPF.",
+        )
+      ).length,
     ).toBeGreaterThan(0);
+    expect(dubles.aviso.error).toHaveBeenCalledWith(
+      "Já existe um usuário cadastrado com este CPF.",
+    );
     expect(campo("CPF")).toBeEnabled();
     expect(campo("CPF")).toHaveAttribute("aria-invalid", "true");
-    expect(onSaved).not.toHaveBeenCalled();
+    expect(aoSalvar).not.toHaveBeenCalled();
   });
 
   it("barra CPF inválido e nascimento no futuro antes de chamar o servidor", async () => {
-    montar();
-    await entrarNaEdicao();
-    fireEvent.click(screen.getByRole("button", { name: "Alterar CPF" }));
-    fireEvent.change(campo("CPF"), { target: { value: "11111111111" } });
-    fireEvent.change(campo("Data de nascimento"), { target: { value: "01012999" } });
-    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    abrir();
+    await abrirEdicao();
+    fireEvent.click(botao("Alterar CPF"));
+    digitar("CPF", "11111111111");
+    digitar("Data de nascimento", "01/01/2999");
+    clicarSalvar();
 
-    await waitFor(() => expect(campo("CPF")).toHaveAttribute("aria-invalid", "true"));
+    await waitFor(() =>
+      expect(campo("CPF")).toHaveAttribute("aria-invalid", "true"),
+    );
     expect(campo("Data de nascimento")).toHaveAttribute("aria-invalid", "true");
-    expect(mocks.atualizar).not.toHaveBeenCalled();
+    expect(dubles.gravar).not.toHaveBeenCalled();
   });
 
   it("prende o Tab na janela, fecha com Escape e devolve o foco a quem abriu", async () => {
-    const gatilho = document.createElement("button");
-    document.body.appendChild(gatilho);
-    gatilho.focus();
-    const { unmount } = montar();
-    await entrarNaEdicao();
+    const origem = document.body.appendChild(document.createElement("button"));
+    origem.focus();
+    const { unmount } = abrir();
+    await abrirEdicao();
 
-    const fecharX = screen.getByRole("button", { name: "Fechar cadastro do usuário" });
-    const dialogo = screen.getByRole("dialog", { name: "Editar Cadastro" });
-    const focaveis = Array.from(
-      dialogo.querySelectorAll('button, input:not([type="hidden"]), select, textarea, a[href], [tabindex="0"]'),
-    ).filter((el) => !el.disabled && !el.closest(".sr-only"));
-    expect(focaveis[0]).toBe(fecharX);
+    const sair = botao("Fechar cadastro do usuário");
+    const janela = screen.getByRole("dialog", { name: "Editar Cadastro" });
+    const alcancaveis = [
+      ...janela.querySelectorAll(
+        'button, input:not([type="hidden"]), select, textarea, a[href], [tabindex="0"]',
+      ),
+    ].filter((item) => !item.disabled && !item.closest(".sr-only"));
+    expect(alcancaveis.at(0)).toBe(sair);
 
-    fecharX.focus();
+    sair.focus();
     fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(focaveis[focaveis.length - 1]);
+    expect(document.activeElement).toBe(alcancaveis.at(-1));
     fireEvent.keyDown(document, { key: "Tab" });
-    expect(document.activeElement).toBe(fecharX);
+    expect(document.activeElement).toBe(sair);
 
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(aoFechar).toHaveBeenCalledTimes(1);
 
     unmount();
-    expect(document.activeElement).toBe(gatilho);
-    gatilho.remove();
+    expect(document.activeElement).toBe(origem);
+    origem.remove();
+  });
+
+  it("clicar no fundo fecha a janela uma vez; clicar dentro não fecha", async () => {
+    abrir();
+    await aguardarCampo("Nome completo");
+
+    fireEvent.click(screen.getByRole("dialog"));
+    expect(aoFechar).not.toHaveBeenCalled();
+    fireEvent.click(botao("Fechar cadastro pelo fundo"));
+    expect(aoFechar).toHaveBeenCalledTimes(1);
   });
 
   it("enquanto grava não deixa fechar nem enviar de novo", async () => {
-    let concluir;
-    mocks.atualizar.mockReturnValue(new Promise((resolve) => (concluir = resolve)));
-    montar();
-    await entrarNaEdicao();
-    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    let liberar;
+    dubles.gravar.mockReturnValue(new Promise((ok) => (liberar = ok)));
+    abrir();
+    await abrirEdicao();
+    clicarSalvar();
 
-    expect(await screen.findByRole("button", { name: "Salvando…" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Fechar cadastro do usuário" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Fechar cadastro pelo fundo" })).toBeDisabled();
+    expect(await screen.findByText("Salvando…")).toBeInTheDocument();
+    expect(botao("Fechar cadastro do usuário")).toBeDisabled();
+    expect(botao("Fechar cadastro pelo fundo")).toBeDisabled();
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(onClose).not.toHaveBeenCalled();
+    expect(aoFechar).not.toHaveBeenCalled();
 
-    concluir({ id: "user-id" });
-    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    liberar({ id: "user-id" });
+    await waitFor(() => expect(aoSalvar).toHaveBeenCalledTimes(1));
   });
 
   it("falha ao ler o cadastro oferece nova tentativa e não deixa salvar nada", async () => {
-    mocks.buscar.mockRejectedValueOnce(new Error("Falha ao carregar perfil"));
-    montar();
+    dubles.ler.mockRejectedValueOnce(new Error("Falha ao carregar perfil"));
+    abrir();
 
-    expect(await screen.findByText("Falha ao carregar perfil")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
-    expect(screen.queryByRole("button", { name: "Salvar alterações" })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByText("Falha ao carregar perfil")).toBeVisible();
+    fireEvent.click(botao("Editar"));
+    expect(
+      screen.queryByRole("button", { name: "Salvar alterações" }),
+    ).toBeNull();
+    fireEvent.click(botao("Tentar novamente"));
     expect(await screen.findByDisplayValue("Maria Souza")).toBeInTheDocument();
+    expect(dubles.ler).toHaveBeenCalledTimes(2);
   });
 
   it("envia a foto, avisa a identidade e, ao remover, grava o cadastro sem foto", async () => {
-    mocks.buscar.mockResolvedValue({ ...PERFIL, fotoUrl: "antiga.webp" });
-    const criarUrl = vi.fn(() => "blob:previa");
-    vi.stubGlobal("URL", { ...URL, createObjectURL: criarUrl, revokeObjectURL: vi.fn() });
-    const { container } = montar();
-    await entrarNaEdicao();
+    dubles.ler.mockResolvedValue({ ...PERFIL, fotoUrl: "antiga.webp" });
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: vi.fn(() => "blob:previa"),
+      revokeObjectURL: vi.fn(),
+    });
+    const { container } = abrir();
+    await abrirEdicao();
 
-    const arquivo = new File(["x"], "foto.png", { type: "image/png" });
-    const campo = document.querySelector('input[type="file"]');
-    expect(campo).not.toBeNull();
-    expect(container.contains(campo)).toBe(false);
-    fireEvent.change(campo, { target: { files: [arquivo] } });
+    const imagem = new File(["x"], "foto.png", { type: "image/png" });
+    const seletor = document.querySelector('input[type="file"]');
+    expect(seletor).not.toBeNull();
+    expect(container.contains(seletor)).toBe(false);
+    fireEvent.change(seletor, { target: { files: [imagem] } });
 
-    await waitFor(() => expect(mocks.uploadFoto).toHaveBeenCalledWith(arquivo));
+    await waitFor(() => expect(dubles.enviarFoto).toHaveBeenCalledWith(imagem));
     await waitFor(() =>
-      expect(onMediaAtualizada).toHaveBeenCalledWith(expect.objectContaining({ fotoUrl: "https://exemplo.test/foto.webp" })),
+      expect(aoMidia).toHaveBeenCalledWith(
+        expect.objectContaining({ fotoUrl: "https://exemplo.test/foto.webp" }),
+      ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Remover foto" }));
-    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
-    await waitFor(() => expect(mocks.atualizar).toHaveBeenCalledTimes(1));
-    expect(mocks.atualizar.mock.calls[0][0].fotoUrl).toBeFalsy();
+    fireEvent.click(botao("Remover foto"));
+    clicarSalvar();
+    await waitFor(() => expect(dubles.gravar).toHaveBeenCalledTimes(1));
+    expect(dubles.gravar.mock.calls[0][0].fotoUrl).toBeFalsy();
   });
 
   it("confirma a assinatura padrão pela API do próprio perfil", async () => {
-    montar();
-    await entrarNaEdicao();
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar assinatura padrão" }));
-
-    expect(await screen.findByRole("dialog", { name: "Assinatura padrão" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar assinatura" }));
+    abrir();
+    await abrirEdicao();
+    fireEvent.click(botao("Adicionar assinatura padrão"));
+    expect(
+      await screen.findByRole("dialog", { name: "Assinatura padrão" }),
+    ).toBeInTheDocument();
+    fireEvent.click(botao("Confirmar assinatura"));
     await waitFor(() =>
-      expect(mocks.salvarAssinatura).toHaveBeenCalledWith("data:image/png;base64,assinatura-falsa"),
+      expect(dubles.gravarAssinatura).toHaveBeenCalledWith(
+        "data:image/png;base64,assinatura-falsa",
+      ),
     );
   });
 
   it("falha no envio da foto mantém a foto anterior e permite tentar outra vez", async () => {
-    mocks.buscar.mockResolvedValue({ ...PERFIL, fotoUrl: "https://exemplo.test/anterior.webp" });
-    mocks.uploadFoto.mockRejectedValue(new Error("Foto indisponível"));
-    montar();
-    await entrarNaEdicao();
+    dubles.ler.mockResolvedValue({
+      ...PERFIL,
+      fotoUrl: "https://exemplo.test/anterior.webp",
+    });
+    dubles.enviarFoto.mockRejectedValue(new Error("Foto indisponível"));
+    abrir();
+    await abrirEdicao();
 
-    const campo = document.querySelector('input[type="file"]');
-    fireEvent.change(campo, { target: { files: [new File(["x"], "foto.png", { type: "image/png" })] } });
+    fireEvent.change(document.querySelector('input[type="file"]'), {
+      target: { files: [new File(["x"], "foto.png", { type: "image/png" })] },
+    });
 
     expect(await screen.findByText("Foto indisponível")).toBeInTheDocument();
-    expect(document.querySelector('img[src="https://exemplo.test/anterior.webp"]')).not.toBeNull();
-    expect(onMediaAtualizada).not.toHaveBeenCalled();
+    expect(
+      document.querySelector('img[src="https://exemplo.test/anterior.webp"]'),
+    ).not.toBeNull();
+    expect(aoMidia).not.toHaveBeenCalled();
   });
 
   it("Escape com a assinatura aberta fecha só a assinatura e mantém o cadastro", async () => {
-    montar();
-    await entrarNaEdicao();
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar assinatura padrão" }));
+    abrir();
+    await abrirEdicao();
+    fireEvent.click(botao("Adicionar assinatura padrão"));
     await screen.findByRole("dialog", { name: "Assinatura padrão" });
 
     fireEvent.keyDown(document, { key: "Escape" });
 
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Assinatura padrão" })).not.toBeInTheDocument(),
+      expect(
+        screen.queryByRole("dialog", { name: "Assinatura padrão" }),
+      ).toBeNull(),
     );
-    expect(screen.getByRole("dialog", { name: "Editar Cadastro" })).toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("dialog", { name: "Editar Cadastro" }),
+    ).toBeInTheDocument();
+    expect(aoFechar).not.toHaveBeenCalled();
   });
 
   it("para um colaborador mostra só a visualização, sem o botão Editar, e leva ao acesso", async () => {
-    const onAlterarAcesso = vi.fn();
-    montar({
-      pessoa: {
-        id: "role-camila",
-        usuarioId: "user-camila",
-        nomeCompleto: "Dra. Camila Souza",
-        roleName: "Médica",
-        perfilAcessoNome: "Profissional Clínico",
-      },
-      isSelf: false,
+    const irParaAcesso = vi.fn();
+    abrir({
+      onAlterarAcesso: irParaAcesso,
       canManageUsers: true,
-      onAlterarAcesso,
+      isSelf: false,
+      pessoa: {
+        perfilAcessoNome: "Profissional Clínico",
+        roleName: "Médica",
+        nomeCompleto: "Dra. Camila Souza",
+        usuarioId: "user-camila",
+        id: "role-camila",
+      },
     });
 
-    expect(screen.getByRole("dialog", { name: "Cadastro do Colaborador" })).toBeInTheDocument();
-    expect(screen.getByText("Visualização dos dados cadastrais de Dra. Camila Souza")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Editar" })).not.toBeInTheDocument();
-    expect(await esperarCampo("Nome completo")).toBeDisabled();
-    expect(screen.getByText("Cargo e Perfil de Acesso")).toBeInTheDocument();
-    expect(screen.getByText("Médica")).toBeInTheDocument();
-    expect(screen.getByText("Profissional Clínico")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Alterar Acesso & Permissões" }));
-    expect(onAlterarAcesso).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("dialog", { name: "Cadastro do Colaborador" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Visualização dos dados cadastrais de Dra. Camila Souza",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Editar" })).toBeNull();
+    expect(await aguardarCampo("Nome completo")).toBeDisabled();
+    for (const texto of [
+      "Cargo e Perfil de Acesso",
+      "Médica",
+      "Profissional Clínico",
+    ]) {
+      expect(screen.getByText(texto)).toBeInTheDocument();
+    }
+    fireEvent.click(botao("Alterar Acesso & Permissões"));
+    expect(irParaAcesso).toHaveBeenCalledTimes(1);
   });
 
   it("monta dentro de React.StrictMode, trava a rolagem e a devolve ao desmontar", async () => {
     document.body.style.overflow = "auto";
     const { unmount } = render(
       <React.StrictMode>
-        <UsuarioCadastroModal onClose={onClose} onSaved={onSaved} />
+        <UsuarioCadastroModal onClose={aoFechar} onSaved={aoSalvar} />
       </React.StrictMode>,
     );
 
-    expect(screen.getAllByRole("dialog", { name: "Cadastro do Usuário" })).toHaveLength(1);
+    expect(
+      screen.getAllByRole("dialog", { name: "Cadastro do Usuário" }),
+    ).toHaveLength(1);
     expect(document.body.style.overflow).toBe("hidden");
-    await esperarCampo("Nome completo");
+    await aguardarCampo("Nome completo");
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(aoFechar).toHaveBeenCalledTimes(1);
 
     unmount();
     expect(document.body.style.overflow).toBe("auto");

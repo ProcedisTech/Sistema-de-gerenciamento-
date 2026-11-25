@@ -23,15 +23,15 @@ import { perfilApi, getApiErrorToastMessage } from "../../services/api";
 import { perfilFotoDisplaySrc as resolveFotoSrc } from "../layout/identityDisplay";
 import { onlyDigitsCep } from "../../utils/cepUtils.js";
 import { formatCargoLabel } from "./gestaoUsuariosUtils.js";
+import { calculateAgeFromISODate, maskCPF } from "../utils/formatters.js";
+import { isCpfIncomplete, normalizeCpf } from "../utils/formatters.js";
 import {
-  calculateAgeFromISODate,
   formatBirthDigitsBR,
-  isCpfIncomplete,
   isCpfValidCheckDigits,
-  maskCPF,
-  normalizeCpf,
-  sanitizeBirthDateDigits,
-  validateBirthDateDigits8,
+} from "../utils/formatters.js";
+import {
+  sanitizeBirthDateDigits as soDigitosNascimento,
+  validateBirthDateDigits8 as validarNascimento8,
 } from "../utils/formatters.js";
 
 const STATUS_OPTIONS = [
@@ -94,19 +94,12 @@ function isoToDisplayDate(iso) {
  *   onPerfilAtualizado?: (data: { nomeCompleto: string, apelido?: string, fotoUrl: string }) => void,
  * }} props
  */
-export function PerfilProfissionalPanel({
-  onPerfilAtualizado,
-  readOnly = false,
-  modal = false,
-  colaborador = null,
-  isSelf = true,
-  canManageUsers = false,
-  onAlterarAcesso = null,
-  onCancel,
-  onBusyChange,
-  onMediaAtualizada,
-  onSignatureOpenChange,
-}) {
+export function PerfilProfissionalPanel(props) {
+  const { readOnly = false, modal = false, isSelf = true } = props;
+  const { colaborador = null, canManageUsers = false } = props;
+  const { onAlterarAcesso = null, onCancel } = props;
+  const { onPerfilAtualizado, onMediaAtualizada } = props;
+  const { onBusyChange, onSignatureOpenChange } = props;
   const toast = useToast();
   const { fuso } = useFusoClinica();
   const fileInputRef = useRef(null);
@@ -205,13 +198,16 @@ export function PerfilProfissionalPanel({
     setDataNascimentoIso(m.dataNascimento);
     setDataNascimento(isoToDisplayDate(m.dataNascimento));
     setEstadoCivilId(m.estadoCivilId);
-    setCep(m.cep);
-    setLogradouro(m.logradouro);
-    setNumero(m.numero);
-    setComplemento(m.complemento);
-    setBairro(m.bairro);
-    setCidade(m.cidade);
-    setUf(m.uf);
+    // O carregamento preenche o endereço de uma vez: campo do DTO -> setter.
+    Object.entries({
+      cep: setCep,
+      logradouro: setLogradouro,
+      numero: setNumero,
+      complemento: setComplemento,
+      bairro: setBairro,
+      cidade: setCidade,
+      uf: setUf,
+    }).forEach(([campo, aplicar]) => aplicar(m[campo]));
     setCargoNome(m.cargoNome);
     setPerfilAcessoNome(m.perfilAcessoNome);
   }, []);
@@ -354,12 +350,12 @@ export function PerfilProfissionalPanel({
   };
 
   const onDataNascimentoChange = (e) => {
-    const digits = sanitizeBirthDateDigits(e.target.value);
+    const digits = soDigitosNascimento(e.target.value);
     setDataNascimento(formatBirthDigitsBR(digits));
     setDataNascimentoIso("");
     clearError("dataNascimento");
     if (digits.length === 8) {
-      const r = validateBirthDateDigits8(digits, hojeDaClinica(fuso));
+      const r = validarNascimento8(digits, hojeDaClinica(fuso));
       if (r.ok) setDataNascimentoIso(r.iso);
     }
   };
@@ -415,12 +411,16 @@ export function PerfilProfissionalPanel({
         dataNascimento: dataNascimentoIso,
         estadoCivilId,
         cep: onlyDigitsCep(cep),
-        logradouro: logradouro.trim(),
-        numero: numero.trim(),
-        complemento: complemento.trim(),
-        bairro: bairro.trim(),
-        cidade: cidade.trim(),
-        uf: uf.trim(),
+        ...Object.fromEntries(
+          Object.entries({
+            logradouro,
+            numero,
+            complemento,
+            bairro,
+            cidade,
+            uf,
+          }).map(([campo, texto]) => [campo, texto.trim()]),
+        ),
       };
       const salvo = await perfilApi.atualizar(body);
       setCpfSavedOnServer(true);
@@ -480,6 +480,36 @@ export function PerfilProfissionalPanel({
     ? calculateAgeFromISODate(dataNascimentoIso, hojeDaClinica(fuso))
     : "";
   const desabilitado = readOnly || busy;
+  const cpfCampo = {
+    "aria-invalid": Boolean(errors.cpf),
+    autoComplete: "off",
+    className: inputClass("cpf"),
+    disabled: desabilitado || cpfTravado,
+    id: `${formId}-cpf`,
+    inputMode: "numeric",
+    maxLength: 14,
+    onBlur: onCpfBlur,
+    onChange: onCpfChange,
+    placeholder: "000.000.000-00",
+    type: "text",
+    value: cpf,
+  };
+  const valoresEndereco = {
+    cep,
+    onCepChange: setCep,
+    rua: logradouro,
+    onRuaChange: setLogradouro,
+    numero,
+    onNumeroChange: setNumero,
+    complemento,
+    onComplementoChange: setComplemento,
+    bairro,
+    onBairroChange: setBairro,
+    cidade,
+    onCidadeChange: setCidade,
+    estado: uf,
+    onEstadoChange: setUf,
+  };
 
   return (
     <form
@@ -707,26 +737,13 @@ export function PerfilProfissionalPanel({
                     CPF <span className="text-red-500">*</span>
                   </label>
                   <div className="flex items-center gap-2">
-                    <input
-                      id={`${formId}-cpf`}
-                      type="text"
-                      inputMode="numeric"
-                      value={cpf}
-                      maxLength={14}
-                      placeholder="000.000.000-00"
-                      disabled={desabilitado || cpfTravado}
-                      onChange={onCpfChange}
-                      onBlur={onCpfBlur}
-                      className={inputClass("cpf")}
-                      autoComplete="off"
-                      aria-invalid={Boolean(errors.cpf)}
-                    />
+                    <input {...cpfCampo} />
                     {cpfTravado && !readOnly ? (
                       <button
-                        type="button"
-                        onClick={() => setCpfUnlocked(true)}
-                        disabled={busy}
                         className="shrink-0 rounded-xl border border-[#00a88e] px-3 py-3 text-[13px] font-bold text-[#00a88e] transition hover:bg-[#e6f7f5] disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={busy}
+                        onClick={() => setCpfUnlocked(true)}
+                        type="button"
                       >
                         Alterar CPF
                       </button>
@@ -783,21 +800,21 @@ export function PerfilProfissionalPanel({
                 </div>
                 <div className="space-y-1.5">
                   <label
-                    htmlFor={`${formId}-estado-civil`}
+                    htmlFor={`${formId}-estcivil`}
                     className={labelCls("text-[#00a88e]")}
                   >
                     Estado civil <span className="text-red-500">*</span>
                   </label>
                   <EstadoCivilSelect
-                    id={`${formId}-estado-civil`}
+                    id={`${formId}-estcivil`}
                     value={estadoCivilId}
-                    onChange={(v) => {
-                      setEstadoCivilId(v);
-                      clearError("estadoCivil");
-                    }}
                     disabled={desabilitado}
                     error={Boolean(errors.estadoCivil)}
                     selectClassName={inputClass("estadoCivil")}
+                    onChange={(novoId) => {
+                      setEstadoCivilId(novoId);
+                      clearError("estadoCivil");
+                    }}
                   />
                   {errors.estadoCivil ? (
                     <p
@@ -827,23 +844,10 @@ export function PerfilProfissionalPanel({
                 </div>
               </div>
               <EnderecoFields
-                variant={modal ? "modal" : "profile"}
-                readOnly={desabilitado}
-                lookupOnMount={!modal}
-                cep={cep}
-                onCepChange={setCep}
-                rua={logradouro}
-                onRuaChange={setLogradouro}
-                numero={numero}
-                onNumeroChange={setNumero}
-                complemento={complemento}
-                onComplementoChange={setComplemento}
-                bairro={bairro}
-                onBairroChange={setBairro}
-                cidade={cidade}
-                onCidadeChange={setCidade}
-                estado={uf}
-                onEstadoChange={setUf}
+                {...valoresEndereco}
+                variant="profile"
+                readOnly={readOnly}
+                lookupOnMount={false}
               />
             </div>
 

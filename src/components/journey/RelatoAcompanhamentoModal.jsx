@@ -76,15 +76,23 @@ function CartaoLeitura({ titulo, valor, forte = false }) {
   );
 }
 
-export function RelatoAcompanhamentoModal({
-  isOpen,
-  onClose,
-  procedimentoFeitoId,
-  pacienteId,
-  procedures,
-  onConfirmProsseguir,
-  onAjustarPlano,
-}) {
+function Acao({ estilo, ...resto }) {
+  return <button type="button" {...resto} className={estilo} />;
+}
+
+function useFecharComEscape(ativo, acao) {
+  useEffect(() => {
+    if (!ativo) return undefined;
+    const ouvir = (ev) => ev.key === "Escape" && acao?.();
+    document.addEventListener("keydown", ouvir);
+    return () => document.removeEventListener("keydown", ouvir);
+  }, [ativo, acao]);
+}
+
+export function RelatoAcompanhamentoModal(props) {
+  const { isOpen, onClose } = props;
+  const { procedimentoFeitoId, pacienteId, procedures } = props;
+  const { onConfirmProsseguir, onAjustarPlano } = props;
   const { hasPerm } = usePapel();
   const podeEditar = Boolean(isOpen && hasPerm(PERMISSOES.PRONTUARIO_EDITAR));
 
@@ -105,54 +113,48 @@ export function RelatoAcompanhamentoModal({
   const relato = carga?.sessaoId === String(sessaoId) ? carga.dados : null;
 
   const opcoes = useMemo(() => {
-    if (!Array.isArray(procedures)) return [];
-    return procedures
+    const validos = (Array.isArray(procedures) ? procedures : [])
       .map((p) => ({
-        id: p?.id ?? p?.procedimentoFeitoId ?? p?.procedimentoId,
+        valor: p?.id ?? p?.procedimentoFeitoId ?? p?.procedimentoId,
         rotulo: String(p?.procedimentoNome ?? p?.nome ?? "").trim(),
       }))
-      .filter((o) => o.id != null && o.id !== "" && o.rotulo);
+      .filter((o) => o.valor != null && o.valor !== "" && o.rotulo)
+      .map((o) => ({ ...o, valor: String(o.valor) }));
+    return [{ valor: "", rotulo: "Selecione o procedimento..." }, ...validos];
   }, [procedures]);
 
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const aoTeclar = (e) => {
-      if (e.key === "Escape") onClose?.();
-    };
-    document.addEventListener("keydown", aoTeclar);
-    return () => document.removeEventListener("keydown", aoTeclar);
-  }, [isOpen, onClose]);
+  useFecharComEscape(isOpen, onClose);
 
   useEffect(() => {
     if (!isOpen) return undefined;
+    setCarga(null);
     setForm(FORM_VAZIO);
     setEditando(false);
+    setCarregando(false);
     setErro("");
     setSucesso("");
-    if (!sessaoId || !temPaciente) {
-      setCarregando(false);
-      return undefined;
-    }
-    let cancelado = false;
+    if (!sessaoId || !temPaciente) return undefined;
+    let descartado = false;
     setCarregando(true);
-    buscarRelatoPorSessao(String(sessaoId))
-      .then((dados) => {
-        if (cancelado) return;
+    buscarRelatoPorSessao(sessaoId).then(
+      (dados) => {
+        if (descartado) return;
         setCarga({ sessaoId: String(sessaoId), dados });
         setForm(formDe(dados));
-      })
-      .catch((err) => {
-        if (cancelado || err?.status === 404) return;
-        setErro(
-          mensagemDe(err, "Não foi possível carregar o relato desta sessão."),
-        );
-      })
-      .finally(() => {
-        if (!cancelado) setCarregando(false);
-      });
+        setCarregando(false);
+      },
+      (err) => {
+        if (descartado) return;
+        if (err?.status !== 404) {
+          setErro(
+            mensagemDe(err, "Não foi possível carregar o relato desta sessão."),
+          );
+        }
+        setCarregando(false);
+      },
+    );
     return () => {
-      cancelado = true;
-      setCarga(null);
+      descartado = true;
     };
   }, [isOpen, sessaoId, temPaciente]);
 
@@ -217,15 +219,118 @@ export function RelatoAcompanhamentoModal({
   const aviso = erro || (!temPaciente ? AVISO_SEM_PACIENTE : "");
   const campoTravado = !podeEditar || salvando;
 
+  const marcarApto = (valor) =>
+    setForm((f) => ({ ...f, podeProsseguir: valor }));
+  const digitar = (chave) => (e) =>
+    setForm((f) => ({ ...f, [chave]: e.target.value }));
+
+  const formulario = (
+    <form onSubmit={salvar} className="space-y-4">
+      {CAMPOS.map(([chave, rotulo]) => (
+        <div key={chave}>
+          <label
+            htmlFor={`relato-${chave}`}
+            className="mb-1 block text-sm font-bold text-[#00a88e]"
+          >
+            {rotulo}
+          </label>
+          <textarea
+            id={`relato-${chave}`}
+            rows={4}
+            value={form[chave]}
+            readOnly={campoTravado}
+            onChange={digitar(chave)}
+            className={AREA}
+          />
+        </div>
+      ))}
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3">
+        <div>
+          <p className="text-sm font-semibold text-slate-800">
+            Paciente apto para próxima sessão
+          </p>
+          <p className="text-slate-500 text-xs">
+            {form.podeProsseguir
+              ? "Apto para próxima sessão"
+              : "Necessita ajuste no plano"}
+          </p>
+        </div>
+        <Switch
+          checked={form.podeProsseguir}
+          onChange={marcarApto}
+          disabled={campoTravado}
+          ariaLabel="Paciente apto para próxima sessão"
+        />
+      </div>
+      {podeEditar && (
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          {relato && (
+            <Acao
+              onClick={cancelarEdicao}
+              estilo={`${BTN_SECUNDARIO} w-full sm:w-auto`}
+            >
+              Cancelar edição
+            </Acao>
+          )}
+          <Acao
+            type="submit"
+            disabled={salvando || !sessaoId || !temPaciente}
+            estilo={`${BTN_PRINCIPAL} w-full sm:w-auto`}
+          >
+            {salvando && <Loader2 className="size-4 animate-spin" />}
+            Salvar relato
+          </Acao>
+        </div>
+      )}
+    </form>
+  );
+
+  const leitura = relato && (
+    <div className="space-y-3">
+      {CAMPOS.map(([chave, rotulo]) => (
+        <CartaoLeitura
+          key={chave}
+          titulo={rotulo}
+          valor={textoOuVazio(relato[chave]) || "—"}
+        />
+      ))}
+      <CartaoLeitura
+        titulo="Paciente apto para próxima sessão"
+        valor={relato.podeProsseguir ? "Sim" : "Não"}
+        forte
+      />
+      {podeEditar && (
+        <Acao
+          onClick={() => setEditando(true)}
+          estilo={`${BTN_SECUNDARIO} w-full`}
+        >
+          Editar
+        </Acao>
+      )}
+    </div>
+  );
+
+  let miolo = formulario;
+  if (carregando) {
+    miolo = (
+      <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-600">
+        <Loader2 className="size-5 animate-spin text-[#00a88e]" />
+        <span>Carregando relato...</span>
+      </div>
+    );
+  } else if (!mostrarFormulario) {
+    miolo = leitura;
+  }
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="relato-titulo"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
     >
       <div className="w-full max-w-lg rounded-2xl bg-white shadow-xl">
         <div className="flex items-start justify-between border-b border-slate-200 px-5 py-4">
@@ -233,20 +338,18 @@ export function RelatoAcompanhamentoModal({
             <h2 id="relato-titulo" className="text-lg font-bold text-slate-900">
               Relato de acompanhamento
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-slate-500 text-xs">
               {sessaoId ? `Sessão #${String(sessaoId).slice(0, 8)}` : "Sessão"}
             </p>
           </div>
-          <button
-            type="button"
+          <Acao
             aria-label="Fechar"
             onClick={() => onClose?.()}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            estilo="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
           >
-            <X className="h-5 w-5" aria-hidden />
-          </button>
+            <X className="size-5" />
+          </Acao>
         </div>
-
         <div className="max-h-[70vh] space-y-4 overflow-y-auto px-5 py-4">
           {semSessaoInformada && (
             <div>
@@ -262,144 +365,30 @@ export function RelatoAcompanhamentoModal({
                 onChange={trocarProcedimento}
                 className={AREA}
               >
-                <option value="">Selecione o procedimento...</option>
                 {opcoes.map((o) => (
-                  <option key={o.id} value={String(o.id)}>
+                  <option key={o.valor} value={o.valor}>
                     {o.rotulo}
                   </option>
                 ))}
               </select>
             </div>
           )}
-
           {aviso && <Aviso tipo="erro">{aviso}</Aviso>}
           {sucesso && <Aviso tipo="sucesso">{sucesso}</Aviso>}
-
-          {carregando ? (
-            <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-600">
-              <Loader2
-                className="h-5 w-5 animate-spin text-[#00a88e]"
-                aria-hidden
-              />
-              <span>Carregando relato...</span>
-            </div>
-          ) : mostrarFormulario ? (
-            <form onSubmit={salvar} className="space-y-4">
-              {CAMPOS.map(([chave, rotulo]) => (
-                <div key={chave}>
-                  <label
-                    htmlFor={`relato-${chave}`}
-                    className="mb-1 block text-sm font-bold text-[#00a88e]"
-                  >
-                    {rotulo}
-                  </label>
-                  <textarea
-                    id={`relato-${chave}`}
-                    rows={4}
-                    value={form[chave]}
-                    readOnly={campoTravado}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, [chave]: e.target.value }))
-                    }
-                    className={AREA}
-                  />
-                </div>
-              ))}
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3">
-                <div>
-                  <p className="text-sm font-semibold text-slate-800">
-                    Paciente apto para próxima sessão
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {form.podeProsseguir
-                      ? "Apto para próxima sessão"
-                      : "Necessita ajuste no plano"}
-                  </p>
-                </div>
-                <Switch
-                  ariaLabel="Paciente apto para próxima sessão"
-                  checked={form.podeProsseguir}
-                  disabled={campoTravado}
-                  onChange={(v) =>
-                    setForm((f) => ({ ...f, podeProsseguir: v }))
-                  }
-                />
-              </div>
-              {podeEditar && (
-                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                  {relato && (
-                    <button
-                      type="button"
-                      onClick={cancelarEdicao}
-                      className={BTN_SECUNDARIO}
-                    >
-                      Cancelar edição
-                    </button>
-                  )}
-                  <button
-                    type="submit"
-                    disabled={salvando || !sessaoId || !temPaciente}
-                    className={BTN_PRINCIPAL}
-                  >
-                    {salvando && (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                    )}
-                    Salvar relato
-                  </button>
-                </div>
-              )}
-            </form>
-          ) : (
-            <div className="space-y-3">
-              <CartaoLeitura
-                titulo="Evolução desde a última sessão"
-                valor={form.evolucao || "—"}
-              />
-              <CartaoLeitura
-                titulo="Reações ou intercorrências"
-                valor={form.reacoes || "—"}
-              />
-              <CartaoLeitura
-                titulo="Observações gerais"
-                valor={form.observacoes || "—"}
-              />
-              <CartaoLeitura
-                titulo="Paciente apto para próxima sessão"
-                valor={relato.podeProsseguir ? "Sim" : "Não"}
-                forte
-              />
-              {podeEditar && (
-                <button
-                  type="button"
-                  onClick={() => setEditando(true)}
-                  className={`${BTN_SECUNDARIO} w-full`}
-                >
-                  Editar
-                </button>
-              )}
-            </div>
-          )}
+          {miolo}
         </div>
-
-        {!carregando && relato && (
+        {relato && (
           <div className="border-t border-slate-200 px-5 py-4">
-            {relato.podeProsseguir ? (
-              <button
-                type="button"
-                onClick={onConfirmProsseguir}
-                className={`${BTN_PRINCIPAL} w-full`}
-              >
-                Prosseguir para Execução
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onAjustarPlano}
-                className={`${BTN_ATENCAO} w-full`}
-              >
-                Ajustar Plano
-              </button>
-            )}
+            <Acao
+              onClick={
+                relato.podeProsseguir ? onConfirmProsseguir : onAjustarPlano
+              }
+              estilo={`${relato.podeProsseguir ? BTN_PRINCIPAL : BTN_ATENCAO} w-full`}
+            >
+              {relato.podeProsseguir
+                ? "Prosseguir para Execução"
+                : "Ajustar Plano"}
+            </Acao>
           </div>
         )}
       </div>

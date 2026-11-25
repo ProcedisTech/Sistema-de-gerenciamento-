@@ -11,37 +11,34 @@ import { perfilFotoDisplaySrc } from "../layout/identityDisplay";
 const nomeDe = (u) => u.nomeCompleto || u.usuarioNome || "Pessoa sem nome";
 const porNome = (a, b) => nomeDe(a).localeCompare(nomeDe(b), "pt-BR");
 
-export function VincularMembrosAoPerfilModal({
-  isOpen,
-  onClose,
-  selectedProfile,
-  usuarios = [],
-  perfisAcesso = [],
-  onSuccess,
-}) {
+export function VincularMembrosAoPerfilModal(props) {
+  const { isOpen, onClose, selectedProfile, onSuccess } = props;
+  const usuarios = props.usuarios === undefined ? [] : props.usuarios;
+  const perfisAcesso =
+    props.perfisAcesso === undefined ? [] : props.perfisAcesso;
   const toast = useToast();
   const tituloId = useId();
   const descricaoId = useId();
   const painelRef = useRef(null);
-  const [busca, setBusca] = useState("");
-  const [salvando, setSalvando] = useState(false);
-  const [erro, setErro] = useState("");
-  const [selecionados, setSelecionados] = useState(new Set());
+  const [termoBusca, setTermoBusca] = useState("");
+  const [gravando, setGravando] = useState(false);
+  const [mensagemErro, setMensagemErro] = useState("");
+  const [marcados, setMarcados] = useState(() => new Set());
 
   const aberto = Boolean(isOpen && selectedProfile);
 
   const fechar = () => {
-    if (!salvando) onClose?.();
+    if (!gravando) onClose?.();
   };
   // Janela própria (portal + foco preso): Esc fecha também com o foco na busca.
   useBodyScrollLock(aberto);
   useFocoPreso(painelRef, aberto, fechar);
 
   // Ao fechar, a próxima abertura começa limpa (o componente continua montado no pai).
-  if (!isOpen && (selecionados.size > 0 || busca || erro)) {
-    setSelecionados(new Set());
-    setBusca("");
-    setErro("");
+  if (!isOpen && (marcados.size > 0 || termoBusca || mensagemErro)) {
+    setMarcados(new Set());
+    setTermoBusca("");
+    setMensagemErro("");
   }
 
   if (!aberto) return null;
@@ -53,7 +50,7 @@ export function VincularMembrosAoPerfilModal({
   );
   const jaVinculado = (u) => u.perfilAcessoId === selectedProfile.id;
 
-  const termo = busca.trim().toLowerCase();
+  const termo = termoBusca.trim().toLowerCase();
   const filtrados = elegiveis
     .filter(
       (u) =>
@@ -72,10 +69,10 @@ export function VincularMembrosAoPerfilModal({
   const disponiveis = lista.filter((u) => !jaVinculado(u));
   const totalJaNoPerfil = elegiveis.filter(jaVinculado).length;
   const todosMarcados =
-    disponiveis.length > 0 && disponiveis.every((u) => selecionados.has(u.id));
+    disponiveis.length > 0 && disponiveis.every((u) => marcados.has(u.id));
 
   const alternar = (id) => {
-    setSelecionados((prev) => {
+    setMarcados((prev) => {
       const prox = new Set(prev);
       if (!prox.delete(id)) prox.add(id);
       return prox;
@@ -83,7 +80,7 @@ export function VincularMembrosAoPerfilModal({
   };
 
   const marcarTodos = () => {
-    setSelecionados((prev) => {
+    setMarcados((prev) => {
       const prox = new Set(prev);
       disponiveis.forEach((u) =>
         todosMarcados ? prox.delete(u.id) : prox.add(u.id),
@@ -93,14 +90,14 @@ export function VincularMembrosAoPerfilModal({
   };
 
   const handleSalvar = async () => {
-    if (salvando || selecionados.size === 0) return;
-    setSalvando(true);
-    setErro("");
-    let sucessos = 0;
+    if (gravando || marcados.size === 0) return;
+    setGravando(true);
+    setMensagemErro("");
+    const vinculados = [];
     let primeiroErro = "";
     try {
       // Uma chamada por pessoa, em sequência, na ordem em que foram marcadas.
-      for (const id of selecionados) {
+      for (const id of marcados) {
         const pessoa = usuarios.find((u) => u.id === id);
         if (!pessoa) continue;
         try {
@@ -111,12 +108,13 @@ export function VincularMembrosAoPerfilModal({
             nomeCompleto: nomeDe(pessoa),
             perfilAcessoId: selectedProfile.id,
           });
-          sucessos += 1;
+          vinculados.push(id);
         } catch (e) {
           primeiroErro ||= `${nomeDe(pessoa)}: ${getApiErrorToastMessage(e, "Falha ao vincular")}`;
         }
       }
       // Falha parcial fecha o modal e não é mostrada: comportamento atual, mantido de propósito.
+      const sucessos = vinculados.length;
       if (sucessos > 0) {
         toast.success(
           `${sucessos} ${sucessos === 1 ? "colaborador vinculado" : "colaboradores vinculados"} a ${selectedProfile.nome} com sucesso.`,
@@ -124,14 +122,14 @@ export function VincularMembrosAoPerfilModal({
         await onSuccess?.();
         onClose?.();
       } else {
-        setErro(primeiroErro);
+        setMensagemErro(primeiroErro);
       }
     } finally {
-      setSalvando(false);
+      setGravando(false);
     }
   };
 
-  const qtd = selecionados.size;
+  const qtd = marcados.size;
   const rotuloAdicionar =
     qtd === 0
       ? "Adicionar ao perfil"
@@ -177,7 +175,7 @@ export function VincularMembrosAoPerfilModal({
             type="button"
             aria-label="Fechar"
             onClick={fechar}
-            disabled={salvando}
+            disabled={gravando}
             className="rounded-md p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
           >
             <X className="h-5 w-5" aria-hidden="true" />
@@ -198,37 +196,37 @@ export function VincularMembrosAoPerfilModal({
         <div className="px-5 pt-4">
           <div className="relative">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
               aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
             />
             <input
               type="text"
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
+              value={termoBusca}
+              onChange={(e) => setTermoBusca(e.target.value)}
               placeholder="Buscar por nome, e-mail ou perfil..."
               className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-9 text-sm"
             />
-            {busca && (
+            {termoBusca && (
               <button
                 type="button"
                 aria-label="Limpar busca"
-                onClick={() => setBusca("")}
+                onClick={() => setTermoBusca("")}
                 className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-500 hover:bg-slate-100"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
           </div>
-          {erro && (
+          {mensagemErro && (
             <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-              {erro}
+              {mensagemErro}
             </p>
           )}
           {disponiveis.length > 0 && (
             <button
               type="button"
               onClick={marcarTodos}
-              disabled={salvando}
+              disabled={gravando}
               className="mt-3 text-sm font-medium text-slate-700 hover:underline disabled:opacity-50"
             >
               {todosMarcados ? "Desmarcar todos" : "Marcar todos"}
@@ -261,8 +259,8 @@ export function VincularMembrosAoPerfilModal({
                       <input
                         type="checkbox"
                         aria-label={`Selecionar ${nomeDe(u)}`}
-                        checked={vinculado || selecionados.has(u.id)}
-                        disabled={vinculado || salvando}
+                        checked={vinculado || marcados.has(u.id)}
+                        disabled={vinculado || gravando}
                         onChange={() => alternar(u.id)}
                       />
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-200 text-xs font-semibold text-slate-700">
@@ -310,7 +308,7 @@ export function VincularMembrosAoPerfilModal({
               <button
                 type="button"
                 onClick={fechar}
-                disabled={salvando}
+                disabled={gravando}
                 className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 disabled:opacity-50"
               >
                 Cancelar
@@ -318,10 +316,10 @@ export function VincularMembrosAoPerfilModal({
               <button
                 type="button"
                 onClick={handleSalvar}
-                disabled={qtd === 0 || salvando}
+                disabled={qtd === 0 || gravando}
                 className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
               >
-                {salvando ? "Salvando..." : rotuloAdicionar}
+                {gravando ? "Salvando..." : rotuloAdicionar}
               </button>
             </div>
           </div>

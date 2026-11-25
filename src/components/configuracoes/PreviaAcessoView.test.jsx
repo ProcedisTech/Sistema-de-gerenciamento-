@@ -6,19 +6,31 @@ import { PreviaAcessoProvider } from "../../contexts/PreviaAcessoContext";
 import EquipePessoaView from "./EquipePessoaView";
 import fixtures from "../../test/fixtures/equipePrototype.json";
 
-const api = vi.hoisted(() => ({ buscar: vi.fn(), get: vi.fn(), list: vi.fn() }));
-vi.mock("../../services/api", () => ({
-  disponibilidadeApi: { buscar: api.buscar, atualizar: vi.fn() },
-  equipeApi: { update: vi.fn(), get: api.get },
-  pacientesApi: { inativos: api.list, listInativos: api.list, list: api.list, get: api.get },
-  authHeadersForFetch: vi.fn(async () => ({})),
-  getApiErrorToastMessage: (e, f) => e.message || f,
-  getOrgId: () => "test-org",
-  setOrgId: () => {},
-}));
-vi.mock("../../contexts/useToast.js", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
-vi.mock("./AuditoriaView", () => ({ AuditoriaView: () => <div>Histórico</div> }));
-vi.mock("./UsuarioCadastroModal", () => ({ default: () => null }));
+const api = vi.hoisted(() => {
+  const [buscar, get, list] = [vi.fn(), vi.fn(), vi.fn()];
+  return { buscar, get, list };
+});
+vi.mock("../../services/api", () => {
+  const listas = { inativos: api.list, listInativos: api.list, list: api.list };
+  return {
+    pacientesApi: { ...listas, get: api.get },
+    disponibilidadeApi: { atualizar: vi.fn(), buscar: api.buscar },
+    equipeApi: { get: api.get, update: vi.fn() },
+    getOrgId: () => "test-org",
+    authHeadersForFetch: async () => ({ Authorization: "Bearer x" }),
+    getApiErrorToastMessage: (erro, padrao) => erro?.message || padrao,
+  };
+});
+vi.mock("../../contexts/useToast.js", () => {
+  const aviso = { success: vi.fn(), error: vi.fn() };
+  return { useToast: () => aviso };
+});
+vi.mock("./AuditoriaView", () => {
+  return { AuditoriaView: () => <p>Histórico</p> };
+});
+vi.mock("./UsuarioCadastroModal", () => {
+  return { default: () => null };
+});
 
 beforeEach(() => {
   api.buscar.mockResolvedValue([]);
@@ -26,90 +38,106 @@ beforeEach(() => {
   api.list.mockResolvedValue([]);
 });
 afterEach(() => {
-  cleanup();
   vi.clearAllMocks();
+  cleanup();
 });
 
-const pessoa = {
-  id: "member",
-  nomeCompleto: "Bruno Silva",
-  roleId: "dentista",
-  roleName: "SECRETARIA",
-  perfilAcessoId: "recepcao",
+const CATALOGO = fixtures.catalog;
+const bruno = {
+  id: "role-bruno",
   ativo: true,
   apareceNaAgenda: true,
+  perfilAcessoId: "recepcao",
+  roleName: "SECRETARIA",
+  nomeCompleto: "Bruno Silva",
 };
-const props = {
-  tipoOrg: "clinica",
-  pessoa,
-  perfil: { id: "recepcao", nome: "Recepção", codigo: "RECEPCAO" },
-  roles: [{ id: "dentista", nome: "SECRETARIA" }],
-  perfisAcesso: [{ id: "recepcao", nome: "Recepção", codigo: "RECEPCAO" }],
+const RECEPCAO = { id: "recepcao", nome: "Recepção", codigo: "RECEPCAO" };
+const fichaBase = {
+  pessoa: bruno,
+  perfil: RECEPCAO,
+  orgId: "org-a",
+  roles: [{ id: "role-sec", nome: "SECRETARIA" }],
   hojeIso: "2026-10-05",
+  agenda: [],
   canManageUsers: true,
   canSeeAgenda: true,
-  onPeriodoChange: vi.fn(),
-  agenda: [],
-  permissoes: fixtures.catalog,
-  permissoesPerfil: ["agenda:VER", "AGENDA_CRIAR"],
   viewerIsDono: true,
+  permissoes: CATALOGO,
+  permissoesPerfil: ["agenda:VER", "AGENDA_CRIAR"],
 };
-const montar = (extra = {}) =>
+const montarFicha = (alteracoes = {}) =>
   render(
     <MemoryRouter>
       <PreviaAcessoProvider>
-        <EquipePessoaView {...props} {...extra} />
+        <EquipePessoaView {...fichaBase} {...alteracoes} />
       </PreviaAcessoProvider>
     </MemoryRouter>,
   );
 // sinal positivo: o botão do hero "Cadastro" já está na tela antes de afirmar ausência
-const heroPronto = () => screen.getByRole("button", { name: "Abrir cadastro do usuário" });
+const heroPronto = () =>
+  screen.getByRole("button", { name: "Abrir cadastro do usuário" });
+const tituloDaPrevia = () =>
+  screen.queryByRole("heading", { name: "O Procedi de Bruno" });
+const botaoVerComo = () =>
+  screen.getByRole("button", { name: "Ver como Bruno" });
 
 describe("PreviaAcessoView", () => {
-  it("mostra menu sem Gestão de Equipe, botões do topo e N de M", () => {
+  it("lista o menu sem Gestão de Equipe, os botões do topo e o N de M", () => {
+    const deAgenda = CATALOGO.filter(
+      (p) => p.codigo.startsWith("AGENDA_") && p.codigo !== "AGENDA_APARECER",
+    );
     render(
       <PreviaAcessoView
+        catalogo={CATALOGO}
+        codigos={["AGENDA_VER", "AGENDA_CRIAR"]}
         nome="Bruno"
         perfil="Recepção"
-        codigos={["AGENDA_VER", "AGENDA_CRIAR"]}
-        catalogo={fixtures.catalog}
       />,
     );
-    expect(screen.getByRole("heading", { name: "O Procedi de Bruno" })).toBeInTheDocument();
+    expect(tituloDaPrevia()).toBeInTheDocument();
     expect(screen.getByText("No menu")).toBeInTheDocument();
     expect(screen.getByText("Agenda", { selector: "li" })).toBeInTheDocument();
     expect(screen.queryByText("Gestão de Equipe")).not.toBeInTheDocument();
     expect(screen.getByText("Botões do topo")).toBeInTheDocument();
     expect(screen.getByText("Não aparece para Bruno")).toBeInTheDocument();
-    expect(screen.getByTestId("previa-area-agenda")).toHaveTextContent(`2 de ${fixtures.catalog.filter((p) => p.codigo.startsWith("AGENDA_") && p.codigo !== "AGENDA_APARECER").length}`);
+    expect(screen.getByTestId("previa-area-agenda")).toHaveTextContent(
+      `2 de ${deAgenda.length}`,
+    );
   });
 });
 
 describe("Ver como na EquipePessoaView", () => {
-  it("Dono vê o botão numa pessoa com perfil, clica e abre a prévia", () => {
-    montar();
+  it("o Dono vê o botão numa pessoa com perfil, clica e a prévia abre", () => {
+    montarFicha();
     heroPronto();
-    fireEvent.click(screen.getByRole("button", { name: "Ver como Bruno" }));
-    expect(screen.getByRole("heading", { name: "O Procedi de Bruno" })).toBeInTheDocument();
+    fireEvent.click(botaoVerComo());
+    expect(tituloDaPrevia()).toBeInTheDocument();
     expect(screen.getByText("No menu")).toBeInTheDocument();
-    expect(screen.queryByText("Gestão de Equipe", { selector: "li" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Gestão de Equipe", { selector: "li" }),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Sair da prévia" }));
-    expect(screen.queryByRole("heading", { name: "O Procedi de Bruno" })).not.toBeInTheDocument();
+    expect(tituloDaPrevia()).not.toBeInTheDocument();
   });
 
   it.each([
     ["viewer não-Dono", { viewerIsDono: false }],
     ["a própria pessoa", { isSelf: true }],
-    ["pessoa sem perfil", { pessoa: { ...pessoa, perfilAcessoId: null }, perfil: undefined }],
+    [
+      "pessoa sem perfil",
+      { pessoa: { ...bruno, perfilAcessoId: null }, perfil: undefined },
+    ],
     ["pessoa Dono", { perfil: { id: "dono", nome: "Dono", codigo: "DONO" } }],
-  ])("não aparece para %s", (_n, extra) => {
-    montar(extra);
+  ])("o botão não aparece para %s", (_caso, alteracoes) => {
+    montarFicha(alteracoes);
     heroPronto();
-    expect(screen.queryByRole("button", { name: /^Ver (o sistema )?como/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^Ver (o sistema )?como/ }),
+    ).toBeNull();
   });
 
-  it("com loadingPermissoes o botão fica desabilitado", () => {
-    montar({ loadingPermissoes: true });
-    expect(screen.getByRole("button", { name: "Ver como Bruno" })).toBeDisabled();
+  it("enquanto as permissões carregam o botão fica desabilitado", () => {
+    montarFicha({ loadingPermissoes: true });
+    expect(botaoVerComo()).toBeDisabled();
   });
 });

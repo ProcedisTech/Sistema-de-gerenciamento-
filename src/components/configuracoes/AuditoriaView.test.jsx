@@ -168,6 +168,17 @@ describe("AuditoriaView - carga", () => {
     expect(h.api.auditoriaApi.registrarExportacao).not.toHaveBeenCalled();
   });
 
+  it("a tela renderizada não usa classe herdada do auditoria.css", async () => {
+    await carrega();
+    const legadas =
+      /^(box|inp|btn-p|btn-s|hint|empty|alert|suspect|dot|prototype-(?!icon$)[\w-]+|audit-[\w-]+)$/;
+    const todas = [...document.querySelectorAll("[class]")].flatMap((el) =>
+      [...el.classList].filter((c) => legadas.test(c)),
+    );
+    expect(document.querySelectorAll("[class]").length).toBeGreaterThan(20);
+    expect(todas).toEqual([]);
+  });
+
   it("mudar filtro, página e abrir modal não chama a rede de novo", async () => {
     const user = userEvent.setup();
     await carrega();
@@ -327,20 +338,24 @@ describe("AuditoriaView - textos, filtros e paginação", () => {
     await carrega();
     const resumo = screen
       .getByText("Ações suspeitas")
-      .closest(".audit-summary-card");
+      .closest('[data-testid="audit-resumo-card"]');
     expect(resumo).toHaveTextContent("1");
-    expect(resumo).toHaveClass("alert");
+    expect(resumo).toHaveAttribute("data-alerta", "true");
     expect(
-      screen.getByText("Pessoas com atividade").closest(".audit-summary-card"),
+      screen
+        .getByText("Pessoas com atividade")
+        .closest('[data-testid="audit-resumo-card"]'),
     ).toHaveTextContent("2");
     expect(
-      screen.getByText("Registros encontrados").closest(".audit-summary-card"),
+      screen
+        .getByText("Registros encontrados")
+        .closest('[data-testid="audit-resumo-card"]'),
     ).toHaveTextContent("18");
     await userEvent
       .setup()
       .click(screen.getByLabelText("Mostrar apenas ações suspeitas"));
     const linha = verDetalhes()[0];
-    expect(linha).toHaveClass("suspect");
+    expect(linha).toHaveAttribute("data-suspeito", "true");
     expect(within(linha).getByText("Ação suspeita")).toBeInTheDocument();
   });
 
@@ -404,7 +419,7 @@ describe("AuditoriaView - textos, filtros e paginação", () => {
     expect(a).toHaveAccessibleName("Ver detalhes: Editou próprio perfil de N");
     expect(within(b).getByText("Nome não registrado")).toBeInTheDocument();
     expect(within(b).getByText("Perfil não registrado")).toBeInTheDocument();
-    expect(a.querySelector(".dot")).toBeInTheDocument();
+    expect(within(a).getByTestId("audit-ponto")).toBeInTheDocument();
   });
 });
 
@@ -687,9 +702,12 @@ describe("AuditoriaView - exportação", () => {
 
   it("modal de relatório fecha com fundo sem fechar o de detalhe", async () => {
     const user = userEvent.setup();
-    const { container } = await carrega();
+    await carrega();
     await abreRelatorio(user);
-    fireEvent.click(container.querySelector(".audit-report-overlay"));
+    fireEvent.click(
+      screen.getByRole("dialog", { name: "Relatório de auditoria" })
+        .parentElement,
+    );
     expect(
       screen.queryByRole("dialog", { name: "Relatório de auditoria" }),
     ).not.toBeInTheDocument();
@@ -711,5 +729,75 @@ describe("dentroDoPeriodo - 7 e 30 dias", () => {
     expect(
       dentroDoPeriodo("2026-09-01T12:00:00Z", "30", "America/Sao_Paulo", agora),
     ).toBe(false);
+  });
+});
+
+describe("AuditoriaView - visual igual ao antes (classes Tailwind)", () => {
+  const cls = (el) => (el.getAttribute("class") || "").split(/\s+/);
+  const gradeDosFiltros = (container) =>
+    container.querySelector("#audit-busca").closest(".grid");
+
+  it("filtros: 1 coluna ate 767, 2x2 de 768 a 1279, 4 colunas so a partir de 1280 (standalone e embutida)", async () => {
+    for (const props of [{}, { roleUserId: "p1" }]) {
+      const { container, unmount } = await carrega(props);
+      const c = cls(gradeDosFiltros(container));
+      expect(c, JSON.stringify(props)).toEqual(
+        expect.arrayContaining([
+          "grid-cols-1",
+          "md:grid-cols-2",
+          "xl:grid-cols-[2fr_1fr_1fr_1fr]",
+        ]),
+      );
+      expect(c).not.toContain("lg:grid-cols-4");
+      unmount();
+    }
+  });
+
+  it("embutida (roleUserId) tem visual proprio: cartoes sem md:p-5, titulo 15px e espacos 34/24", async () => {
+    const alone = await carrega();
+    const cartaoAlone = cls(screen.getAllByTestId("audit-resumo-card")[0]);
+    const blocoAlone = cls(
+      screen.getAllByTestId("audit-resumo-card")[0].parentElement,
+    );
+    const titAlone = cls(screen.getByText("Filtrar histórico"));
+    alone.unmount();
+    await carrega({ roleUserId: "p1" });
+    const cartaoEmb = cls(screen.getAllByTestId("audit-resumo-card")[0]);
+    const blocoEmb = cls(
+      screen.getAllByTestId("audit-resumo-card")[0].parentElement,
+    );
+    const titEmb = cls(screen.getByText("Filtrar histórico"));
+
+    expect(cartaoAlone).toContain("md:p-5");
+    expect(cartaoEmb).not.toContain("md:p-5");
+    expect(cartaoEmb).toContain("p-4");
+    expect(blocoAlone).toEqual(expect.arrayContaining(["mb-5", "gap-2.5"]));
+    expect(blocoEmb).toEqual(expect.arrayContaining(["mb-[34px]", "gap-6"]));
+    expect(titAlone).toContain("text-sm");
+    expect(titEmb).toContain("text-[15px]");
+    expect(titEmb).not.toContain("text-sm");
+  });
+
+  it("botao Exportar / PDF e a linha do registro tem hover e anel de foco do tema", async () => {
+    await carrega();
+    const exportar = cls(
+      screen.getByRole("button", { name: "Exportar / PDF" }),
+    );
+    expect(exportar).toEqual(
+      expect.arrayContaining([
+        "enabled:hover:bg-[#00977f]",
+        "enabled:hover:-translate-y-px",
+        "enabled:hover:shadow-[0_6px_16px_rgba(0,168,142,0.28)]",
+      ]),
+    );
+    const linha = cls(screen.getAllByTestId("audit-linha")[0]);
+    expect(linha).toEqual(
+      expect.arrayContaining([
+        "focus-visible:outline",
+        "focus-visible:outline-2",
+        "focus-visible:outline-offset-2",
+        "focus-visible:outline-app-accent",
+      ]),
+    );
   });
 });
