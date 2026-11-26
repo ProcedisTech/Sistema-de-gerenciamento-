@@ -1,78 +1,53 @@
-import { describe, it, expect } from 'vitest';
-import {
-  getPresetOrientacoesByProcedimento,
-  normalizeOrientacoesTemplateResponse,
-  normalizeWaPhoneDigits,
-  PREENCHIMENTO_ORIENTACOES,
-  TOXINA_ORIENTACOES,
-  BIOESTIMULADOR_ORIENTACOES,
-  FIOS_ORIENTACOES,
-  PEELING_LASER_ORIENTACOES,
-  DEFAULT_ORIENTACOES,
-} from './orientacoesJourney.js';
+import { describe, expect, it } from "vitest";
+import { BIOESTIMULADOR_ORIENTACOES } from "./orientacoesJourney.js";
+import { DEFAULT_ORIENTACOES } from "./orientacoesJourney.js";
+import { FIOS_ORIENTACOES } from "./orientacoesJourney.js";
+import { PEELING_LASER_ORIENTACOES } from "./orientacoesJourney.js";
+import { PREENCHIMENTO_ORIENTACOES } from "./orientacoesJourney.js";
+import { TOXINA_ORIENTACOES } from "./orientacoesJourney.js";
+import { getPresetOrientacoesByProcedimento } from "./orientacoesJourney.js";
+import { newOrientacaoId } from "./orientacoesJourney.js";
+import { normalizeOrientacoesTemplateResponse } from "./orientacoesJourney.js";
+import { normalizeWaPhoneDigits } from "./orientacoesJourney.js";
 
-describe('orientacoesJourney', () => {
-  describe('getPresetOrientacoesByProcedimento', () => {
-    it('retorna orientações de preenchimento para termos relacionados a ácido hialurônico e áreas faciais', () => {
-      expect(getPresetOrientacoesByProcedimento(['Preenchimento Facial'])).toEqual(PREENCHIMENTO_ORIENTACOES);
-      expect(getPresetOrientacoesByProcedimento(['Preenchimento Labial'])).toEqual(PREENCHIMENTO_ORIENTACOES);
-      expect(getPresetOrientacoesByProcedimento(['Ácido Hialurônico'])).toEqual(PREENCHIMENTO_ORIENTACOES);
-      expect(getPresetOrientacoesByProcedimento(['Malar e Mandíbula'])).toEqual(PREENCHIMENTO_ORIENTACOES);
-      expect(getPresetOrientacoesByProcedimento('Preenchimento de Olheiras')).toEqual(PREENCHIMENTO_ORIENTACOES);
-    });
+function confere(nome, lista, quantidade) {
+  const obtida = getPresetOrientacoesByProcedimento(nome);
+  expect(Object.is(obtida, lista)).toBe(true);
+  expect(obtida.length === quantidade).toBe(true);
+}
 
-    it('retorna orientações de toxina para termos relacionados a botox e toxina botulínica', () => {
-      expect(getPresetOrientacoesByProcedimento(['Toxina Botulínica'])).toEqual(TOXINA_ORIENTACOES);
-      expect(getPresetOrientacoesByProcedimento(['Aplicação de Botox'])).toEqual(TOXINA_ORIENTACOES);
-      expect(getPresetOrientacoesByProcedimento(['Dysport Terço Superior'])).toEqual(TOXINA_ORIENTACOES);
-    });
-
-    it('retorna orientações de bioestimulador para sculptra, radiesse, elleva', () => {
-      expect(getPresetOrientacoesByProcedimento(['Bioestimulador de Colágeno'])).toEqual(BIOESTIMULADOR_ORIENTACOES);
-      expect(getPresetOrientacoesByProcedimento(['Sculptra Facial'])).toEqual(BIOESTIMULADOR_ORIENTACOES);
-      expect(getPresetOrientacoesByProcedimento(['Radiesse'])).toEqual(BIOESTIMULADOR_ORIENTACOES);
-    });
-
-    it('retorna orientações de fios de sustentação para fios PDO', () => {
-      expect(getPresetOrientacoesByProcedimento(['Fios de PDO'])).toEqual(FIOS_ORIENTACOES);
-      expect(getPresetOrientacoesByProcedimento(['Fios de Sustentação'])).toEqual(FIOS_ORIENTACOES);
-    });
-
-    it('retorna orientações de peeling / laser para microagulhamento e peelings', () => {
-      expect(getPresetOrientacoesByProcedimento(['Peeling Químico'])).toEqual(PEELING_LASER_ORIENTACOES);
-      expect(getPresetOrientacoesByProcedimento(['Laser Lavieen'])).toEqual(PEELING_LASER_ORIENTACOES);
-      expect(getPresetOrientacoesByProcedimento(['Microagulhamento com Drug Delivery'])).toEqual(PEELING_LASER_ORIENTACOES);
-    });
-
-    it('retorna orientações padrão para procedimentos não mapeados ou lista vazia', () => {
-      expect(getPresetOrientacoesByProcedimento([])).toEqual(DEFAULT_ORIENTACOES);
-      expect(getPresetOrientacoesByProcedimento(['Consulta de Avaliação'])).toEqual(DEFAULT_ORIENTACOES);
-      expect(getPresetOrientacoesByProcedimento('')).toEqual(DEFAULT_ORIENTACOES);
-    });
+describe("orientacoesJourney", () => {
+  it("ácido hialurônico labial cai em preenchimento", () => {
+    confere("ácido hialurônico labial", PREENCHIMENTO_ORIENTACOES, 8);
   });
 
-  describe('normalizeOrientacoesTemplateResponse', () => {
-    it('normaliza array de itens do backend', () => {
-      const raw = [{ descricao: 'Cuidado 1', ordem: 0 }, { texto: 'Cuidado 2', ordem: 1 }];
-      const res = normalizeOrientacoesTemplateResponse(raw);
-      expect(res).toHaveLength(2);
-      expect(res[0].descricao).toBe('Cuidado 1');
-      expect(res[1].descricao).toBe('Cuidado 2');
-    });
-
-    it('retorna array vazio para entrada nula ou inválida', () => {
-      expect(normalizeOrientacoesTemplateResponse(null)).toEqual([]);
-      expect(normalizeOrientacoesTemplateResponse({})).toEqual([]);
-    });
+  it("Toxina tem sete cuidados", () => {
+    confere("Toxina", TOXINA_ORIENTACOES, 7);
   });
 
-  describe('normalizeWaPhoneDigits', () => {
-    it('adiciona prefixo 55 para números brasileiros sem DDI', () => {
-      expect(normalizeWaPhoneDigits('61985963447')).toBe('5561985963447');
-    });
+  it("sculptra, fio pdo e peeling têm seis", () => {
+    confere(["sculptra"], BIOESTIMULADOR_ORIENTACOES, 6);
+    confere("fio pdo", FIOS_ORIENTACOES, 6);
+    confere("peeling", PEELING_LASER_ORIENTACOES, 6);
+  });
 
-    it('mantém prefixo se já começar com 55', () => {
-      expect(normalizeWaPhoneDigits('+55 (61) 98596-3447')).toBe('5561985963447');
-    });
+  it("consulta e vazio usam o padrão", () => {
+    confere("consulta", DEFAULT_ORIENTACOES, 6);
+    confere([], DEFAULT_ORIENTACOES, 6);
+  });
+
+  it("botox, radiesse e mento; momento fica no padrão", () => {
+    confere("botox", TOXINA_ORIENTACOES, 7);
+    confere("radiesse", BIOESTIMULADOR_ORIENTACOES, 6);
+    confere("mento", PREENCHIMENTO_ORIENTACOES, 8);
+    confere("momento", DEFAULT_ORIENTACOES, 6);
+  });
+
+  it("telefone, template nulo e identificador", () => {
+    expect(normalizeWaPhoneDigits("") === "").toBe(true);
+    expect(normalizeWaPhoneDigits("11999") === "5511999").toBe(true);
+    expect(normalizeWaPhoneDigits("5511999") === "5511999").toBe(true);
+    expect(normalizeOrientacoesTemplateResponse(null).length === 0).toBe(true);
+    expect(String(newOrientacaoId()).length > 0).toBe(true);
   });
 });

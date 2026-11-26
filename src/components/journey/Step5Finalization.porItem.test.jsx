@@ -89,7 +89,7 @@ describe('Step5Finalization — orientações por item', () => {
     const [indice, lista] = setOrientacoesDoItem.mock.calls[0];
     expect(indice).toBe(0);
     expect(lista.length).toBeGreaterThan(0);
-    expect(lista[0].descricao).toMatch(/4 horas/);
+    expect(lista[0].descricao).toBe("Nas primeiras quatro horas, não deite e não abaixe a cabeça.");
   });
 
   it('(b) item com orient [] (pessoa limpou) não recarrega o modelo', async () => {

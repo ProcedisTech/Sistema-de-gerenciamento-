@@ -1,18 +1,29 @@
-/**
- * Monta o objeto `pacienteCtx` usado por replaceTermVariables/generateTermoPdf a partir de um
- * paciente do app (shape de patientMapping.js). Fonte única — evita que um campo novo (ex:
- * rg, dataNascimento) seja adicionado em alguns call sites e esquecido em outros.
- */
+function primeiroInformado(candidatos) {
+  for (const candidato of candidatos) {
+    if (candidato == null) continue;
+    const texto = String(candidato).trim();
+    if (texto) return texto;
+  }
+  return "";
+}
+
+function textoOuVazio(valor) {
+  if (valor == null) return "";
+  return String(valor);
+}
+
 export function buildPacienteCtx(paciente) {
+  const origem = paciente ?? {};
   return {
-    nome: paciente?.nomeCompleto || paciente?.nome,
-    cpf: paciente?.cpf,
-    rg: paciente?.rg,
-    dataNascimento: paciente?.dataNascimento,
-    telefone:
-      paciente?.telefone ||
-      paciente?.phone ||
-      paciente?.telefoneNumero ||
-      paciente?.telefonePrincipal,
+    nome: primeiroInformado([origem.nomeCompleto, origem.nome]),
+    cpf: textoOuVazio(origem.cpf),
+    rg: textoOuVazio(origem.rg),
+    dataNascimento: textoOuVazio(origem.dataNascimento),
+    telefone: primeiroInformado([
+      origem.telefone,
+      origem.phone,
+      origem.telefoneNumero,
+      origem.telefonePrincipal,
+    ]),
   };
 }

@@ -42,139 +42,106 @@ export function normalizeWaPhoneDigits(raw) {
   if (d.startsWith('55')) return d;
   return `55${d}`;
 }
-
 export const PREENCHIMENTO_ORIENTACOES = [
-  'Aplicar compressas frias ou gelo protegido nas primeiras 24 a 48 horas para controle de inchaço e hematomas.',
-  'Não massagear, pressionar ou manipular as regiões preenchidas nas primeiras 48 horas.',
-  'Evite exposição solar direta, calor intenso, saunas e banhos muito quentes por 7 dias.',
-  'Evite atividades físicas intensas por 24 a 48 horas.',
-  'Evite dormir de bruços ou de lado pressionando o rosto nas primeiras noites.',
-  'Evite o uso de maquiagem na área tratada nas primeiras 24 horas.',
-  'Use protetor solar SPF 50+ diariamente e mantenha a pele hidratada.',
-  'Entre em contato imediatamente em caso de dor intensa, palidez na pele ou dúvidas.',
+  "Nas primeiras uma ou duas noites, aplique frio no local.",
+  "Não mexa na região por dois dias.",
+  "Fique longe de sol e de calor por sete dias.",
+  "Evite esforço físico por um ou dois dias.",
+  "Não durma com o rosto pressionado.",
+  "No primeiro dia, fique sem maquiagem.",
+  "Passe protetor e hidrate a pele.",
+  "Se a dor for forte ou a pele empalidecer, procure a clínica.",
 ];
 
 export const TOXINA_ORIENTACOES = [
-  'Não deitar ou abaixar a cabeça nas primeiras 4 horas após a aplicação.',
-  'Não massagear, esfregar ou pressionar as regiões tratadas por 24 horas.',
-  'Evite atividades físicas intensas e exposição solar direta por 24 a 48 horas.',
-  'Não realizar outros procedimentos faciais (peelings, massagens ou limpezas) nas primeiras 72 horas.',
-  'Evite o consumo de bebidas alcoólicas nas primeiras 24 horas.',
-  'O efeito inicia-se entre 48 e 72 horas, com resultado final máximo em cerca de 15 dias (data para reavaliação).',
-  'Use protetor solar SPF 50+ e entre em contato conosco em caso de dúvidas ou reações.',
+  "Nas primeiras quatro horas, não deite e não abaixe a cabeça.",
+  "Não massageie a região por um dia.",
+  "Evite esforço e sol por um ou dois dias.",
+  "Não faça outro procedimento no rosto por três dias.",
+  "No primeiro dia, não beba álcool.",
+  "O efeito começa em dois ou três dias e se completa perto de quinze dias.",
+  "Use protetor e avise a clínica se aparecer reação.",
 ];
 
 export const BIOESTIMULADOR_ORIENTACOES = [
-  'Realizar a massagem recomendada pelo profissional (regra dos 5: 5 minutos, 5 vezes ao dia, por 5 dias).',
-  'Aplicar compressas frias locais caso sinta leve desconforto ou inchaço.',
-  'Evite exposição solar direta e calor intenso nos primeiros 7 dias.',
-  'Evite atividades físicas intensas nas primeiras 24 a 48 horas.',
-  'Use protetor solar SPF 50+ e mantenha a pele hidratada.',
-  'Entre em contato conosco em caso de dúvidas ou reações.',
+  "Faça a massagem indicada: cinco minutos, cinco vezes ao dia, por cinco dias.",
+  "Se houver inchaço, aplique frio.",
+  "Evite sol e calor por sete dias.",
+  "Evite esforço por um ou dois dias.",
+  "Passe protetor e hidrate a pele.",
+  "Avise a clínica se aparecer reação.",
 ];
 
 export const FIOS_ORIENTACOES = [
-  'Evitar movimentos faciais exagerados, mastigação de alimentos duros ou falar em excesso nas primeiras 48 horas.',
-  'Dormir de barriga para cima com a cabeça elevada nos primeiros 5 dias.',
-  'Não massagear ou esfregar o rosto por 15 dias.',
-  'Evitar atividades físicas intensas por 7 a 10 dias.',
-  'Evite exposição ao calor, saunas e sol direto por 7 dias.',
-  'Usar protetor solar SPF 50+ e entrar em contato em caso de dor intensa ou assimetria.',
+  "Por dois dias, evite careta, alimento duro e falar em excesso.",
+  "Por cinco dias, durma de barriga para cima, com a cabeça elevada.",
+  "Não massageie por quinze dias.",
+  "Evite esforço por sete a dez dias.",
+  "Evite calor e sol por sete dias.",
+  "Use protetor e avise se a dor for forte ou um lado ficar diferente.",
 ];
 
 export const PEELING_LASER_ORIENTACOES = [
-  'Não puxar, arrancar ou forçar a descamação da pele.',
-  'Evitar exposição solar direta e luz intensa por no mínimo 15 dias.',
-  'Aplicar protetor solar SPF 50+ de 3 em 3 horas.',
-  'Usar apenas os hidratantes e cicatrizantes recomendados pelo profissional.',
-  'Evite banhos muito quentes, sauna e exercícios com sudorese excessiva por 48 horas.',
-  'Não aplicar ácidos ou esfoliantes até a liberação do profissional.',
+  "Não puxe a pele que estiver descamando.",
+  "Evite sol por no mínimo quinze dias.",
+  "Reaplique o protetor de três em três horas.",
+  "Use somente o hidratante que foi indicado.",
+  "Por dois dias, evite banho quente, sauna e suor.",
+  "Não use ácido até o profissional liberar.",
 ];
 
 export const DEFAULT_ORIENTACOES = [
-  'Evite exposição solar direta por 48 horas',
-  'Não toque na área tratada nas primeiras 6 horas',
-  'Mantenha a pele hidratada',
-  'Use protetor solar SPF 50+ nos próximos 7 dias',
-  'Evite atividades físicas intensas por 24 horas',
-  'Entre em contato conosco em caso de dúvidas ou reações',
+  "Evite sol por dois dias.",
+  "Nas primeiras seis horas, não toque a área.",
+  "Hidrate a pele.",
+  "Use protetor por sete dias.",
+  "Evite esforço por um dia.",
+  "Avise a clínica se aparecer reação.",
 ];
 
-/**
- * Retorna o catálogo clínico de orientações pós-procedimento correspondente ao nome do procedimento.
- * Suporta busca por palavra-chave em lote ou unitária.
- */
-export function getPresetOrientacoesByProcedimento(nomesProcedimentos = []) {
-  const nomes = Array.isArray(nomesProcedimentos)
-    ? nomesProcedimentos.map((n) => String(n || '').toLowerCase().trim())
-    : [String(nomesProcedimentos || '').toLowerCase().trim()];
-
-  if (
-    nomes.some(
-      (n) =>
-        n.includes('preench') ||
-        n.includes('hialur') ||
-        n.includes('labial') ||
-        n.includes('malar') ||
-        n.includes('mandíbula') ||
-        n.includes('mandibula') ||
-        /\bmento\b/.test(n) ||
-        n.includes('olheira') ||
-        n.includes('rinomodela') ||
-        n.includes('ácido hialur') ||
-        n.includes('acido hialur'),
-    )
-  ) {
-    return PREENCHIMENTO_ORIENTACOES;
-  }
-
-  if (
-    nomes.some(
-      (n) =>
-        n.includes('toxina') ||
-        n.includes('botul') ||
-        n.includes('botox') ||
-        n.includes('dysport') ||
-        n.includes('xeomin') ||
-        n.includes('botulift'),
-    )
-  ) {
-    return TOXINA_ORIENTACOES;
-  }
-
-  if (
-    nomes.some(
-      (n) =>
-        n.includes('bioestimula') ||
-        n.includes('sculptra') ||
-        n.includes('radiesse') ||
-        n.includes('elleva') ||
-        n.includes('harmonyca') ||
-        n.includes('hidroxiapatita') ||
-        n.includes('poli-l-l') ||
-        n.includes('plla'),
-    )
-  ) {
-    return BIOESTIMULADOR_ORIENTACOES;
-  }
-
-  if (nomes.some((n) => n.includes('fio') || n.includes('pdo') || n.includes('sustenta'))) {
-    return FIOS_ORIENTACOES;
-  }
-
-  if (
-    nomes.some(
-      (n) =>
-        n.includes('peeling') ||
-        n.includes('laser') ||
-        n.includes('microagulh') ||
-        n.includes('lavieen') ||
-        n.includes('ipl'),
-    )
-  ) {
-    return PEELING_LASER_ORIENTACOES;
-  }
-
-  return DEFAULT_ORIENTACOES;
+function textoDaBusca(nomes) {
+  const lista = Array.isArray(nomes) ? nomes : [nomes];
+  return lista
+    .filter((nome) => nome != null && String(nome).trim())
+    .join(" ")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
 }
 
+function contemTrecho(texto, trecho) {
+  return texto.includes(trecho);
+}
+
+const CATALOGOS = [
+  {
+    lista: PREENCHIMENTO_ORIENTACOES,
+    trechos: ["preench", "hialur", "labial", "malar", "mandibula", "olheira", "rinomodela", "acido hialur"],
+    mento: true,
+  },
+  {
+    lista: TOXINA_ORIENTACOES,
+    trechos: ["toxina", "botul", "botox", "dysport", "xeomin", "botulift"],
+  },
+  {
+    lista: BIOESTIMULADOR_ORIENTACOES,
+    trechos: ["bioestimula", "sculptra", "radiesse", "elleva", "harmonyca", "hidroxiapatita", "poli-l-l", "plla"],
+  },
+  {
+    lista: FIOS_ORIENTACOES,
+    trechos: ["fio", "pdo", "sustenta"],
+  },
+  {
+    lista: PEELING_LASER_ORIENTACOES,
+    trechos: ["peeling", "laser", "microagulh", "lavieen", "ipl"],
+  },
+];
+
+export function getPresetOrientacoesByProcedimento(nomesProcedimentos = []) {
+  const texto = textoDaBusca(nomesProcedimentos);
+  const achado = CATALOGOS.find((regra) => {
+    if (regra.trechos.some((trecho) => contemTrecho(texto, trecho))) return true;
+    return regra.mento === true && /(^|[^a-z])mento([^a-z]|$)/.test(texto);
+  });
+  return achado ? achado.lista : DEFAULT_ORIENTACOES;
+}
