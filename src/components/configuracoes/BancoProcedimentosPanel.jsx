@@ -1,7 +1,5 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { Search } from 'lucide-react';
-import { useBancoProcedimentos } from '../../hooks/useBancoProcedimentos';
-import { usePapel } from '../../hooks/usePapel';
 import { Switch } from '../shared/Switch';
 import { ConfigTableSkeleton } from '../shared/ConfigPanelSkeletons';
 
@@ -43,6 +41,9 @@ function StatusToggle({ proc, vinculo, isLinked, isAdmin, loading, onToggle }) {
   );
 }
 
+import { useBancoProcedimentos } from '../../hooks/useBancoProcedimentos.js';
+import { usePapel } from '../../hooks/usePapel.js';
+
 function CategoriaBadge({ proc }) {
   return (
     <span
@@ -52,15 +53,12 @@ function CategoriaBadge({ proc }) {
     </span>
   );
 }
-
 export function BancoProcedimentosPanel() {
   const { isAdmin } = usePapel();
   const { loading, error, catalogo, vinculos, vincular, desvincular } = useBancoProcedimentos();
-
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState('todos');
   const [actionLoading, setActionLoading] = useState({});
-
   const vinculosPorCatalogoId = useMemo(() => {
     const map = new Map();
     for (const v of vinculos) {
@@ -70,7 +68,6 @@ export function BancoProcedimentosPanel() {
     }
     return map;
   }, [vinculos]);
-
   const itensFiltrados = useMemo(() => {
     const q = busca.trim().toLowerCase();
     let items = catalogo;
@@ -82,7 +79,6 @@ export function BancoProcedimentosPanel() {
           (p.descricao && p.descricao.toLowerCase().includes(q))
       );
     }
-
     if (filtro === 'facial') {
       items = items.filter((p) => p.tipoCodigo === 'estetico_facial');
     } else if (filtro === 'corporal') {
@@ -110,52 +106,46 @@ export function BancoProcedimentosPanel() {
     },
     [isAdmin, vincular, desvincular]
   );
-
   if (error && !loading) {
     return (
-      <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-5 text-center">
-        <p className="text-[14px] font-semibold text-red-800">{error}</p>
+      <div
+        role="alert"
+        className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-5 py-4 text-center text-[14px] font-semibold text-[#991b1b]"
+      >
+        {error}
       </div>
     );
   }
-
   const totalAtivos = vinculos.length;
   const totalCatalogo = catalogo.length;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="space-y-4">
       {!isAdmin && (
-        <div
-          role="status"
-          className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] font-medium text-slate-600"
-        >
+        <div role="status" className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 text-[13px] font-medium text-[#475569]">
           Você não tem permissão para editar o banco de procedimentos. Entre em contato com um administrador.
         </div>
       )}
-
-      <div className="shrink-0 rounded-2xl border border-app-border bg-white p-4 shadow-sm">
-        <div className="relative">
+      <div className="relative">
           <Search
             className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#00a88e]/60"
             strokeWidth={2.5}
             aria-hidden
           />
-          <input
-            type="search"
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar procedimentos por nome ou descrição..."
-            className="w-full rounded-xl border border-slate-200 bg-[#f8fbfb] py-3 pl-11 pr-4 text-[14px] font-medium outline-none focus:border-[#00a88e] focus:ring-4 focus:ring-[#00a88e]/20"
-          />
-        </div>
+        <input
+          type="search"
+          value={busca}
+          onChange={(evento) => setBusca(evento.target.value)}
+          placeholder="Buscar procedimentos por nome ou descrição..."
+          className="w-full rounded-xl border border-[#e2e8f0] bg-white py-2.5 pl-10 pr-4 text-[14px] text-[#0f172a] outline-none"
+        />
       </div>
-
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-2">
           {FILTROS.map(({ id, label }) => (
             <button
-              key={id}
               type="button"
+              key={id}
               onClick={() => setFiltro(id)}
               className={`rounded-lg px-3 py-1.5 text-[12px] font-bold transition-colors ${
                 filtro === id
@@ -177,7 +167,6 @@ export function BancoProcedimentosPanel() {
           )}
         </p>
       </div>
-
       {loading ? (
         <ConfigTableSkeleton rows={6} mobileCards />
       ) : itensFiltrados.length === 0 ? (
@@ -188,7 +177,7 @@ export function BancoProcedimentosPanel() {
       ) : (
         <>
           {/* Desktop: tabela */}
-          <div className="hidden overflow-x-auto rounded-xl border border-[#e2e8f0] bg-white shadow-sm md:block">
+          <div className="hidden overflow-hidden rounded-xl border border-[#e2e8f0] md:block">
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="border-b border-[#e2e8f0] bg-[#f8fafc]">
@@ -206,9 +195,8 @@ export function BancoProcedimentosPanel() {
               <tbody>
                 {itensFiltrados.map((proc) => {
                   const vinculo = vinculosPorCatalogoId.get(proc.id);
-                  const isLinked = !!vinculo;
                   const itemLoading = !!actionLoading[proc.id];
-
+                  const isLinked = !!vinculo;
                   return (
                     <tr
                       key={proc.id}
@@ -239,14 +227,12 @@ export function BancoProcedimentosPanel() {
               </tbody>
             </table>
           </div>
-
           {/* Mobile: cards empilhados */}
           <div className="flex flex-col gap-3 md:hidden">
             {itensFiltrados.map((proc) => {
               const vinculo = vinculosPorCatalogoId.get(proc.id);
               const isLinked = !!vinculo;
               const itemLoading = !!actionLoading[proc.id];
-
               return (
                 <div
                   key={proc.id}
@@ -260,7 +246,6 @@ export function BancoProcedimentosPanel() {
                       </p>
                     </div>
                     <CategoriaBadge proc={proc} />
-                  </div>
                   <div className="mt-3 border-t border-[#e2e8f0] pt-3">
                     <StatusToggle
                       proc={proc}
@@ -270,6 +255,7 @@ export function BancoProcedimentosPanel() {
                       loading={itemLoading}
                       onToggle={handleToggle}
                     />
+                    </div>
                   </div>
                 </div>
               );

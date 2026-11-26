@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Info, RefreshCw, Save } from 'lucide-react';
+import { usePapel } from '../../hooks/usePapel.js';
 import {
   getApiErrorToastMessage,
   organizacoesHorariosApi,
 } from '../../services/api.js';
 import { useToast } from '../../contexts/useToast.js';
 import { useOrg } from '../../contexts/OrgContext.jsx';
-import { usePapel } from '../../hooks/usePapel.js';
 import { travar, liberar } from '../../pwa/travaAtualizacao';
 import { encontrarSobrepostos } from './horarioSemanaUtils.js';
 import { HorarioSemanaEditor } from './HorarioSemanaEditor.jsx';
@@ -18,9 +18,7 @@ import { ConfigFormSectionsSkeleton } from '../shared/ConfigPanelSkeletons';
 function agrupar(lista) {
   const dias = Array.from({ length: 7 }, () => ({ ativo: false, turnos: [] }));
   for (const h of lista) {
-    if (h.ativo === false) continue;
     const d = Number(h.diaSemana);
-    if (d < 0 || d > 6) continue;
     dias[d].ativo = true;
     dias[d].turnos.push({
       id: h.id,
@@ -74,6 +72,21 @@ function validarDiasConfig(diasConfig) {
   return null;
 }
 
+
+function gradeDentroDaSemana(bruto) {
+  const lista = Array.isArray(bruto) ? bruto : [];
+  const noIntervalo = lista.filter((item) => {
+    if (!item || item.ativo === false) return false;
+    const dia = Number(item.diaSemana);
+    return Number.isInteger(dia) && dia >= 0 && dia <= 6;
+  });
+  return agrupar(noIntervalo);
+}
+
+function gradeVazia() {
+  return Array.from({ length: 7 }, () => ({ ativo: false, turnos: [] }));
+}
+
 // ── Componente ────────────────────────────────────────────────────────────────
 
 export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange }) {
@@ -82,53 +95,51 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
   const [diasConfig, setDiasConfig] = useState(() =>
     Array.from({ length: 7 }, () => ({ ativo: false, turnos: [] }))
   );
-  const [savedSnapshotState, setSavedSnapshotState] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   const { success, error: toastError } = useToast();
+  const geracao = useRef(0);
+  const [rodada, setRodada] = useState(0);
+  const [carga, setCarga] = useState({ tipo: 'sem-org' });
+  const [marco, setMarco] = useState(() => sortedSnapshot(gradeVazia()));
 
-  const aliveRef = useRef(true);
-  useEffect(() => {
-    aliveRef.current = true;
-    return () => { aliveRef.current = false; };
-  }, []);
 
   // ── Carregamento inicial ───────────────────────────────────────────────────
-  const carregar = useCallback(async () => {
-    setLoading(true);
-    setLoadError(false);
-    try {
-      if (orgId) {
-        const horariosRes = await organizacoesHorariosApi.buscar(orgId);
-        if (!aliveRef.current) return;
-        const config = agrupar(Array.isArray(horariosRes) ? horariosRes : []);
-        setDiasConfig(config);
-        setSavedSnapshotState(sortedSnapshot(config));
-      } else {
-        const empty = Array.from({ length: 7 }, () => ({ ativo: false, turnos: [] }));
-        setDiasConfig(empty);
-        setSavedSnapshotState(sortedSnapshot(empty));
-      }
-    } catch (e) {
-      if (aliveRef.current) {
-        setLoadError(true);
-        toastError(getApiErrorToastMessage(e, 'Erro ao carregar configurações'));
-      }
-    } finally {
-      if (aliveRef.current) setLoading(false);
-    }
-  }, [orgId, toastError]);
-
   useEffect(() => {
-    carregar();
-  }, [carregar]);
+    const minha = ++geracao.current;
+    if (!orgId) {
+      const vazia = gradeVazia();
+      setDiasConfig(vazia);
+      setMarco(sortedSnapshot(vazia));
+      setCarga({ tipo: 'sem-org' });
+      setLoading(false);
+      return undefined;
+    }
+    setLoading(true);
+    organizacoesHorariosApi
+      .buscar(orgId)
+      .then((bruto) => {
+        if (minha !== geracao.current) return null;
+        const grade = gradeDentroDaSemana(bruto);
+        setDiasConfig(grade);
+        setMarco(sortedSnapshot(grade));
+        setCarga({ tipo: 'ok' });
+        setLoading(false);
+        return grade;
+      })
+      .catch((falha) => {
+        if (minha !== geracao.current) return;
+        setCarga({ tipo: 'erro' });
+        setLoading(false);
+        toastError(getApiErrorToastMessage(falha, 'Erro ao carregar configurações'));
+      });
+    return () => {
+      geracao.current += 1;
+    };
+  }, [orgId, rodada, toastError]);
 
   // ── Dirty detection ────────────────────────────────────────────────────────
-  const isDirty = useMemo(() => {
-    if (savedSnapshotState === null) return false;
-    return savedSnapshotState !== sortedSnapshot(diasConfig);
-  }, [diasConfig, savedSnapshotState]);
+  const isDirty = useMemo(() => sortedSnapshot(diasConfig) !== marco, [diasConfig, marco]);
 
   useEffect(() => {
     onDirtyChange?.(isDirty);
@@ -152,7 +163,6 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
       toastError('Apenas o Dono da clínica pode salvar alterações gerais de horário');
       return;
     }
-    if (loadError) return;
     const erro = validarDiasConfig(diasConfig);
     if (erro === 'invalid-time') {
       toastError('Horário final deve ser depois do horário inicial');
@@ -167,7 +177,7 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
       if (orgId) {
         await organizacoesHorariosApi.atualizar(orgId, desagrupar(diasConfig));
       }
-      setSavedSnapshotState(sortedSnapshot(diasConfig));
+      setMarco(sortedSnapshot(diasConfig));
       setDiasConfig((prev) => prev.map((d) => ({ ...d })));
       success('Configurações salvas');
       onDisponibilidadeInvalidate?.({ scope: 'all' });
@@ -180,19 +190,21 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
 
   const temErro = validarDiasConfig(diasConfig) !== null;
 
+  const podeGravar =
+    isDono && isDirty && !loading && !saving && carga.tipo !== 'erro' && !temErro;
+  const fundoVerde = isDono && carga.tipo !== 'erro' && !temErro && (podeGravar || saving);
+
   return (
     <div className="space-y-6">
       {!isDono && (
         <div
           role="status"
-          className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[13px] text-amber-800"
+          className="flex items-start gap-2 rounded-xl border border-[#fde68a] bg-[#fffbeb] p-3 text-[13px] text-[#92400e]"
         >
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#d97706]" aria-hidden />
           <div>
             <p className="font-semibold">Exclusivo do Dono</p>
-            <p>
-              Apenas o Dono da clínica pode alterar os horários gerais de funcionamento.
-            </p>
+            <p>Apenas o Dono da clínica pode alterar os horários gerais de funcionamento.</p>
           </div>
         </div>
       )}
@@ -204,22 +216,22 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
         </p>
         {loading ? (
           <ConfigFormSectionsSkeleton sections={7} />
-        ) : loadError ? (
+        ) : carga.tipo === 'erro' ? (
           <div
             role="alert"
             data-testid="horario-clinica-load-error"
-            className="flex flex-col items-center justify-center gap-3 rounded-xl border border-red-200 bg-red-50/70 p-6 text-center"
+            className="flex flex-col items-center gap-3 rounded-xl border border-[#fecaca] bg-[#fef2f2]/70 p-6 text-center"
           >
-            <AlertCircle className="h-6 w-6 text-red-600" />
-            <p className="text-sm font-medium text-red-800">
+            <AlertCircle className="h-6 w-6 text-[#dc2626]" aria-hidden />
+            <p className="text-[14px] font-medium text-[#991b1b]">
               Não foi possível carregar os horários de funcionamento da clínica.
             </p>
             <button
               type="button"
-              onClick={carregar}
-              className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
+              onClick={() => setRodada((n) => n + 1)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#fecaca] bg-white px-3.5 py-2 text-[12px] font-semibold text-[#b91c1c]"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden />
               Tentar novamente
             </button>
           </div>
@@ -228,6 +240,7 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
         )}
       </section>
 
+      {!loading && (
       <div className="flex items-center justify-end gap-3 border-t border-[#e2e8f0] pt-4">
         {isDirty && !saving && !loading && (
           <span className="text-[12px] font-medium text-amber-600">Alterações não salvas</span>
@@ -235,11 +248,10 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
         <button
           type="button"
           onClick={handleSalvar}
-          disabled={saving || temErro || !isDirty || loading || loadError || !isDono}
-          title={!isDono ? 'Apenas o Dono da clínica pode salvar' : undefined}
+          disabled={!podeGravar}
+          title={isDono ? undefined : 'Apenas o Dono da clínica pode salvar'}
           className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold text-white transition-colors disabled:opacity-50 ${
-            isDirty && !temErro && isDono && !loadError
-              ? 'bg-[#00a88e] hover:bg-[#008f78]'
+              fundoVerde ? 'bg-[#00a88e] hover:bg-[#008f78]'
               : 'cursor-not-allowed bg-[#94a3b8]'
           }`}
         >
@@ -247,6 +259,7 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
           {saving ? 'Salvando...' : 'Salvar'}
         </button>
       </div>
+      )}
     </div>
   );
 }

@@ -178,12 +178,14 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
         if (!silent) {
           setLoadError('Organização não definida.');
           setLoading(false);
+          // Clínica ainda não escolhida: o painel não chama a lista.
         }
         return null;
       }
       if (!silent) {
         setLoading(true);
         setLoadError('');
+        // Liga o indicador antes de pedir as clínicas do usuário.
       }
       try {
         const list = await organizacaoApi.getMinhas();
@@ -349,16 +351,41 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
   const dis = !isAdmin;
   const readonlyInputClass =
     'w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-[14px] font-medium text-slate-600 outline-none cursor-not-allowed';
-  const greenInput =
-    'w-full px-4 py-3 bg-[#f8fbfb] border rounded-xl text-[14px] text-[#0f172a] font-medium focus:ring-4 outline-none focus:ring-[#00a88e]/20 transition-all border-[#00a88e]/25 focus:border-[#00a88e]';
-  const purpleInput =
-    'w-full px-4 py-3 bg-[#faf5ff] border rounded-xl text-[14px] text-[#0f172a] font-medium focus:ring-4 outline-none focus:ring-[#a855f7]/20 transition-all border-[#a855f7]/30 focus:border-[#a855f7]';
-  const amberInput =
-    'w-full px-4 py-3 bg-[#fffbeb] border border-amber-200 rounded-xl text-[14px] font-medium focus:ring-4 outline-none focus:ring-[#f59e0b]/20 transition-all focus:border-[#f59e0b] text-[#0f172a]';
-  const blueInput =
-    'w-full px-4 py-3 bg-[#eff6ff] border rounded-xl text-[14px] text-[#0f172a] font-medium focus:ring-4 outline-none focus:ring-[#3b82f6]/20 transition-all border-[#3b82f6]/30 focus:border-[#3b82f6]';
-  const inputCls = (themeClass) => (dis ? readonlyInputClass : themeClass);
-  const labelCls = (color) => `text-[13px] font-bold ${color}`;
+
+  const temasCampo = {
+    identificacao: {
+      campo: 'w-full rounded-xl border border-[#00a88e]/25 bg-[#f8fbfb] px-4 py-3 text-[14px] font-medium text-[#0f172a] outline-none focus:border-[#00a88e] focus:ring-4 focus:ring-[#00a88e]/20',
+      rotulo: 'mb-1.5 block text-[13px] font-bold text-[#00a88e]',
+      cartao: 'rounded-2xl border border-[#00a88e]/25 bg-white p-6',
+      bola: 'flex h-8 w-8 items-center justify-center rounded-full bg-[#00a88e] text-[14px] font-bold text-white',
+      titulo: 'text-[18px] font-bold text-[#0f766e]',
+    },
+    contato: {
+      campo: 'w-full rounded-xl border border-[#a855f7]/30 bg-[#faf5ff] px-4 py-3 text-[14px] font-medium text-[#0f172a] outline-none focus:border-[#a855f7] focus:ring-4 focus:ring-[#a855f7]/20',
+      rotulo: 'mb-1.5 block text-[13px] font-bold text-[#a855f7]',
+      cartao: 'rounded-2xl border border-[#a855f7]/25 bg-white p-6',
+      bola: 'flex h-8 w-8 items-center justify-center rounded-full bg-[#a855f7] text-[14px] font-bold text-white',
+      titulo: 'text-[18px] font-bold text-[#7e22ce]',
+    },
+    endereco: {
+      campo: 'w-full rounded-xl border border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-[14px] font-medium text-[#0f172a] outline-none focus:border-[#f59e0b] focus:ring-4 focus:ring-[#f59e0b]/20',
+      rotulo: 'mb-1.5 block text-[13px] font-bold text-[#f59e0b]',
+      cartao: 'rounded-2xl border border-[#fde68a] bg-white p-6',
+      bola: 'flex h-8 w-8 items-center justify-center rounded-full bg-[#f59e0b] text-[14px] font-bold text-white',
+      titulo: 'text-[18px] font-bold text-[#b45309]',
+    },
+    tecnico: {
+      campo: 'w-full rounded-xl border border-[#3b82f6]/30 bg-[#eff6ff] px-4 py-3 text-[14px] font-medium text-[#0f172a] outline-none focus:border-[#3b82f6] focus:ring-4 focus:ring-[#3b82f6]/20',
+      rotulo: 'mb-1.5 block text-[13px] font-bold text-[#3b82f6]',
+      cartao: 'rounded-2xl border border-[#bfdbfe] bg-white p-6',
+      bola: 'flex h-8 w-8 items-center justify-center rounded-full bg-[#3b82f6] text-[14px] font-bold text-white',
+      titulo: 'text-[18px] font-bold text-[#1d4ed8]',
+    },
+  };
+  const amberInput = temasCampo.endereco.campo;
+  const classeCampo = (soLeitura, tema) => (soLeitura ? readonlyInputClass : temasCampo[tema].campo);
+  const rotuloCampo = (tema) => temasCampo[tema].rotulo;
+
   const gridGapClass = 'gap-x-6 gap-y-5';
   const cep8Ok = onlyDigitsCep(cep).length === 8;
 
@@ -382,7 +409,7 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
   const logoSrcResolvido = imagemExibida ? resolveLogoSrc(imagemExibida) : '';
 
   return (
-    <form onSubmit={handleSubmit} className="mx-auto max-w-5xl space-y-6">
+    <form onSubmit={handleSubmit} className="mx-auto flex w-full max-w-5xl flex-col gap-6">
       {dis ? (
         <div
           role="status"
@@ -455,18 +482,18 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
             </>
           ) : null}
 
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {/* Card 1 — Identificação */}
-          <div className="rounded-2xl border border-[#00a88e]/25 bg-white p-6 transition-colors">
+          <div className={temasCampo.identificacao.cartao}>
             <div className="mb-6 flex items-center gap-3">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#00a88e] text-[14px] font-bold text-white shadow-sm">
+              <div className={temasCampo.identificacao.bola}>
                 1
               </div>
-              <h4 className="text-[18px] font-bold text-[#0f766e]">Identificação</h4>
+              <h4 className={temasCampo.identificacao.titulo}>Identificação</h4>
             </div>
             <div className={`grid grid-cols-1 md:grid-cols-2 ${gridGapClass}`}>
               <div className="md:col-span-2 space-y-1.5">
-                <label className={labelCls('text-[#00a88e]')} htmlFor={`${formId}-razao`}>
+                <label htmlFor={`${formId}-razao`} className={rotuloCampo('identificacao')}>
                   Razão social <span className="text-red-600">*</span>
                 </label>
                 <input
@@ -476,12 +503,12 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setRazaoSocial(e.target.value)}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(greenInput)}
                   autoComplete="organization"
+                  className={classeCampo(dis, 'identificacao')}
                 />
               </div>
               <div className="space-y-1.5">
-                <label className={labelCls('text-[#00a88e]')} htmlFor={`${formId}-fantasia`}>
+                <label htmlFor={`${formId}-fantasia`} className={rotuloCampo('identificacao')}>
                   Nome fantasia <span className="text-red-600">*</span>
                 </label>
                 <input
@@ -491,11 +518,11 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setNomeFantasia(e.target.value)}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(greenInput)}
+                  className={classeCampo(dis, 'identificacao')}
                 />
               </div>
               <div className="space-y-1.5">
-                <label className={labelCls('text-[#00a88e]')} htmlFor={`${formId}-cnpj`}>
+                <label htmlFor={`${formId}-cnpj`} className={rotuloCampo('identificacao')}>
                   CNPJ <span className="text-red-600">*</span>
                 </label>
                 <input
@@ -506,11 +533,11 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setCnpjDisplay(formatCnpjInput(e.target.value))}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(greenInput)}
+                  className={classeCampo(dis, 'identificacao')}
                 />
               </div>
               <div className="space-y-1.5">
-                <label className={labelCls('text-[#00a88e]')} htmlFor={`${formId}-ie`}>
+                <label htmlFor={`${formId}-ie`} className={rotuloCampo('identificacao')}>
                   Inscrição estadual
                 </label>
                 <input
@@ -520,11 +547,11 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setInscricaoEstadual(e.target.value)}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(greenInput)}
+                  className={classeCampo(dis, 'identificacao')}
                 />
               </div>
               <div className="space-y-1.5">
-                <label className={labelCls('text-[#00a88e]')} htmlFor={`${formId}-im`}>
+                <label htmlFor={`${formId}-im`} className={rotuloCampo('identificacao')}>
                   Inscrição municipal
                 </label>
                 <input
@@ -534,23 +561,23 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setInscricaoMunicipal(e.target.value)}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(greenInput)}
+                  className={classeCampo(dis, 'identificacao')}
                 />
               </div>
             </div>
           </div>
 
           {/* Card 2 — Contato */}
-          <div className="rounded-2xl border border-[#a855f7]/25 bg-white p-6 transition-colors">
+          <div className={temasCampo.contato.cartao}>
             <div className="mb-6 flex items-center gap-3">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#a855f7] text-[14px] font-bold text-white shadow-sm">
+              <div className={temasCampo.contato.bola}>
                 2
               </div>
-              <h4 className="text-[18px] font-bold text-[#7e22ce]">Contato</h4>
+              <h4 className={temasCampo.contato.titulo}>Contato</h4>
             </div>
             <div className={`grid grid-cols-1 md:grid-cols-2 ${gridGapClass}`}>
               <div className="space-y-1.5">
-                <label className={labelCls('text-[#a855f7]')} htmlFor={`${formId}-telp`}>
+                <label htmlFor={`${formId}-telp`} className={rotuloCampo('contato')}>
                   Telefone principal
                 </label>
                 <input
@@ -560,12 +587,12 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setTelefonePrincipal(e.target.value)}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(purpleInput)}
                   autoComplete="tel"
+                  className={classeCampo(dis, 'contato')}
                 />
               </div>
               <div className="space-y-1.5">
-                <label className={labelCls('text-[#a855f7]')} htmlFor={`${formId}-wa`}>
+                <label htmlFor={`${formId}-wa`} className={rotuloCampo('contato')}>
                   WhatsApp
                 </label>
                 <input
@@ -575,11 +602,11 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setWhatsapp(e.target.value)}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(purpleInput)}
+                  className={classeCampo(dis, 'contato')}
                 />
               </div>
               <div className="space-y-1.5">
-                <label className={labelCls('text-[#a855f7]')} htmlFor={`${formId}-mail`}>
+                <label htmlFor={`${formId}-mail`} className={rotuloCampo('contato')}>
                   E-mail
                 </label>
                 <input
@@ -589,12 +616,12 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setEmail(e.target.value)}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(purpleInput)}
                   autoComplete="email"
+                  className={classeCampo(dis, 'contato')}
                 />
               </div>
               <div className="space-y-1.5">
-                <label className={labelCls('text-[#a855f7]')} htmlFor={`${formId}-site`}>
+                <label htmlFor={`${formId}-site`} className={rotuloCampo('contato')}>
                   Site
                 </label>
                 <input
@@ -604,12 +631,12 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setSiteUrl(e.target.value)}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(purpleInput)}
                   autoComplete="url"
+                  className={classeCampo(dis, 'contato')}
                 />
               </div>
               <div className="space-y-1.5 md:col-span-2">
-                <label className={labelCls('text-[#a855f7]')} htmlFor={`${formId}-ig`}>
+                <label htmlFor={`${formId}-ig`} className={rotuloCampo('contato')}>
                   Instagram (@handle)
                 </label>
                 <input
@@ -619,26 +646,26 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setInstagramHandle(e.target.value.replace(/^@+/, ''))}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(purpleInput)}
                   placeholder="ex.: minha_clinica"
+                  className={classeCampo(dis, 'contato')}
                 />
               </div>
             </div>
           </div>
-          </div>
 
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+          </div>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {/* Card 3 — Endereço */}
-          <div className="rounded-2xl border border-amber-200 bg-white p-6 transition-colors">
+          <div className={temasCampo.endereco.cartao}>
             <div className="mb-6 flex items-center gap-3">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f59e0b] text-[14px] font-bold text-white shadow-sm">
+              <div className={temasCampo.endereco.bola}>
                 3
               </div>
-              <h4 className="text-[18px] font-bold text-[#b45309]">Endereço</h4>
+              <h4 className={temasCampo.endereco.titulo}>Endereço</h4>
             </div>
             <div className={`grid grid-cols-1 md:grid-cols-2 ${gridGapClass}`}>
               <div className="md:col-span-2 space-y-1.5">
-                <label className={labelCls('text-[#f59e0b]')} htmlFor={`${formId}-cep`}>
+                <label htmlFor={`${formId}-cep`} className={rotuloCampo('endereco')}>
                   CEP
                 </label>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
@@ -650,9 +677,9 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                     onChange={dis ? undefined : (e) => setCep(maskCep(e.target.value))}
                     disabled={dis}
                     readOnly={dis}
-                    className={`${inputCls(amberInput)} sm:min-w-0 sm:flex-1`}
                     autoComplete="postal-code"
                     placeholder="00000-000"
+                  className={classeCampo(dis, 'endereco')}
                   />
                   {isAdmin ? (
                     <button
@@ -677,7 +704,7 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                 ) : null}
               </div>
               <div className="md:col-span-2 space-y-1.5">
-                <label className={labelCls('text-[#f59e0b]')} htmlFor={`${formId}-log`}>
+                <label htmlFor={`${formId}-log`} className={rotuloCampo('endereco')}>
                   Logradouro
                 </label>
                 <input
@@ -687,11 +714,11 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setEnderecoLogradouro(e.target.value)}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(amberInput)}
+                  className={classeCampo(dis, 'endereco')}
                 />
               </div>
               <div className="space-y-1.5">
-                <label className={labelCls('text-[#f59e0b]')} htmlFor={`${formId}-num`}>
+                <label htmlFor={`${formId}-num`} className={rotuloCampo('endereco')}>
                   Número
                 </label>
                 <input
@@ -701,11 +728,11 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setEnderecoNumero(e.target.value)}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(amberInput)}
+                  className={classeCampo(dis, 'endereco')}
                 />
               </div>
               <div className="space-y-1.5">
-                <label className={labelCls('text-[#f59e0b]')} htmlFor={`${formId}-comp`}>
+                <label htmlFor={`${formId}-comp`} className={rotuloCampo('endereco')}>
                   Complemento
                 </label>
                 <input
@@ -715,11 +742,11 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setEnderecoComplemento(e.target.value)}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(amberInput)}
+                  className={classeCampo(dis, 'endereco')}
                 />
               </div>
               <div className="space-y-1.5">
-                <label className={labelCls('text-[#f59e0b]')} htmlFor={`${formId}-bairro`}>
+                <label htmlFor={`${formId}-bairro`} className={rotuloCampo('endereco')}>
                   Bairro
                 </label>
                 <input
@@ -729,11 +756,11 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setEnderecoBairro(e.target.value)}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(amberInput)}
+                  className={classeCampo(dis, 'endereco')}
                 />
               </div>
               <div className="space-y-1.5">
-                <label className={labelCls('text-[#f59e0b]')} htmlFor={`${formId}-cidade`}>
+                <label htmlFor={`${formId}-cidade`} className={rotuloCampo('endereco')}>
                   Cidade
                 </label>
                 <input
@@ -743,11 +770,11 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setEnderecoCidade(e.target.value)}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(amberInput)}
+                  className={classeCampo(dis, 'endereco')}
                 />
               </div>
               <div className="space-y-1.5">
-                <label className={labelCls('text-[#f59e0b]')} htmlFor={`${formId}-uf`}>
+                <label htmlFor={`${formId}-uf`} className={rotuloCampo('endereco')}>
                   Estado (UF)
                 </label>
                 <select
@@ -789,7 +816,7 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                 )}
               </div>
               <div className="space-y-1.5">
-                <label className={labelCls('text-[#f59e0b]')} htmlFor={`${formId}-pais`}>
+                <label htmlFor={`${formId}-pais`} className={rotuloCampo('endereco')}>
                   País
                 </label>
                 <input
@@ -799,23 +826,23 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setEnderecoPais(e.target.value)}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(amberInput)}
+                  className={classeCampo(dis, 'endereco')}
                 />
               </div>
             </div>
           </div>
 
           {/* Card 4 — Responsável Técnico */}
-          <div className="rounded-2xl border border-blue-200 bg-white p-6 transition-colors">
+          <div className={temasCampo.tecnico.cartao}>
             <div className="mb-6 flex items-center gap-3">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#3b82f6] text-[14px] font-bold text-white shadow-sm">
+              <div className={temasCampo.tecnico.bola}>
                 4
               </div>
-              <h4 className="text-[18px] font-bold text-[#1d4ed8]">Responsável Técnico</h4>
+              <h4 className={temasCampo.tecnico.titulo}>Responsável Técnico</h4>
             </div>
             <div className={`grid grid-cols-1 md:grid-cols-2 ${gridGapClass}`}>
               <div className="space-y-1.5">
-                <label className={labelCls('text-[#3b82f6]')} htmlFor={`${formId}-rt-nome`}>
+                <label htmlFor={`${formId}-rt-nome`} className={rotuloCampo('tecnico')}>
                   Nome do responsável
                 </label>
                 <input
@@ -825,11 +852,11 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setResponsavelTecnicoNome(e.target.value)}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(blueInput)}
+                  className={classeCampo(dis, 'tecnico')}
                 />
               </div>
               <div className="space-y-1.5">
-                <label className={labelCls('text-[#3b82f6]')} htmlFor={`${formId}-rt-reg`}>
+                <label htmlFor={`${formId}-rt-reg`} className={rotuloCampo('tecnico')}>
                   Registro profissional
                 </label>
                 <input
@@ -839,14 +866,14 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
                   onChange={dis ? undefined : (e) => setResponsavelTecnicoRegistro(e.target.value)}
                   disabled={dis}
                   readOnly={dis}
-                  className={inputCls(blueInput)}
                   placeholder="ex.: CRBM-DF 12345"
+                  className={classeCampo(dis, 'tecnico')}
                 />
               </div>
             </div>
           </div>
-          </div>
 
+          </div>
           {isAdmin ? (
             <div className="flex flex-col-reverse items-stretch justify-between gap-3 border-t-[3px] border-[#00a88e]/15 pt-4 sm:flex-row sm:items-center">
               <button

@@ -1,86 +1,163 @@
-import { describe, expect, it } from 'vitest';
-import { normalizeDisponibilidade } from './normalizeDisponibilidade.js';
+import { describe, expect, it } from "vitest";
+import { normalizeDisponibilidade } from "./normalizeDisponibilidade.js";
 
-describe('normalizeDisponibilidade — Backlog B-45 & Issue #260', () => {
-  const clinicaHorarios = [
-    { diaSemana: 1, horaInicio: '08:00', horaFim: '18:00', ativo: true },
-    { diaSemana: 2, horaInicio: '08:00', horaFim: '18:00', ativo: true },
-  ];
+const clinica = [
+  { diaSemana: 1, horaInicio: "08:00", horaFim: "18:00", ativo: true },
+  { diaSemana: 2, horaInicio: "08:00", horaFim: "18:00" },
+  { diaSemana: 3, horaInicio: "08:00", horaFim: "18:00", ativo: false },
+  { diaSemana: 4, horaInicio: "", horaFim: "18:00", ativo: true },
+];
 
-  const turnosManuais = [
-    { diaSemana: 3, horaInicio: '09:00', horaFim: '13:00', ativo: true },
-    { diaSemana: 4, horaInicio: '14:00', horaFim: '17:00', ativo: true },
-  ];
+const diasDaClinica = [
+  { diaSemana: 1, horaInicio: "08:00", horaFim: "18:00", ativo: true },
+  { diaSemana: 2, horaInicio: "08:00", horaFim: "18:00" },
+];
 
-  it('herda grade da clínica quando seguirHorarioClinica é true (envelope do backend)', () => {
+describe("normalizeDisponibilidade", () => {
+  it("nulo, indefinido, objeto vazio, texto, número e verdadeiro usam a clínica filtrada", () => {
+    for (const raw of [null, undefined, {}, "lixo", 42, true]) {
+      expect(normalizeDisponibilidade(raw, clinica)).toEqual(diasDaClinica);
+    }
+  });
+
+  it("indefinido sem o segundo argumento devolve lista vazia", () => {
+    expect(normalizeDisponibilidade(undefined)).toEqual([]);
+  });
+
+  it("lista vazia continua vazia", () => {
+    expect(normalizeDisponibilidade([], clinica)).toEqual([]);
+  });
+
+  it("lista legada fica só com o item válido", () => {
+    const raw = [
+      { diaSemana: 1, horaInicio: "08:00", horaFim: "12:00" },
+      { diaSemana: 2, horaInicio: "08:00", horaFim: "12:00", ativo: false },
+      { diaSemana: 3, horaInicio: "08:00" },
+      null,
+    ];
+    expect(normalizeDisponibilidade(raw, clinica)).toEqual([
+      { diaSemana: 1, horaInicio: "08:00", horaFim: "12:00" },
+    ]);
+  });
+
+  it("seguir ligado com grade preenchida ignora os turnos", () => {
     const raw = {
       seguirHorarioClinica: true,
-      turnos: [],
+      turnos: [
+        { diaSemana: 3, horaInicio: "09:00", horaFim: "13:00", ativo: true },
+        { diaSemana: 4, horaInicio: "14:00", horaFim: "17:00", ativo: false },
+        { diaSemana: 5, horaInicio: "14:00", horaFim: "", ativo: true },
+        null,
+      ],
       gradeClinica: [
-        { diaSemana: 1, horaInicio: '08:00', horaFim: '18:00', ativo: true },
+        { diaSemana: 1, horaInicio: "08:00", horaFim: "12:00", ativo: true },
       ],
     };
-    const result = normalizeDisponibilidade(raw, clinicaHorarios);
-    expect(result).toHaveLength(1);
-    expect(result[0].diaSemana).toBe(1);
-    expect(result[0].horaInicio).toBe('08:00');
+    expect(normalizeDisponibilidade(raw, clinica)).toEqual([
+      { diaSemana: 1, horaInicio: "08:00", horaFim: "12:00", ativo: true },
+    ]);
   });
 
-  it('usa turnos manuais quando seguirHorarioClinica é false', () => {
-    const raw = {
-      seguirHorarioClinica: false,
-      turnos: turnosManuais,
-      gradeClinica: clinicaHorarios,
-    };
-    const result = normalizeDisponibilidade(raw, clinicaHorarios);
-    expect(result).toHaveLength(2);
-    expect(result[0].diaSemana).toBe(3);
-    expect(result[0].horaInicio).toBe('09:00');
-    expect(result[1].diaSemana).toBe(4);
-    expect(result[1].horaInicio).toBe('14:00');
+  it("seguir ligado com grade vazia ou ausente usa a clínica", () => {
+    expect(
+      normalizeDisponibilidade(
+        { seguirHorarioClinica: true, turnos: [], gradeClinica: [] },
+        clinica,
+      ),
+    ).toEqual(diasDaClinica);
+    expect(
+      normalizeDisponibilidade(
+        { seguirHorarioClinica: true, turnos: [] },
+        clinica,
+      ),
+    ).toEqual(diasDaClinica);
   });
 
-  it('filtra turnos com ativo === false', () => {
+  it("seguir desligado com turno válido devolve só esse turno", () => {
     const raw = {
       seguirHorarioClinica: false,
       turnos: [
-        { diaSemana: 1, horaInicio: '08:00', horaFim: '12:00', ativo: true },
-        { diaSemana: 2, horaInicio: '08:00', horaFim: '12:00', ativo: false },
+        { diaSemana: 3, horaInicio: "09:00", horaFim: "13:00", ativo: true },
+        { diaSemana: 4, horaInicio: "14:00", horaFim: "17:00", ativo: false },
+        { diaSemana: 5, horaInicio: "14:00", horaFim: "", ativo: true },
+        null,
+      ],
+      gradeClinica: clinica,
+    };
+    expect(normalizeDisponibilidade(raw, clinica)).toEqual([
+      { diaSemana: 3, horaInicio: "09:00", horaFim: "13:00", ativo: true },
+    ]);
+  });
+
+  it("seguir desligado sem turno válido cai na grade", () => {
+    const raw = {
+      seguirHorarioClinica: false,
+      turnos: [
+        { diaSemana: 1, horaInicio: "08:00", horaFim: "12:00", ativo: false },
+      ],
+      gradeClinica: [
+        { diaSemana: 2, horaInicio: "08:00", horaFim: "12:00", ativo: true },
+      ],
+    };
+    expect(normalizeDisponibilidade(raw, clinica)).toEqual([
+      { diaSemana: 2, horaInicio: "08:00", horaFim: "12:00", ativo: true },
+    ]);
+  });
+
+  it("seguir desligado com turnos e grade vazios usa a clínica", () => {
+    expect(
+      normalizeDisponibilidade(
+        { seguirHorarioClinica: false, turnos: [], gradeClinica: [] },
+        clinica,
+      ),
+    ).toEqual(diasDaClinica);
+  });
+
+  it("sem a flag, grade vazia vale antes do turno", () => {
+    const raw = {
+      turnos: [
+        { diaSemana: 3, horaInicio: "09:00", horaFim: "13:00", ativo: true },
+        { diaSemana: 4, horaInicio: "14:00", horaFim: "17:00", ativo: false },
+        { diaSemana: 5, horaInicio: "14:00", horaFim: "", ativo: true },
+        null,
       ],
       gradeClinica: [],
     };
-    const result = normalizeDisponibilidade(raw, clinicaHorarios);
-    expect(result).toHaveLength(1);
-    expect(result[0].diaSemana).toBe(1);
+    expect(normalizeDisponibilidade(raw, clinica)).toEqual(diasDaClinica);
   });
 
-  it('suporta array direto legado (compatibilidade retroativa)', () => {
-    const raw = [
-      { diaSemana: 5, horaInicio: '10:00', horaFim: '16:00', ativo: true },
-    ];
-    const result = normalizeDisponibilidade(raw, clinicaHorarios);
-    expect(result).toHaveLength(1);
-    expect(result[0].diaSemana).toBe(5);
-  });
-
-  it('quando raw é array vazio [], preserva lista vazia (profissional zerado)', () => {
-    const result = normalizeDisponibilidade([], clinicaHorarios);
-    expect(result).toEqual([]);
-  });
-
-  it('quando raw é null ou undefined, devolve clinicaHorarios (autônomo / sem profissional)', () => {
-    const result = normalizeDisponibilidade(null, clinicaHorarios);
-    expect(result).toHaveLength(2);
-    expect(result[0].horaInicio).toBe('08:00');
-  });
-
-  it('quando raw.gradeClinica está vazio mas seguirHorarioClinica é true, faz fallback para clinicaHorarios', () => {
+  it("grade do envelope com item inválido cai nos turnos, não na clínica", () => {
+    const turno = {
+      diaSemana: 3,
+      horaInicio: "09:00",
+      horaFim: "13:00",
+      ativo: true,
+    };
     const raw = {
       seguirHorarioClinica: true,
-      turnos: [],
+      turnos: [turno],
+      gradeClinica: [
+        { diaSemana: 1, horaInicio: "", horaFim: "12:00", ativo: true },
+      ],
+    };
+    expect(normalizeDisponibilidade(raw, clinica)).toEqual([turno]);
+  });
+
+  it("não altera a entrada", () => {
+    const raw = {
+      seguirHorarioClinica: false,
+      turnos: [
+        { diaSemana: 3, horaInicio: "09:00", horaFim: "13:00", ativo: true },
+        { diaSemana: 4, horaInicio: "14:00", horaFim: "17:00", ativo: false },
+        { diaSemana: 5, horaInicio: "14:00", horaFim: "", ativo: true },
+        null,
+      ],
       gradeClinica: [],
     };
-    const result = normalizeDisponibilidade(raw, clinicaHorarios);
-    expect(result).toEqual(clinicaHorarios);
+    const antes = JSON.stringify(raw);
+    const clinicaAntes = JSON.stringify(clinica);
+    normalizeDisponibilidade(raw, clinica);
+    expect(JSON.stringify(raw)).toBe(antes);
+    expect(JSON.stringify(clinica)).toBe(clinicaAntes);
   });
 });

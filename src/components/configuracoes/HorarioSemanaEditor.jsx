@@ -1,7 +1,13 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Plus, Trash2, Copy, AlertCircle, AlertTriangle, Clock } from 'lucide-react';
 import { Switch } from '../shared/Switch.jsx';
-import { adicionarTurnoInteligente, encontrarSobrepostos, hhmm, timeToMinutes, fundirJanelasMinutos } from './horarioSemanaUtils.js';
+import { useEffect, useState } from 'react';
+import { AlertCircle, AlertTriangle, Clock, Copy, Plus, Trash2 } from 'lucide-react';
+import {
+  adicionarTurnoInteligente,
+  encontrarSobrepostos,
+  fundirJanelasMinutos,
+  hhmm,
+  timeToMinutes,
+} from './horarioSemanaUtils.js';
 
 const DIAS = [
   { value: 0, label: 'Domingo' },
@@ -21,6 +27,23 @@ function rotuloTurno(index, total) {
   return `Turno ${index + 1}`;
 }
 
+function expedienteDoDia(grade, diaIdx) {
+  return (Array.isArray(grade) ? grade : [])
+    .filter((item) => Number(item?.diaSemana) === diaIdx && item?.ativo !== false)
+    .map((item) => ({
+      horaInicio: hhmm(item.horaInicio) || '08:00',
+      horaFim: hhmm(item.horaFim) || '18:00',
+    }))
+    .sort((a, b) => a.horaInicio.localeCompare(b.horaInicio));
+}
+
+function turnoCabeNaJanela(turno, gradeDoDia) {
+  const ini = timeToMinutes(turno.horaInicio);
+  const fim = timeToMinutes(turno.horaFim);
+  if (!(fim > ini)) return true;
+  return fundirJanelasMinutos(gradeDoDia).some((janela) => ini >= janela.ini && fim <= janela.fim);
+}
+
 function emptyTurno() {
   return { horaInicio: '08:00', horaFim: '18:00' };
 }
@@ -29,59 +52,57 @@ function emptyTurno() {
  * @param {{
  *   diasConfig: Array<{ ativo: boolean, turnos: Array<{ horaInicio: string, horaFim: string }> }>,
  *   onChange: (diasConfig: Array) => void,
- *   gradeClinica?: Array<{ diaSemana: number|string, horaInicio: string, horaFim: string, ativo?: boolean }>,
  * }} props
  */
 export function HorarioSemanaEditor({
   diasConfig,
   onChange,
   ordemDias = [0, 1, 2, 3, 4, 5, 6],
-  maxTurnos = Infinity,
+  maxTurnos,
   disabled = false,
-  gradeClinica = null,
+  gradeClinica,
 }) {
-  const confirmRef = useRef(null);
   const [confirmCopiarDia, setConfirmCopiarDia] = useState(null);
-
-  const getInfoClinicaDia = (diaIdx) => {
-    if (!gradeClinica || !Array.isArray(gradeClinica) || gradeClinica.length === 0) return null;
-    const turnosClinica = gradeClinica.filter(
-      (g) => Number(g.diaSemana) === diaIdx && g.ativo !== false
-    );
-    if (turnosClinica.length === 0) {
-      return { fechado: true, texto: 'Clínica fechada' };
-    }
-    const texto = turnosClinica
-      .map((tc) => `${hhmm(tc.horaInicio)} - ${hhmm(tc.horaFim)}`)
-      .join(', ');
-    return { fechado: false, texto: `Expediente: ${texto}`, turnos: turnosClinica };
-  };
-
-  const isTurnoForaExpediente = (infoClinica, turno) => {
-    if (!infoClinica || infoClinica.fechado || !infoClinica.turnos?.length) return false;
-    const tIniStr = hhmm(turno.horaInicio);
-    const tFimStr = hhmm(turno.horaFim);
-    if (!tIniStr || !tFimStr || tFimStr <= tIniStr) return false;
-    const tIni = timeToMinutes(tIniStr);
-    const tFim = timeToMinutes(tFimStr);
-    const janelas = fundirJanelasMinutos(infoClinica.turnos);
-    return !janelas.some((j) => tIni >= j.ini && tFim <= j.fim);
-  };
-
   useEffect(() => {
-    if (confirmCopiarDia === null) return;
-    const previous = document.activeElement;
-    confirmRef.current?.focus();
-    return () => { if (previous?.isConnected) previous.focus(); };
+    if (confirmCopiarDia === null) return undefined;
+    const caixa = document.getElementById('copiar-modal-title')?.parentElement;
+    const antes = document.activeElement;
+    if (caixa) caixa.tabIndex = -1;
+    caixa?.focus();
+    const aoTeclar = (evento) => {
+      if (evento.key === 'Escape') {
+        evento.preventDefault();
+        evento.stopPropagation();
+        setConfirmCopiarDia(null);
+        return;
+      }
+      if (evento.key !== 'Tab' || !caixa) return;
+      const focaveis = [...caixa.querySelectorAll('button, [href], input, select, textarea')];
+      if (!focaveis.length) return;
+      const primeiro = focaveis[0];
+      const ultimo = focaveis[focaveis.length - 1];
+      if (evento.shiftKey && document.activeElement === primeiro) {
+        evento.preventDefault();
+        ultimo.focus();
+      } else if (!evento.shiftKey && document.activeElement === ultimo) {
+        evento.preventDefault();
+        primeiro.focus();
+      }
+    };
+    window.addEventListener('keydown', aoTeclar, true);
+    return () => {
+      window.removeEventListener('keydown', aoTeclar, true);
+      if (antes && antes.focus) antes.focus();
+    };
   }, [confirmCopiarDia]);
 
   const updateDia = (diaIdx, patch) => {
-    if (disabled) return;
     const next = diasConfig.map((d, i) => (i === diaIdx ? { ...d, ...patch } : d));
     onChange(next);
   };
 
   const toggleDia = (diaIdx) => {
+    if (disabled) return;
     const dia = diasConfig[diaIdx];
     if (!dia.ativo) {
       updateDia(diaIdx, { ativo: true, turnos: dia.turnos.length ? dia.turnos : [emptyTurno()] });
@@ -91,26 +112,32 @@ export function HorarioSemanaEditor({
   };
 
   const addTurno = (diaIdx) => {
+    if (disabled) return;
     const dia = diasConfig[diaIdx];
-    if (dia.turnos.length < maxTurnos) updateDia(diaIdx, { turnos: adicionarTurnoInteligente(dia.turnos) });
+    if (maxTurnos != null && dia.turnos.length >= maxTurnos) return;
+    updateDia(diaIdx, { turnos: adicionarTurnoInteligente(dia.turnos) });
   };
 
   const removeTurno = (diaIdx, turnoIdx) => {
+    if (disabled) return;
     const dia = diasConfig[diaIdx];
     updateDia(diaIdx, { turnos: dia.turnos.filter((_, i) => i !== turnoIdx) });
   };
 
   const updateTurno = (diaIdx, turnoIdx, patch) => {
+    if (disabled) return;
     const dia = diasConfig[diaIdx];
     const turnos = dia.turnos.map((t, i) => (i === turnoIdx ? { ...t, ...patch } : t));
     updateDia(diaIdx, { turnos });
   };
 
   const handleCopiarParaTodos = (diaIdx) => {
+    if (disabled) return;
     setConfirmCopiarDia(diaIdx);
   };
 
   const confirmarCopia = () => {
+    if (disabled) return;
     const origem = diasConfig[confirmCopiarDia];
     const next = diasConfig.map((d, i) =>
       i === confirmCopiarDia ? d : { ...d, ativo: origem.ativo, turnos: origem.turnos.map((t) => ({ ...t })) }
@@ -131,7 +158,7 @@ export function HorarioSemanaEditor({
           <p className="mt-0.5 text-[12px] text-[#94a3b8]">
             Ligue o botão ao lado de cada dia para definir o horário.
           </p>
-          {!disabled && (
+            {!disabled && (
             <button
               type="button"
               onClick={() => {
@@ -146,17 +173,20 @@ export function HorarioSemanaEditor({
             >
               Usar horário comercial padrão (Seg–Sex, 8h–18h)
             </button>
-          )}
+            )}
         </div>
       )}
 
       {/* Lista dos 7 dias */}
       {ordemDias.map((diaIdx) => {
-        const { label } = DIAS[diaIdx];
+        const label = DIAS[diaIdx].label;
         const dia = diasConfig[diaIdx];
+        const gradeDoDia = expedienteDoDia(gradeClinica, diaIdx);
+        const temGrade = Array.isArray(gradeClinica) && gradeClinica.length > 0;
+        const clinicaFechada = temGrade && gradeDoDia.length === 0;
+        const textoGrade = gradeDoDia.map((t) => `${t.horaInicio} - ${t.horaFim}`).join(', ');
         const sobrepostos = encontrarSobrepostos(dia.turnos);
         const temSobreposto = sobrepostos.size > 0;
-        const infoClinica = getInfoClinicaDia(diaIdx);
 
         return (
           <div
@@ -170,8 +200,8 @@ export function HorarioSemanaEditor({
               <Switch
                 checked={dia.ativo}
                 onChange={() => toggleDia(diaIdx)}
-                disabled={disabled}
                 ariaLabel={`${label} ${dia.ativo ? 'ativo' : 'inativo'}`}
+                disabled={disabled}
               />
               <span
                 className={`min-w-[110px] text-[13px] font-semibold ${
@@ -180,17 +210,16 @@ export function HorarioSemanaEditor({
               >
                 {label}
               </span>
-
-              {infoClinica && (
+              {temGrade && (
                 <span
                   data-testid={`clinica-status-${diaIdx}`}
                   className={`rounded px-2 py-0.5 text-[11px] font-medium ${
-                    infoClinica.fechado
-                      ? 'bg-slate-100 text-slate-500'
-                      : 'border border-slate-200 bg-slate-50 text-slate-600'
+                    clinicaFechada
+                      ? 'bg-[#f1f5f9] text-[#64748b]'
+                      : 'border border-[#e2e8f0] bg-[#f8fafc] text-[#475569]'
                   }`}
                 >
-                  {infoClinica.texto}
+                  {clinicaFechada ? 'Clínica fechada' : `Expediente: ${textoGrade}`}
                 </span>
               )}
 
@@ -199,13 +228,12 @@ export function HorarioSemanaEditor({
                   Fechado — ligue o botão para definir horários
                 </span>
               )}
-
-              {dia.ativo && infoClinica?.fechado && (
+              {dia.ativo && clinicaFechada && (
                 <span
                   data-testid={`alerta-dia-fechado-${diaIdx}`}
-                  className="flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800"
+                  className="inline-flex items-center gap-1 rounded border border-[#fde68a] bg-[#fffbeb] px-2 py-0.5 text-[11px] font-medium text-[#92400e]"
                 >
-                  <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" aria-hidden />
+                  <AlertTriangle className="h-3.5 w-3.5 text-[#d97706]" aria-hidden />
                   Horário de exceção (clínica fechada)
                 </span>
               )}
@@ -239,7 +267,6 @@ export function HorarioSemanaEditor({
                     turno.horaInicio && turno.horaFim && hhmm(turno.horaFim) <= hhmm(turno.horaInicio)
                   );
                   const sobreposto = sobrepostos.has(turnoIdx);
-                  const turnoFora = isTurnoForaExpediente(infoClinica, turno);
                   const erroTurno = fimInvalido || sobreposto;
 
                   return (
@@ -251,23 +278,23 @@ export function HorarioSemanaEditor({
                       )}
                       <div className="flex items-center gap-2">
                         <input
-                          aria-label={`${label}, início do turno ${turnoIdx + 1}`}
                           type="time"
-                          disabled={disabled}
                           value={hhmm(turno.horaInicio)}
                           onChange={(e) => updateTurno(diaIdx, turnoIdx, { horaInicio: e.target.value })}
-                          className={`rounded-md border px-2 py-1.5 text-[13px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a88e]/40 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 ${
+                          disabled={disabled}
+                          aria-label={`${label}, início do turno ${turnoIdx + 1}`}
+                          className={`rounded-md border px-2 py-1.5 text-[13px] outline-none focus:ring-2 focus:ring-[#00a88e]/40 disabled:cursor-not-allowed disabled:bg-[#f8fafc] disabled:text-[#64748b] ${
                             erroTurno ? 'border-red-400 bg-red-50' : 'border-[#e2e8f0]'
                           }`}
                         />
                         <span className="text-[12px] text-[#94a3b8]">até</span>
                         <input
-                          aria-label={`${label}, fim do turno ${turnoIdx + 1}`}
                           type="time"
-                          disabled={disabled}
                           value={hhmm(turno.horaFim)}
                           onChange={(e) => updateTurno(diaIdx, turnoIdx, { horaFim: e.target.value })}
-                          className={`rounded-md border px-2 py-1.5 text-[13px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a88e]/40 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 ${
+                          disabled={disabled}
+                          aria-label={`${label}, fim do turno ${turnoIdx + 1}`}
+                          className={`rounded-md border px-2 py-1.5 text-[13px] outline-none focus:ring-2 focus:ring-[#00a88e]/40 disabled:cursor-not-allowed disabled:bg-[#f8fafc] disabled:text-[#64748b] ${
                             erroTurno ? 'border-red-400 bg-red-50' : 'border-[#e2e8f0]'
                           }`}
                         />
@@ -292,13 +319,13 @@ export function HorarioSemanaEditor({
                           Este turno se sobrepõe a outro turno do dia.
                         </p>
                       )}
-                      {turnoFora && !fimInvalido && !sobreposto && (
+                      {temGrade && !clinicaFechada && !erroTurno && !turnoCabeNaJanela(turno, gradeDoDia) && (
                         <p
                           data-testid={`alerta-turno-fora-${diaIdx}-${turnoIdx}`}
-                          className="mt-1 flex items-center gap-1 text-[11px] font-medium text-amber-700"
+                          className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-[#b45309]"
                         >
-                          <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" aria-hidden />
-                          Fora do expediente da clínica ({infoClinica.texto.replace('Expediente: ', '')})
+                          <AlertTriangle className="h-3.5 w-3.5 text-[#d97706]" aria-hidden />
+                          {`Fora do expediente da clínica (${textoGrade})`}
                         </p>
                       )}
                     </div>
@@ -309,12 +336,18 @@ export function HorarioSemanaEditor({
                   <button
                     type="button"
                     onClick={() => addTurno(diaIdx)}
-                    disabled={dia.turnos.length >= maxTurnos}
-                    title={dia.turnos.length >= maxTurnos ? "Limite de horários atingido" : undefined}
+                    disabled={maxTurnos != null && dia.turnos.length >= maxTurnos}
+                    title={
+                      maxTurnos != null && dia.turnos.length >= maxTurnos
+                        ? 'Limite de horários atingido'
+                        : undefined
+                    }
                     className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[#e2e8f0] px-3 py-1.5 text-[12px] font-medium text-[#64748b] transition-colors hover:border-[#00a88e]/40 hover:bg-[#f0fdf9] hover:text-[#00a88e]"
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden />
-                    {dia.turnos.length >= maxTurnos ? "Limite de horários atingido" : "Adicionar turno"}
+                    {maxTurnos != null && dia.turnos.length >= maxTurnos
+                      ? 'Limite de horários atingido'
+                      : 'Adicionar turno'}
                   </button>
                 )}
               </div>
@@ -329,20 +362,7 @@ export function HorarioSemanaEditor({
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          ref={confirmRef}
-          tabIndex={-1}
           aria-labelledby="copiar-modal-title"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setConfirmCopiarDia(null); }
-            if (event.key === 'Tab') {
-              const buttons = [...event.currentTarget.querySelectorAll('button:not(:disabled)')];
-              if (!buttons.length) return;
-              const first = buttons[0], last = buttons[buttons.length - 1];
-              if (event.shiftKey && (document.activeElement === first || document.activeElement === event.currentTarget)) { event.preventDefault(); last.focus(); }
-              else if (!event.shiftKey && (document.activeElement === last || document.activeElement === event.currentTarget)) { event.preventDefault(); first.focus(); }
-              event.stopPropagation();
-            }
-          }}
         >
           <div
             className="absolute inset-0 bg-black/40 backdrop-blur-[2px]"

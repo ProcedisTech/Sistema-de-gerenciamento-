@@ -1,68 +1,70 @@
-import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { HorarioSemanaEditor } from './HorarioSemanaEditor';
+import React from "react";
+import * as tela from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { HorarioSemanaEditor } from "./HorarioSemanaEditor.jsx";
 
-describe('HorarioSemanaEditor', () => {
-  it('renderiza os 7 dias e badges de status da clínica quando gradeClinica é fornecida', () => {
-    const diasConfig = [
-      { ativo: false, turnos: [] }, // 0: Domingo
-      { ativo: true, turnos: [{ horaInicio: '08:00', horaFim: '18:00' }] }, // 1: Segunda
-      { ativo: false, turnos: [] },
-      { ativo: false, turnos: [] },
-      { ativo: false, turnos: [] },
-      { ativo: false, turnos: [] },
-      { ativo: true, turnos: [{ horaInicio: '09:00', horaFim: '13:00' }] }, // 6: Sábado
-    ];
+function semana() {
+  return Array.from({ length: 7 }, () => ({
+    ativo: false,
+    turnos: [{ horaInicio: "08:00", horaFim: "18:00" }],
+  }));
+}
 
-    const gradeClinica = [
-      { diaSemana: 1, horaInicio: '08:00', horaFim: '18:00', ativo: true },
-    ];
-
-    render(
-      <HorarioSemanaEditor
-        diasConfig={diasConfig}
-        onChange={vi.fn()}
-        gradeClinica={gradeClinica}
-      />
+describe("editor de semana: expediente da clínica", () => {
+  it("segunda mostra o expediente e o sábado ativo avisa que a clínica fechou", async () => {
+    const dias = semana();
+    dias[1] = {
+      ativo: true,
+      turnos: [{ horaInicio: "09:00", horaFim: "17:00" }],
+    };
+    dias[6] = {
+      ativo: true,
+      turnos: [{ horaInicio: "10:00", horaFim: "12:00" }],
+    };
+    tela.render(
+      <React.StrictMode>
+        <HorarioSemanaEditor
+          diasConfig={dias}
+          onChange={() => {}}
+          gradeClinica={[
+            {
+              diaSemana: 1,
+              horaInicio: "08:00",
+              horaFim: "18:00",
+              ativo: true,
+            },
+          ]}
+        />
+      </React.StrictMode>,
     );
-
-    // Segunda-feira deve mostrar o expediente da clínica
-    const statusSegunda = screen.getByTestId('clinica-status-1');
-    expect(statusSegunda).toHaveTextContent('Expediente: 08:00 - 18:00');
-
-    // Sábado deve mostrar clínica fechada e o alerta de exceção
-    const statusSabado = screen.getByTestId('clinica-status-6');
-    expect(statusSabado).toHaveTextContent('Clínica fechada');
-
-    const alertaSabado = screen.getByTestId('alerta-dia-fechado-6');
-    expect(alertaSabado).toHaveTextContent('Horário de exceção (clínica fechada)');
+    expect(
+      await tela.screen.findByTestId("clinica-status-1"),
+    ).toHaveTextContent("Expediente: 08:00 - 18:00");
+    expect(tela.screen.getByTestId("clinica-status-6")).toHaveTextContent(
+      "Clínica fechada",
+    );
+    expect(tela.screen.getByTestId("alerta-dia-fechado-6")).toHaveTextContent(
+      "Horário de exceção (clínica fechada)",
+    );
   });
 
-  it('exibe alerta de turno fora do expediente quando horário ultrapassa o da clínica', () => {
-    const diasConfig = [
-      { ativo: false, turnos: [] },
-      { ativo: true, turnos: [{ horaInicio: '08:00', horaFim: '20:00' }] }, // Ultrapassa 18h
-      { ativo: false, turnos: [] },
-      { ativo: false, turnos: [] },
-      { ativo: false, turnos: [] },
-      { ativo: false, turnos: [] },
-      { ativo: false, turnos: [] },
-    ];
-
-    const gradeClinica = [
-      { diaSemana: 1, horaInicio: '08:00', horaFim: '18:00', ativo: true },
-    ];
-
-    render(
+  it("turno além do expediente marca alerta-turno-fora-1-0", () => {
+    const dias = semana();
+    dias[1] = {
+      ativo: true,
+      turnos: [{ horaInicio: "08:00", horaFim: "20:00" }],
+    };
+    tela.render(
       <HorarioSemanaEditor
-        diasConfig={diasConfig}
-        onChange={vi.fn()}
-        gradeClinica={gradeClinica}
-      />
+        diasConfig={dias}
+        onChange={() => {}}
+        gradeClinica={[
+          { diaSemana: 1, horaInicio: "08:00", horaFim: "18:00", ativo: true },
+        ]}
+      />,
     );
-
-    const alertaTurno = screen.getByTestId('alerta-turno-fora-1-0');
-    expect(alertaTurno).toHaveTextContent('Fora do expediente da clínica (08:00 - 18:00)');
+    expect(tela.screen.getByTestId("alerta-turno-fora-1-0")).toHaveTextContent(
+      "Fora do expediente da clínica (08:00 - 18:00)",
+    );
   });
 });

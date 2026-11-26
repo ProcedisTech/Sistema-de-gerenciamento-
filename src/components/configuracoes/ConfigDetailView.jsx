@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ConfigSidebarFlat } from './ConfigSidebarFlat';
 import { ConfigBreadcrumb } from './ConfigBreadcrumb';
 import { CATEGORY_DEFS, filterCategoryItems } from './configHubDefs';
@@ -8,12 +8,12 @@ import { AnamneseConfigPublicaPanel, AnamneseFichasHome } from '../anamnese';
 import { TermosManager } from '../termos/TermosManager';
 import { MetodosAssinaturaPanel } from './MetodosAssinaturaPanel';
 import { DadosClinicaPanel } from './DadosClinicaPanel';
-import { MeuPerfilConfigPanel } from './MeuPerfilConfigPanel';
 import { HorarioClinicaPanel } from './HorarioClinicaPanel';
 import { FeriadosPanel } from './FeriadosPanel';
 import { TemplatesMensagemPanel } from './TemplatesMensagemPanel';
 import { PacientesInativadosPanel } from './PacientesInativadosPanel';
 import { BancoProcedimentosPanel } from './BancoProcedimentosPanel';
+import { MeuPerfilConfigPanel } from './MeuPerfilConfigPanel';
 import { authHeadersForFetch } from '../../services/api';
 
 /**
@@ -46,6 +46,9 @@ export function ConfigDetailView({
   configSection,
   irParaSecao,
   onBackToHub,
+  onNavigateAgenda,
+  onSelectPatient,
+  onEquipeInvalidate,
   canSeeAnamnese,
   canSeeProcedimentos,
   canSeeTermos,
@@ -55,9 +58,6 @@ export function ConfigDetailView({
   canSeeEquipe,
   onClinicaAtualizada,
   onPerfilAtualizado,
-  onNavigateAgenda,
-  onSelectPatient,
-  onEquipeInvalidate,
   onPacientesCatalogRefresh,
   onDisponibilidadeInvalidate,
   onDirtyHorariosChange,
@@ -65,6 +65,15 @@ export function ConfigDetailView({
   sectionGuardRef,
 }) {
   const flags = { canSeeAnamnese, canSeeProcedimentos, canSeeTermos, canSeePerfil, canSeeClinica, canSeeAgendaConfig, canSeeEquipe };
+  const repasseDoPerfil = {
+    onBackToHub,
+    onDisponibilidadeInvalidate,
+    onPerfilAtualizado,
+    onNavigateAgenda,
+    onSelectPatient,
+    // as três navegações e o retorno do perfil viajam juntos
+    onEquipeInvalidate,
+  };
 
   const categoryDef = CATEGORY_DEFS.find((c) => c.key === categoryKey);
   const visibleItems = categoryDef ? filterCategoryItems(categoryDef, flags) : [];
@@ -95,8 +104,9 @@ export function ConfigDetailView({
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col">
-        {/* Breadcrumb */}
         {effectiveSection !== 'perfil' && (
+        <>
+        {/* Breadcrumb */}
           <div className="mb-4">
             <ConfigBreadcrumb
               categoryLabel={categoryDef?.label}
@@ -104,6 +114,7 @@ export function ConfigDetailView({
               onBackToHub={handleBackToHub}
             />
           </div>
+        </>
         )}
 
         {/* Layout sidebar + conteúdo */}
@@ -124,7 +135,6 @@ export function ConfigDetailView({
           >
             <PainelAtivo
               configSection={effectiveSection}
-              onBackToHub={handleBackToHub}
               canSeeAnamnese={canSeeAnamnese}
               canSeeProcedimentos={canSeeProcedimentos}
               canSeeTermos={canSeeTermos}
@@ -134,15 +144,13 @@ export function ConfigDetailView({
               canSeeEquipe={canSeeEquipe}
               onClinicaAtualizada={onClinicaAtualizada}
               onPerfilAtualizado={onPerfilAtualizado}
-              onNavigateAgenda={onNavigateAgenda}
-              onSelectPatient={onSelectPatient}
-              onEquipeInvalidate={onEquipeInvalidate}
               onPacientesCatalogRefresh={onPacientesCatalogRefresh}
               onDisponibilidadeInvalidate={onDisponibilidadeInvalidate}
               onDirtyHorariosChange={onDirtyHorariosChange}
               onDirtyFichaChange={onDirtyFichaChange}
               onFichaDetailLabelChange={setFichaDetailLabel}
               fichasHomeRef={fichasHomeRef}
+              repasseDoPerfil={repasseDoPerfil}
             />
           </div>
         </div>
@@ -157,7 +165,6 @@ export function ConfigDetailView({
  */
 function PainelAtivo({
   configSection,
-  onBackToHub,
   canSeeProcedimentos,
   canSeeTermos,
   canSeeAnamnese,
@@ -167,15 +174,13 @@ function PainelAtivo({
   canSeeEquipe,
   onClinicaAtualizada,
   onPerfilAtualizado,
-  onNavigateAgenda,
-  onSelectPatient,
-  onEquipeInvalidate,
   onPacientesCatalogRefresh,
   onDisponibilidadeInvalidate,
   onDirtyHorariosChange,
   onDirtyFichaChange,
   onFichaDetailLabelChange,
   fichasHomeRef,
+  repasseDoPerfil,
 }) {
   if (configSection === 'procedimentos' && canSeeProcedimentos) {
     return <BancoProcedimentosPanel />;
@@ -201,12 +206,8 @@ function PainelAtivo({
   if (configSection === 'perfil' && canSeePerfil) {
     return (
       <MeuPerfilConfigPanel
-        onBackToHub={onBackToHub}
-        onDisponibilidadeInvalidate={onDisponibilidadeInvalidate}
+        {...repasseDoPerfil}
         onPerfilAtualizado={onPerfilAtualizado}
-        onNavigateAgenda={onNavigateAgenda}
-        onSelectPatient={onSelectPatient}
-        onEquipeInvalidate={onEquipeInvalidate}
       />
     );
   }

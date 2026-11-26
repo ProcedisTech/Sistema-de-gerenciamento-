@@ -3,63 +3,8 @@
  * Válido porque <input type="time"> sempre produz zero-padded HH:MM.
  */
 export function hhmm(str) {
-  return String(str || "").slice(0, 5);
-}
-
-export function timeToMinutes(str) {
-  const [hours = 0, minutes = 0] = String(str || "00:00").split(":").map(Number);
-  return hours * 60 + minutes;
-}
-
-export function minutesToTime(minutes) {
-  const clamped = Math.max(0, Math.min(minutes, 1439));
-  return `${String(Math.floor(clamped / 60)).padStart(2, "0")}:${String(clamped % 60).padStart(2, "0")}`;
-}
-
-/** Sugere turnos no mesmo dia, preservando a entrada e um intervalo de descanso. */
-export function adicionarTurnoInteligente(turnos = []) {
-  if (!turnos?.length) return [{ horaInicio: "08:00", horaFim: "18:00" }];
-
-  if (turnos.length === 1) {
-    const turno = turnos[0];
-    const inicio = timeToMinutes(turno.horaInicio);
-    const fim = timeToMinutes(turno.horaFim);
-    if (fim - inicio >= 300) {
-      const fimManha = Math.min(Math.max(inicio + 240, 720), fim - 120);
-      return [
-        { ...turno, horaFim: minutesToTime(fimManha) },
-        { horaInicio: minutesToTime(fimManha + 60), horaFim: turno.horaFim },
-      ];
-    }
-  }
-
-  const ultimoFim = Math.max(...turnos.map((t) => timeToMinutes(t.horaFim)));
-  const pausa = turnos.length === 1 || ultimoFim < 1080 ? 60 : 30;
-  const novoInicio = ultimoFim + pausa;
-  const duracao = turnos.length === 1 ? 300 : 180;
-  const novoFim = Math.min(novoInicio + duracao, 1380);
-  if (novoFim > novoInicio) {
-    return [...turnos, { horaInicio: minutesToTime(novoInicio), horaFim: minutesToTime(novoFim) }];
-  }
-
-  // Sem espaço ao fim do dia: divide o maior período, se comportar a pausa.
-  let maiorIdx = 0;
-  turnos.forEach((t, i) => {
-    const duracaoAtual = timeToMinutes(t.horaFim) - timeToMinutes(t.horaInicio);
-    const maior = turnos[maiorIdx];
-    if (duracaoAtual > timeToMinutes(maior.horaFim) - timeToMinutes(maior.horaInicio)) maiorIdx = i;
-  });
-  const maior = turnos[maiorIdx];
-  const inicio = timeToMinutes(maior.horaInicio);
-  const fim = timeToMinutes(maior.horaFim);
-  if (fim - inicio < 62) return [...turnos];
-  const meio = Math.floor((inicio + fim) / 2);
-  const result = [...turnos];
-  result.splice(maiorIdx, 1,
-    { ...maior, horaFim: minutesToTime(meio - 30) },
-    { horaInicio: minutesToTime(meio + 30), horaFim: maior.horaFim },
-  );
-  return result;
+  if (str == null || str === '') return '';
+  return String(str).slice(0, 5);
 }
 
 /**
@@ -80,68 +25,137 @@ export function encontrarSobrepostos(turnos) {
   return conflitantes;
 }
 
-export function dispToDiasConfig(disp = []) {
-  const lista = Array.isArray(disp)
-    ? disp
-    : Array.isArray(disp?.turnos)
-      ? disp.turnos
-      : [];
-  return Array.from({ length: 7 }, (_, dia) => {
-    const turnos = lista
-      .filter((row) => Number(row.diaSemana) === dia && row.ativo !== false)
-      .map((row) => ({
-        horaInicio: hhmm(row.horaInicio || "08:00"),
-        horaFim: hhmm(row.horaFim || "18:00"),
-      }));
-    return {
-      ativo: turnos.length > 0,
-      turnos: turnos.length
-        ? turnos
-        : [{ horaInicio: "08:00", horaFim: "18:00" }],
-    };
-  });
+export function timeToMinutes(texto) {
+  if (texto == null || texto === '') return 0;
+  const pedacos = String(texto).split(':');
+  const hora = Number(pedacos[0]);
+  const minuto = Number(pedacos[1]);
+  if (Number.isNaN(hora) || Number.isNaN(minuto)) return 0;
+  return hora * 60 + minuto;
 }
-export function diasConfigToDisp(diasConfig = []) {
-  return diasConfig.flatMap((dia, diaSemana) =>
-    dia.ativo
-      ? dia.turnos
-          .filter((turno) => turno.horaInicio && turno.horaFim)
-          .map((turno) => ({
-            id: null,
-            diaSemana,
-            horaInicio: hhmm(turno.horaInicio),
-            horaFim: hhmm(turno.horaFim),
-            ativo: true,
-          }))
-      : [],
+
+export function minutesToTime(minutos) {
+  const limitado = Math.min(1439, Math.max(0, Math.trunc(Number(minutos) || 0)));
+  const hora = Math.floor(limitado / 60);
+  const minuto = limitado % 60;
+  return `${String(hora).padStart(2, '0')}:${String(minuto).padStart(2, '0')}`;
+}
+
+function partirTurnoLongo(turno) {
+  const ini = timeToMinutes(turno.horaInicio);
+  const fim = timeToMinutes(turno.horaFim);
+  const manhaFim = Math.min(Math.max(ini + 240, 12 * 60), fim - 120);
+  const tardeIni = manhaFim + 60;
+  return [
+    { horaInicio: minutesToTime(ini), horaFim: minutesToTime(manhaFim) },
+    { horaInicio: minutesToTime(tardeIni), horaFim: minutesToTime(fim) },
+  ];
+}
+
+function tentarNoFim(lista) {
+  const ultimo = lista[lista.length - 1];
+  const fimUltimo = timeToMinutes(ultimo.horaFim);
+  const pausa = lista.length === 1 || fimUltimo < 18 * 60 ? 60 : 30;
+  const duracao = lista.length === 1 ? 300 : 180;
+  const inicio = fimUltimo + pausa;
+  const fim = Math.min(inicio + duracao, 23 * 60);
+  if (fim <= inicio) return null;
+  return lista.concat([{ horaInicio: minutesToTime(inicio), horaFim: minutesToTime(fim) }]);
+}
+
+function partirOMaior(lista) {
+  let indice = 0;
+  let maior = -1;
+  lista.forEach((turno, i) => {
+    const duracao = timeToMinutes(turno.horaFim) - timeToMinutes(turno.horaInicio);
+    if (duracao > maior) {
+      maior = duracao;
+      indice = i;
+    }
+  });
+  if (maior < 62) return lista.slice();
+  const alvo = lista[indice];
+  const ini = timeToMinutes(alvo.horaInicio);
+  const fim = timeToMinutes(alvo.horaFim);
+  const meio = Math.floor((ini + fim) / 2);
+  const primeira = { horaInicio: minutesToTime(ini), horaFim: minutesToTime(meio - 30) };
+  const segunda = { horaInicio: minutesToTime(meio + 30), horaFim: minutesToTime(fim) };
+  const copia = lista.slice();
+  copia.splice(indice, 1, primeira, segunda);
+  return copia;
+}
+
+export function adicionarTurnoInteligente(turnos) {
+  const lista = Array.isArray(turnos) ? turnos.slice() : [];
+  if (lista.length === 0) {
+    return [{ horaInicio: '08:00', horaFim: '18:00' }];
+  }
+  if (lista.length === 1) {
+    const duracao = timeToMinutes(lista[0].horaFim) - timeToMinutes(lista[0].horaInicio);
+    if (duracao >= 300) return partirTurnoLongo(lista[0]);
+  }
+  return tentarNoFim(lista) || partirOMaior(lista);
+}
+
+function itensDeDisponibilidade(dados) {
+  if (Array.isArray(dados)) return dados;
+  if (dados && Array.isArray(dados.turnos)) return dados.turnos;
+  return [];
+}
+
+export function dispToDiasConfig(dados) {
+  const porDia = Array.from({ length: 7 }, () => []);
+  itensDeDisponibilidade(dados).forEach((item) => {
+    if (!item || item.ativo === false) return;
+    const dia = Number(item.diaSemana);
+    if (!Number.isInteger(dia) || dia < 0 || dia > 6) return;
+    porDia[dia].push({
+      horaInicio: hhmm(item.horaInicio) || '08:00',
+      horaFim: hhmm(item.horaFim) || '18:00',
+    });
+  });
+  return porDia.map((turnos) =>
+    turnos.length
+      ? { ativo: true, turnos }
+      : { ativo: false, turnos: [{ horaInicio: '08:00', horaFim: '18:00' }] },
   );
 }
 
-/**
- * Funde intervalos contíguos ou sobrepostos (ex.: 08:00-12:00 + 12:00-18:00 -> 08:00-18:00).
- */
-export function fundirJanelasMinutos(turnos = []) {
-  const validos = (turnos || [])
-    .map((t) => ({
-      ini: timeToMinutes(hhmm(t?.horaInicio)),
-      fim: timeToMinutes(hhmm(t?.horaFim)),
-    }))
-    .filter((j) => Number.isFinite(j.ini) && Number.isFinite(j.fim) && j.fim > j.ini)
-    .sort((a, b) => a.ini - b.ini || a.fim - b.fim);
-
-  const fundidas = [];
-  for (const j of validos) {
-    if (fundidas.length === 0) {
-      fundidas.push({ ...j });
-    } else {
-      const ultima = fundidas[fundidas.length - 1];
-      if (j.ini <= ultima.fim) {
-        ultima.fim = Math.max(ultima.fim, j.fim);
-      } else {
-        fundidas.push({ ...j });
-      }
-    }
-  }
-  return fundidas;
+export function diasConfigToDisp(dias) {
+  const saida = [];
+  (dias || []).forEach((dia, indice) => {
+    if (!dia || !dia.ativo) return;
+    (dia.turnos || []).forEach((turno) => {
+      if (!turno || !turno.horaInicio || !turno.horaFim) return;
+      saida.push({
+        id: null,
+        diaSemana: indice,
+        horaInicio: turno.horaInicio,
+        horaFim: turno.horaFim,
+        ativo: true,
+      });
+    });
+  });
+  return saida;
 }
 
+export function fundirJanelasMinutos(turnos) {
+  const minutos = [];
+  (turnos || []).forEach((turno) => {
+    const ini = timeToMinutes(turno.horaInicio);
+    const fim = timeToMinutes(turno.horaFim);
+    if (fim <= ini) return;
+    minutos.push({ ini, fim });
+  });
+  minutos.sort((a, b) => a.ini - b.ini);
+  const fundidas = [];
+  minutos.forEach((janela) => {
+    const ultima = fundidas[fundidas.length - 1];
+    if (ultima && janela.ini <= ultima.fim) {
+      ultima.fim = Math.max(ultima.fim, janela.fim);
+    } else {
+      fundidas.push({ ini: janela.ini, fim: janela.fim });
+    }
+  });
+  return fundidas;
+}

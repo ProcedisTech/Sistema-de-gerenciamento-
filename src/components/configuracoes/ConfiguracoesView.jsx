@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Settings, ChevronDown } from 'lucide-react';
 import { ConfigHub } from './ConfigHub';
 import { getVisibleCategories, CATEGORY_DEFS, filterCategoryItems } from './configHubDefs';
@@ -58,15 +58,16 @@ export function ConfiguracoesView({
     return found?.key ?? null;
   });
 
-  useEffect(() => {
-    if (!configSection) return;
-    const category = CATEGORY_DEFS.find((cat) =>
-      cat.items.some((item) => item.id === configSection)
-    );
-    // Sincroniza a categoria local com deep-links enviados pelo App (avatar/dropdown).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setActiveCategory(category?.key ?? null);
-  }, [configSection]);
+  const [secaoSincronizada, setSecaoSincronizada] = useState(configSection);
+  if (configSection !== secaoSincronizada) {
+    setSecaoSincronizada(configSection);
+    if (configSection) {
+      const categoriaDaSecao = CATEGORY_DEFS.find((cat) =>
+        cat.items.some((item) => item.id === configSection),
+      );
+      if (categoriaDaSecao) setActiveCategory(categoriaDaSecao.key);
+    }
+  }
 
   const displayCategory = configSection == null ? null : activeCategory;
 
@@ -87,7 +88,6 @@ export function ConfiguracoesView({
       items: cat.visibleItems,
     }));
   }, [canSeeAnamnese, canSeeProcedimentos, canSeeTermos, canSeePerfil, canSeeClinica, canSeeAgendaConfig, canSeeEquipe]);
-
   const handleSelectCategory = (categoryKey) => {
     setActiveCategory(categoryKey);
     // Ao entrar em uma categoria, garantir que a seção ativa seja um item visível
@@ -100,11 +100,9 @@ export function ConfiguracoesView({
       }
     }
   };
-
   const handleBackToHub = () => {
     irParaSecao(null);
   };
-
   // Label da seção ativa para o subtítulo no header (hub ou detalhe)
   const headerSubtitle = displayCategory
     ? CATEGORY_DEFS.find((c) => c.key === displayCategory)?.description ?? 'Configurações'
@@ -121,7 +119,7 @@ export function ConfiguracoesView({
           <h2 className="text-[18px] font-bold leading-tight text-[#0f172a] sm:text-[21px] md:text-[22px] lg:sr-only">
             Configurações
           </h2>
-          <p className="text-[12px] font-medium leading-snug text-[#64748b] sm:text-[13px] md:text-[14px]">
+          <p className="text-[12px] font-medium leading-tight text-[#64748b] sm:text-[13px] lg:text-[14px]">
             {headerSubtitle}
           </p>
         </div>
@@ -170,13 +168,13 @@ export function ConfiguracoesView({
             canSeeEquipe={canSeeEquipe}
             onClinicaAtualizada={onClinicaAtualizada}
             onPerfilAtualizado={onPerfilAtualizado}
-            onNavigateAgenda={onNavigateAgenda}
-            onSelectPatient={onSelectPatient}
-            onEquipeInvalidate={onEquipeInvalidate}
             onPacientesCatalogRefresh={onPacientesCatalogRefresh}
             onDisponibilidadeInvalidate={onDisponibilidadeInvalidate}
             onDirtyHorariosChange={onDirtyHorariosChange}
             onDirtyFichaChange={onDirtyFichaChange}
+            onNavigateAgenda={onNavigateAgenda}
+            onSelectPatient={onSelectPatient}
+            onEquipeInvalidate={onEquipeInvalidate}
             sectionGuardRef={sectionGuardRef}
           />
         )}
@@ -185,79 +183,83 @@ export function ConfiguracoesView({
   );
 }
 
-// ── Mobile section dropdown ───────────────────────────────────────────────────
 // Mantido aqui pois é exclusivo de ConfiguracoesView (mobile) e não vale extrair.
-
 function MobileSectionDropdown({ groups, activeSection, onSelectSection }) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [listaAberta, setListaAberta] = useState(false);
+  const itemAtivo = groups
+    .flatMap((grupo) => grupo.items)
+    .find((item) => item.id === activeSection);
+  const IconeAtivo = itemAtivo?.icon ?? Settings;
+  const rotulo = itemAtivo?.label ?? 'Selecionar seção';
 
-  const activeLabel = useMemo(() => {
-    for (const group of groups) {
-      for (const item of group.items) {
-        if (item.id === activeSection) return item.label;
-      }
-    }
-    return 'Selecionar seção';
-  }, [groups, activeSection]);
-
-  const ActiveIcon = useMemo(() => {
-    for (const group of groups) {
-      for (const item of group.items) {
-        if (item.id === activeSection) return item.icon;
-      }
-    }
-    return Settings;
-  }, [groups, activeSection]);
+  const escolher = (id) => {
+    setListaAberta(false);
+    onSelectSection(id);
+  };
 
   return (
     <div className="relative mb-4 md:hidden">
       <button
         type="button"
-        onClick={() => setIsOpen((v) => !v)}
-        className="flex w-full items-center justify-between rounded-xl border border-[#e2e8f0] bg-white px-4 py-3 text-left shadow-sm transition-colors hover:border-[#00a88e]/30 min-h-[48px]"
+        aria-expanded={listaAberta}
+        aria-haspopup="listbox"
+        onClick={() => setListaAberta((aberta) => !aberta)}
+        className="flex min-h-12 w-full items-center gap-2.5 rounded-xl border border-[#e2e8f0] bg-white px-4 py-3 text-left shadow-sm hover:border-[#00a88e]/30"
       >
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <ActiveIcon className="h-4 w-4 shrink-0 text-[#00a88e]" strokeWidth={2} aria-hidden />
-          <span className="text-[14px] font-semibold text-[#0f172a] truncate">{activeLabel}</span>
-        </div>
+        <IconeAtivo
+          className={`h-4 w-4 shrink-0 ${itemAtivo ? 'text-[#00a88e]' : 'text-[#64748b]'}`}
+          aria-hidden
+        />
+        <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-[#0f172a]">
+          {rotulo}
+        </span>
         <ChevronDown
-          className={`h-4 w-4 text-[#64748b] shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
-          strokeWidth={2}
+          className={`h-4 w-4 shrink-0 text-[#64748b] transition-transform ${listaAberta ? 'rotate-180' : ''}`}
+          aria-hidden
         />
       </button>
-
-      {isOpen && (
+      {listaAberta && (
         <>
-          <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
-          <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-[60vh] overflow-y-auto rounded-xl border border-[#e2e8f0] bg-white shadow-xl [-webkit-overflow-scrolling:touch]">
-            {groups.map((group, gi) => (
-              <div key={group.key}>
-                {gi > 0 && <hr className="border-[#e2e8f0]" />}
-                <p className="px-4 pt-3 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#94a3b8]">
-                  {group.label}
+          <button
+            type="button"
+            aria-label="Fechar seletor de seção"
+            className="fixed inset-0 z-20 cursor-default bg-transparent"
+            onClick={() => setListaAberta(false)}
+          />
+          <div
+            role="listbox"
+            aria-label="Seções de configuração"
+            className="absolute inset-x-0 z-30 mt-1 max-h-[60dvh] overflow-y-auto rounded-xl border border-[#e2e8f0] bg-white shadow-lg"
+          >
+            {groups.map((grupo, indice) => (
+              <div
+                key={grupo.key}
+                className={indice > 0 ? 'border-t border-[#e2e8f0]' : undefined}
+              >
+                <p className="px-4 pb-1 pt-3 text-[10px] font-bold uppercase tracking-[0.08em] text-[#94a3b8]">
+                  {grupo.label}
                 </p>
-                {group.items.map((item) => {
-                  const ItemIcon = item.icon;
+                {grupo.items.map((item) => {
+                  const marcado = item.id === activeSection;
+                  const IconeItem = item.icon;
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => {
-                        onSelectSection(item.id);
-                        setIsOpen(false);
-                      }}
-                      className={`flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-[13px] font-medium transition-colors min-h-[44px] ${
-                        activeSection === item.id
-                          ? 'bg-[#f0fdf9] text-[#0f766e] font-semibold'
-                          : 'text-[#475569] hover:bg-[#f8fafc]'
+                      role="option"
+                      aria-selected={marcado}
+                      onClick={() => escolher(item.id)}
+                      className={`flex min-h-11 w-full items-center gap-2.5 px-4 py-2.5 text-left ${
+                        marcado
+                          ? 'bg-[#f0fdf9] text-[13px] font-semibold text-[#0f766e]'
+                          : 'text-[13px] font-medium text-[#475569] hover:bg-[#f8fafc]'
                       }`}
                     >
-                      <ItemIcon
-                        className={`h-4 w-4 shrink-0 ${activeSection === item.id ? 'text-[#00a88e]' : 'text-[#94a3b8]'}`}
-                        strokeWidth={2}
+                      <IconeItem
+                        className={`h-4 w-4 shrink-0 ${marcado ? 'text-[#00a88e]' : 'text-[#94a3b8]'}`}
                         aria-hidden
                       />
-                      <span>{item.label}</span>
+                      <span className="truncate">{item.label}</span>
                     </button>
                   );
                 })}
