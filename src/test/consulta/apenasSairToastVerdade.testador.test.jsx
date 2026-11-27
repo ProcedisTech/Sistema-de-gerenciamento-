@@ -142,12 +142,12 @@ describe('Testador item 2: o toast do "Apenas Sair" bate com o que acontece', ()
     await avancar(1500);
     expect(postsGaleria).toHaveLength(1);
 
-    // "Não fica guardada": na Avaliação da consulta retomada a foto que falhou não está mais (0/30).
+    // "Não fica guardada": na Avaliação da consulta retomada a foto que falhou não está mais (0 fotos).
     clicarBotao(/(^|sessões|assinatura)Avaliação/);
     await assentarMuito(6);
     const secaoDepois = screen.getByText('Fotos da avaliação').closest('.mb-2').parentElement;
     expect(secaoDepois.querySelectorAll('img')).toHaveLength(0);
-    expect(secaoDepois.textContent).toContain('0/30');
+    expect(secaoDepois.textContent).toContain('0 fotos');
     await avancar(1500);
     expect(postsGaleria).toHaveLength(1);
   }, TIMEOUT);

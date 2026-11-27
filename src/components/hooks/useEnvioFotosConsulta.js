@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { atendimentosApi, pacientesGaleriaApi } from '../../services/api';
 import { convertToWebP } from '../../utils/imageUtils.js';
+import {
+  CONSULTA_PHOTO_MAX_SIDE_PX,
+  CONSULTA_PHOTO_WEBP_QUALITY,
+  MAX_CONCURRENT_PHOTO_UPLOADS,
+  criarLimitadorConcorrencia,
+} from '../../constants/fotosConsulta.js';
 import { mapearItensDaSessao, textoDasFotosNaoEnviadas } from '../consulta/consultaServidor.js';
 import { mergeFotosPorId } from '../consulta/mergeFotosPorId.js';
 import { formatGaleriaLegendaForUpload, GALERIA_CATEGORIA, normalizePacienteGaleriaResponse } from '../../utils/pacienteGaleria.js';
@@ -63,13 +69,19 @@ export function ehFotoDaVistaDoMapa(tipoFotoCodigo, legenda) {
   return Boolean(m) && m[1].trim().toLowerCase() === GALERIA_CATEGORIA.MAPA && legenda.slice(m[0].length).trim() !== '';
 }
 
-export async function comTentativas(fn, esperasMs = ESPERAS_MS) {
+class UploadAbortadoPorRemocao extends Error {}
+
+export async function comTentativas(fn, esperasMs = ESPERAS_MS, deveAbortar = null) {
   for (let tentativa = 0; ; tentativa += 1) {
+    if (deveAbortar?.()) throw new UploadAbortadoPorRemocao();
     try {
       return await fn();
     } catch (err) {
+      if (err instanceof UploadAbortadoPorRemocao) throw err;
+      if (deveAbortar?.()) throw new UploadAbortadoPorRemocao();
       if (!deveTentarDeNovo(err) || tentativa >= esperasMs.length) throw err;
       await new Promise((resolve) => setTimeout(resolve, esperasMs[tentativa]));
+      if (deveAbortar?.()) throw new UploadAbortadoPorRemocao();
     }
   }
 }
@@ -157,6 +169,10 @@ export function useEnvioFotosConsulta({
   const idsServidorRef = useRef({ consultaId: null, ids: new Set() });
   /** Fotos da vista do mapa já vistas na galeria: não entram e não fazem buscar a galeria de novo. */
   const foraDasFaixasRef = useRef(new Set());
+  const uploadLimiterRef = useRef(null);
+  if (!uploadLimiterRef.current) {
+    uploadLimiterRef.current = criarLimitadorConcorrencia(MAX_CONCURRENT_PHOTO_UPLOADS);
+  }
 
   useEffect(() => {
     aparelhoRef.current = aparelho;
@@ -207,7 +223,7 @@ export function useEnvioFotosConsulta({
    * aviso. Devolve a resposta do servidor (`{ id, arquivoAtualizadoEm }`) e grava a versão nova na foto.
    */
   const anotarNoServidor = useCallback(async (envio, fotoId, blob) => {
-    const webp = await convertToWebP(blob, 0.85, 1920);
+    const webp = await convertToWebP(blob, CONSULTA_PHOTO_WEBP_QUALITY, CONSULTA_PHOTO_MAX_SIDE_PX);
     const r = await comTentativas(() => atendimentosApi.anotarFoto(envio.atendimentoId, fotoId, webp), esperasRef.current);
     const versao = r?.arquivoAtualizadoEm ?? null;
     gravarVersao(fotoId, versao);
@@ -236,14 +252,18 @@ export function useEnvioFotosConsulta({
     lote.emAndamento += 1;
     envio.promessa = rastrear((async () => {
       try {
-        const webp = await convertToWebP(blob, 0.85, 1920);
-        const dto = await comTentativas(() => pacientesGaleriaApi.upload(base.pacienteId, webp, {
-          roleUserId: base.roleUserId,
-          tipoFotoCodigo: origem === 'avaliacao' ? 'AVALIACAO' : tipoDaFotoDoProcedimento(foto.meta),
-          legenda: legendaDaFoto(origem, foto.meta),
-          atendimentoId: base.atendimentoId,
-          atendimentoItemId: origem === 'procedimento' ? base.itemId : null,
-        }), esperasRef.current);
+        const dto = await uploadLimiterRef.current(async () => {
+          if (envio.removida) throw new UploadAbortadoPorRemocao();
+          const webp = await convertToWebP(blob, CONSULTA_PHOTO_WEBP_QUALITY, CONSULTA_PHOTO_MAX_SIDE_PX);
+          if (envio.removida) throw new UploadAbortadoPorRemocao();
+          return comTentativas(() => pacientesGaleriaApi.upload(base.pacienteId, webp, {
+            roleUserId: base.roleUserId,
+            tipoFotoCodigo: origem === 'avaliacao' ? 'AVALIACAO' : tipoDaFotoDoProcedimento(foto.meta),
+            legenda: legendaDaFoto(origem, foto.meta),
+            atendimentoId: base.atendimentoId,
+            atendimentoItemId: origem === 'procedimento' ? base.itemId : null,
+          }), esperasRef.current, () => envio.removida);
+        });
         const fotoId = dto?.id;
         if (!fotoId) return;
         if (envio.removida) {
@@ -264,6 +284,7 @@ export function useEnvioFotosConsulta({
         }
         gravarFotoId(blob, fotoId);
       } catch (err) {
+        if (err instanceof UploadAbortadoPorRemocao) return;
         console.warn('[consulta] Foto não enviada:', err?.message || err);
         naoEnviadasRef.current.add(envio.anotadaCom ?? blob);
         if (envio.anotadaCom) vistosRef.current.delete(envio.anotadaCom);

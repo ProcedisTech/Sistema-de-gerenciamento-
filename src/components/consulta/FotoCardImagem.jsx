@@ -31,7 +31,7 @@ export function FotoCardImagem({
   const { src, loading: carregando, error } = usePacienteGaleriaArquivoBlobUrl(remota, Boolean(remota), true);
 
   if (local) {
-    return <img src={url} alt={alt} className={className} loading={loading} />;
+    return <img src={url} alt={alt} className={className} loading={loading} decoding="async" />;
   }
   if (error || !remota) {
     return (
@@ -47,5 +47,5 @@ export function FotoCardImagem({
       </div>
     );
   }
-  return <img src={src} alt={alt} className={className} loading={loading} />;
+  return <img src={src} alt={alt} className={className} loading={loading} decoding="async" />;
 }

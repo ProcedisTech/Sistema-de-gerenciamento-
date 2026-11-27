@@ -5,6 +5,8 @@ import {
   GALERIA_CATEGORIA,
 } from './pacienteGaleria.js';
 import { hojeDaClinica } from './datasClinica.js';
+import { convertToWebP } from './imageUtils.js';
+import { CONSULTA_PHOTO_MAX_SIDE_PX, CONSULTA_PHOTO_WEBP_QUALITY } from '../constants/fotosConsulta.js';
 
 function toApiPonto(p, fotoGaleriaId) {
   const row = {
@@ -40,7 +42,8 @@ async function uploadCaptureFoto(pacienteId, roleUserId, blob, vistaCodigo, fuso
   if (roleUserId && /^[0-9a-f-]{36}$/i.test(String(roleUserId))) {
     opts.roleUserId = String(roleUserId);
   }
-  const res = await pacientesGaleriaApi.upload(pacienteId, file, opts);
+  const arquivo = await convertToWebP(file, CONSULTA_PHOTO_WEBP_QUALITY, CONSULTA_PHOTO_MAX_SIDE_PX);
+  const res = await pacientesGaleriaApi.upload(pacienteId, arquivo, opts);
   return (
     res?.id ??
     res?.pacienteGaleriaFotoId ??

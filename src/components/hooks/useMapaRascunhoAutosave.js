@@ -7,6 +7,8 @@ import { formatGaleriaLegendaForUpload, GALERIA_CATEGORIA, normalizePacienteGale
 import { getVistaLabel } from '../../constants/vistasMapaAplicacao.js';
 import { isRealUuid } from '../../utils/planejamentoDraftUtils.js';
 import { comTentativas } from './useEnvioFotosConsulta.js';
+import { convertToWebP } from '../../utils/imageUtils.js';
+import { CONSULTA_PHOTO_MAX_SIDE_PX, CONSULTA_PHOTO_WEBP_QUALITY } from '../../constants/fotosConsulta.js';
 
 const DEBOUNCE_MS = 700;
 const MSG_FALHA = 'Falha ao salvar mapa de aplicação.';
@@ -106,7 +108,8 @@ export function useMapaRascunhoAutosave({
     const conhecido = fotoIdPorBlobRef.current.get(foto.blob);
     if (conhecido) return conhecido;
     const { roleUserId: rid, esperasMs: esperas } = opcoesRef.current;
-    const dto = await comTentativas(() => pacientesGaleriaApi.upload(tarefa.pacienteId, foto.blob, {
+    const arquivo = await convertToWebP(foto.blob, CONSULTA_PHOTO_WEBP_QUALITY, CONSULTA_PHOTO_MAX_SIDE_PX);
+    const dto = await comTentativas(() => pacientesGaleriaApi.upload(tarefa.pacienteId, arquivo, {
       roleUserId: rid,
       tipoFotoCodigo: 'MAPA',
       legenda: legendaDaFotoDaVista(vista),

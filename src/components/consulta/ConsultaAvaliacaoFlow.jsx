@@ -4,6 +4,7 @@ import { useToast } from '../../contexts/useToast.js';
 import { FotoCardImagem } from './FotoCardImagem.jsx';
 import { chaveFotoLegenda } from '../journey/chaveFotoLegenda.js';
 import { GaleriaMapaThumb } from '../patients/galeria/GaleriaMapaThumb.jsx';
+import { CONSULTA_PHOTO_MAX, formatarContadorFotosConsulta } from '../../constants/fotosConsulta.js';
 
 const noop = () => {};
 
@@ -23,7 +24,7 @@ export function ConsultaAvaliacaoFlow({
   onCampoAvaliacaoBlur = noop,
   esperarFilaAvaliacao = null,
   evaluationCapturedPhotos = [],
-  evaluationPhotoMax = 30,
+  evaluationPhotoMax = CONSULTA_PHOTO_MAX,
   onEvaluationUploadFiles,
   onEvaluationRemovePhoto,
   onAnnotatePhoto,
@@ -113,9 +114,20 @@ export function ConsultaAvaliacaoFlow({
 
       <div className="mb-2 flex items-center justify-between gap-2">
         <h4 className="text-[13px] font-bold text-[#00a88e]">Fotos da avaliação</h4>
-        <span className="text-[12px] font-semibold text-[#64748b]">
-          {photos.length}/{evaluationPhotoMax}
-        </span>
+        {(() => {
+          const contadorFotos = formatarContadorFotosConsulta(photos.length, evaluationPhotoMax);
+          return (
+            <span
+              className={
+                contadorFotos.pertoDoLimite
+                  ? 'text-[12px] font-bold text-amber-600'
+                  : 'text-[12px] font-semibold text-[#64748b]'
+              }
+            >
+              {contadorFotos.texto}
+            </span>
+          );
+        })()}
       </div>
 
       <input
@@ -141,7 +153,7 @@ export function ConsultaAvaliacaoFlow({
                   alt="Foto com anotações da avaliação"
                 />
               ) : (
-                <FotoCardImagem photo={ph} urlArquivoReserva={urlArquivoReserva} />
+                <FotoCardImagem photo={ph} urlArquivoReserva={urlArquivoReserva} loading="lazy" />
               )}
               {typeof onAnnotatePhoto === 'function' ? (
                 <button

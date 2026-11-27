@@ -49,7 +49,7 @@ function ComMapa(props) {
       setObservacoesExecucao={noop}
       procedureCapturedPhotos={fotosProcedimentoFixas}
       setProcedureCapturedPhotos={noop}
-      procedurePhotoMax={30}
+      procedurePhotoMax={100}
       onProcedureUploadFiles={noop}
       onProcedureRemovePhoto={noop}
       step4Errors={{}}
