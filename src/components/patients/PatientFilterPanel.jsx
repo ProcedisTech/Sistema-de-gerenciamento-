@@ -28,18 +28,23 @@ export const PatientFilterPanel = forwardRef(function PatientFilterPanel(
 
   const activeCount = countActivePatientFilters(ctx);
 
+  const avisarFiltro = (def, marcado) => {
+    if (typeof onFilterChange !== 'function') return;
+    onFilterChange(def, marcado);
+  };
+
   const handleToggle = (def, checked) => {
     if (checked) {
       def.activate(ctx);
     } else {
       def.deactivate(ctx);
     }
-    onFilterChange?.(def, checked);
+    avisarFiltro(def, checked);
   };
 
   const handleClearAll = () => {
     clearAllPatientFilters(ctx);
-    onFilterChange?.(null, false);
+    avisarFiltro(null, false);
   };
 
   return (

@@ -261,9 +261,6 @@ export function PatientCreateView({
         }
       }
       setSucesso(true);
-      
-
-
       if (onPatientCreated) onPatientCreated();
 
       const patient = mapBackendPatient(created, { fuso, hojeIso });
@@ -369,43 +366,26 @@ export function PatientCreateView({
     </div>
   );
 
-  if (isNivel1) {
-    const errorContent = (
-      <div className="flex flex-col items-center justify-center py-12 px-6 text-center">
-        <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-rose-50 text-rose-500 border border-rose-100 shadow-sm">
-          <X className="h-8 w-8" strokeWidth={2} />
-        </div>
-        <h3 className="mb-2 text-[20px] font-bold text-slate-900">Acesso Restrito</h3>
-        <p className="text-sm text-slate-500 max-w-sm mb-6">
-          Seu perfil possui permissões apenas de visualização. Não é permitido cadastrar novos pacientes.
-        </p>
-        <button
-          type="button"
-          onClick={handleClose}
-          className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-sm font-semibold transition-all shadow-sm"
-        >
-          Voltar para a Lista
+  if (isNivel1 === true) {
+    const tituloRestrito = 'Acesso Restrito';
+    const textoRestrito =
+      'Seu perfil possui permissões apenas de visualização. Não é permitido cadastrar novos pacientes.';
+    const rotuloLista = 'Voltar para a Lista';
+    const rotuloPacientes = 'Voltar para Pacientes';
+    const mioloRestrito = (
+      <div data-cadastro="restrito">
+        <h3>{tituloRestrito}</h3>
+        <p>{textoRestrito}</p>
+        <button type="button" onClick={handleClose}>
+          {rotuloLista}
+        </button>
+        <button type="button" onClick={handleClose}>
+          {rotuloPacientes}
         </button>
       </div>
     );
-
-    if (isModal) {
-      return renderModalShell(errorContent);
-    }
-    return (
-      <div className="animate-in fade-in duration-300 flex flex-col gap-6">
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            onClick={handleClose}
-            className="inline-flex items-center gap-2 text-[14px] font-bold text-[#00a88e] transition-all hover:text-[#00967f]"
-          >
-            <ArrowLeft className="h-4 w-4" strokeWidth={2.5} /> Voltar para Pacientes
-          </button>
-        </div>
-        {errorContent}
-      </div>
-    );
+    if (isModal) return renderModalShell(mioloRestrito);
+    return mioloRestrito;
   }
 
   if (sucesso) {

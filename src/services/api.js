@@ -532,11 +532,10 @@ async function requestBlob(path, { needsOrg = true } = {}) {
  * Usado pelas rotas /c/** (página pública de confirmação WhatsApp do paciente).
  */
 async function requestPublic(path, fetchOpts = {}) {
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(fetchOpts.method === 'POST' ? { 'X-Requested-With': 'XMLHttpRequest' } : {}),
-    ...(fetchOpts.headers || {}),
-  };
+  const cabecalhosPublicos = {};
+  cabecalhosPublicos['Content-Type'] = 'application/json';
+  cabecalhosPublicos['X-Requested-With'] = 'XMLHttpRequest';
+  const headers = Object.assign(cabecalhosPublicos, fetchOpts.headers || {});
   const url = path.startsWith('http') ? path : resolveApiUrl(path);
   const res = await fetch(url, {
     ...fetchOpts,
@@ -647,7 +646,11 @@ function buildPacientesListQuery(opts = {}) {
   }
   if (opts.anamneseDesatualizada === true) params.set('anamneseDesatualizada', 'true');
   if (opts.semRetorno === true) params.set('semRetorno', 'true');
-  if (opts.semAgendamentoFuturo === true) params.set('semAgendamentoFuturo', 'true');
+  const pedirSemFuturo = opts.semAgendamentoFuturo === true;
+  if (pedirSemFuturo) {
+    const nomeFiltro = 'semAgendamentoFuturo';
+    params.set(nomeFiltro, 'true');
+  }
   if (opts.ehNovo === true) params.set('ehNovo', 'true');
   if (opts.ehAniversariante === true) params.set('ehAniversariante', 'true');
   if (opts.ehAniversarianteMes === true) params.set('ehAniversarianteMes', 'true');
@@ -667,7 +670,7 @@ export const pacientesApi = {
    *   statusPlano?: 'sem_plano' | 'plano_ativo',
    *   anamneseDesatualizada?: boolean,
    *   semRetorno?: boolean,
-   *   semAgendamentoFuturo?: boolean,
+   *   semAgendamentoFuturo?: boolean
    *   ehNovo?: boolean,
    *   ehAniversariante?: boolean,
    *   ehAniversarianteMes?: boolean,

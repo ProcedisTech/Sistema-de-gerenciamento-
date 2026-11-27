@@ -297,9 +297,8 @@ export function AgendaDashboard({
     [listDaySummary],
   );
 
-  const showProfissional =
-    (agenda.canSeeAgendaMulti !== false) &&
-    ((agenda.equipeList?.filter((p) => p.apareceNaAgenda !== false).length || 0) > 1);
+  const pessoasNaAgenda = (agenda.equipeList || []).filter((pessoa) => pessoa?.apareceNaAgenda !== false);
+  const showProfissional = agenda.canSeeAgendaMulti === true && pessoasNaAgenda.length > 1;
 
   const todayAppointments = React.useMemo(() => {
     return agenda.appointments.filter((item) => String(item.data) === String(agenda.todayIso));
@@ -423,7 +422,7 @@ export function AgendaDashboard({
       const items = resolveActionAppointments(target);
       const primary = items[0];
       if (!primary) return null;
-      const disabled = Boolean(agenda.loading) || agenda.isNivel1;
+      const disabled = agenda.isNivel1 === true;
       const isGroup = items.length > 1;
       const batchOpts = { successToast: false, skipDashboardRefresh: true };
       // Consulta em andamento no agendamento/grupo: some Cancelar, Reagendar e "Não compareceu".

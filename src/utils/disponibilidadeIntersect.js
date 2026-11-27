@@ -1,17 +1,14 @@
 import { diaDaSemana as diaDaSemanaCalendario } from './datasClinica.js';
-import { normalizeDisponibilidade } from './normalizeDisponibilidade.js';
 
-export function dentroDaDisponibilidade(appointment, disponibilidade, clinicaHorarios = []) {
-  if (!appointment) return true;
+export function dentroDaDisponibilidade(appointment, grade) {
+  if (appointment == null) return true;
   if (!appointment.dataAgendamento || !appointment.horaInicio) return true;
-
-  const normalized = normalizeDisponibilidade(disponibilidade, clinicaHorarios);
-  if (!Array.isArray(normalized) || normalized.length === 0) return true;
-
+  const turnos = Array.isArray(grade) ? grade : [];
+  if (turnos.length === 0) return true;
   const diaSemana = diaDaSemanaCalendario(appointment.dataAgendamento);
   if (Number.isNaN(diaSemana)) return true;
   const hora = String(appointment.horaInicio).slice(0, 5);
-  const slotsDia = normalized.filter((d) => Number(d?.diaSemana) === diaSemana && d?.ativo !== false);
+  const slotsDia = turnos.filter((s) => Number(s?.diaSemana) === diaSemana && s?.ativo !== false);
   if (slotsDia.length === 0) return false;
   return slotsDia.some((s) => {
     const inicio = String(s?.horaInicio || '').slice(0, 5);

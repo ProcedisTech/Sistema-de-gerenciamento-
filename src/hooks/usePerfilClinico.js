@@ -18,7 +18,8 @@ function normalizeSexoForApi(sexo) {
  * `id` = id do catálogo (contrato back).
  * @param {object} data — PerfilClinicoResponseDTO
  */
-export function mapGetToState(data) {
+export function mapGetToState(respostaGet) {
+  const data = respostaGet;
   const toChips = (arr) =>
     Array.isArray(arr)
       ? arr.map((item) => {

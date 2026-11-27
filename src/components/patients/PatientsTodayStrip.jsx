@@ -59,19 +59,13 @@ export function PatientsTodayStrip({ kpi, loading = false, onSelectPatient }) {
       role="region"
       aria-label="Resumo de hoje"
     >
-      {temAgenda && onSelectPatient && proximo?.pacienteId ? (
-        <button
-          type="button"
-          onClick={() => onSelectPatient(proximo)}
-          className="flex shrink-0 items-center gap-1.5 hover:opacity-80 transition-opacity focus:outline-none"
-        >
-          <CalendarDays className="h-4 w-4 shrink-0 text-[#00a88e]" strokeWidth={2.2} aria-hidden />
-          <span className="font-medium text-[#0f172a] hover:underline">{proximo.pacienteNome || 'Paciente'}</span>
-          <span className="text-[#64748b]">
-            {proximo.horaInicio ? String(proximo.horaInicio).slice(0, 5) : ''}
-          </span>
-        </button>
-      ) : (
+      <button
+        type="button"
+        className="contents"
+        onClick={() => {
+          if (temAgenda && proximo?.pacienteId) onSelectPatient?.(proximo);
+        }}
+      >
         <div className="flex shrink-0 items-center gap-1.5">
           <CalendarDays className="h-4 w-4 shrink-0 text-[#00a88e]" strokeWidth={2.2} aria-hidden />
           {temAgenda ? (
@@ -85,7 +79,7 @@ export function PatientsTodayStrip({ kpi, loading = false, onSelectPatient }) {
             <span className="text-[#64748b]">Nenhum agendamento hoje</span>
           )}
         </div>
-      )}
+      </button>
 
       {restantes > 0 ? (
         <>

@@ -24,14 +24,16 @@ export function getConsultaEmAndamento(rows, meuRoleUserId) {
 
 /**
  * Com consulta em andamento: principal 'voltar' só para quem abriu (outra profissional fica sem principal);
- * some com cancelar, reagendar e transferir. Sem andamento: devolve as ações como estão + emAndamento:false.
+ * saem cancelar, reagendar e transferir.
  */
 function aplicarAndamento(actions, andamento) {
   if (!andamento?.emAndamento) return { ...actions, emAndamento: false };
   return {
     ...actions,
     primary: andamento.minha ? 'voltar' : null,
-    secondary: actions.secondary.filter((a) => a !== 'cancelar' && a !== 'reagendar' && a !== 'transferir'),
+    secondary: (actions.secondary || []).filter(
+      (acao) => acao !== 'cancelar' && acao !== 'reagendar' && acao !== 'transferir',
+    ),
     emAndamento: true,
     atendimentoId: andamento.atendimentoId ?? null,
   };
@@ -40,30 +42,23 @@ function aplicarAndamento(actions, andamento) {
 /**
  * Matriz de ações do Day Rail (Rich card + Next-up).
  * @param {string} status
- * @param {boolean} [canStartAnamnese=true]
- * @param {boolean} [canCancelarAgendamento=true]
+ * @param {boolean} [canStartAnamnese]
+ * @param {boolean} [canCancelar]
  * @param {{ emAndamento: boolean, minha: boolean, atendimentoId: string|null }} [andamento] — de getConsultaEmAndamento
  * @returns {{ primary: 'confirmar' | 'iniciar' | 'voltar' | null, secondary: Array<'anamnese' | 'whatsapp' | 'reagendar' | 'cancelar'>, emAndamento: boolean, atendimentoId?: string|null }}
  */
-export function getRailCardActions(
-  status,
-  canStartAnamnese = true,
-  canCancelarAgendamento = true,
-  andamento,
-) {
+export function getRailCardActions(status, canStartAnamnese, canCancelar = true, andamento) {
   const s = String(status || '');
   const isPending = s === 'pendente' || s === 'aguardando_confirmacao';
   const isConfirmed = s === 'confirmado';
 
-  const secondary = ['anamnese', 'whatsapp', 'reagendar'];
-  if ((isPending || isConfirmed) && canCancelarAgendamento) {
-    secondary.push('cancelar');
-  }
+  const principal = isPending ? 'confirmar' : isConfirmed && canStartAnamnese ? 'iniciar' : null;
+  const secundarias = ['anamnese', 'whatsapp', 'reagendar'];
+  if ((isPending || isConfirmed) && canCancelar !== false) secundarias.push('cancelar');
 
-  const primary = isPending ? 'confirmar' : (isConfirmed && canStartAnamnese) ? 'iniciar' : null;
   return aplicarAndamento({
-    primary,
-    secondary,
+    primary: principal,
+    secondary: secundarias,
   }, andamento);
 }
 
@@ -77,16 +72,11 @@ export function getRailPrimaryLabel(primary) {
 /**
  * Matriz de ações para card agrupado (status misto ou uniforme).
  * @param {string[]} statuses — status bruto de cada agenda do grupo
- * @param {boolean} [canStartAnamnese=true]
- * @param {boolean} [canCancelarAgendamento=true]
+ * @param {boolean} [canStartAnamnese]
+ * @param {boolean} [canCancelar]
  * @param {{ emAndamento: boolean, minha: boolean, atendimentoId: string|null }} [andamento] — de getConsultaEmAndamento(linhasDoGrupo, ...)
  */
-export function getGroupedRailCardActions(
-  statuses = [],
-  canStartAnamnese = true,
-  canCancelarAgendamento = true,
-  andamento,
-) {
+export function getGroupedRailCardActions(statuses, canStartAnamnese, canCancelar = true, andamento) {
   const list = (statuses || []).map((s) => String(s || ''));
   const hasPending = list.some((s) => s === 'pendente' || s === 'aguardando_confirmacao');
   const allConfirmed = list.length > 0 && list.every((s) => s === 'confirmado');
@@ -99,9 +89,7 @@ export function getGroupedRailCardActions(
   else if (allConfirmed && canStartAnamnese) primary = 'iniciar';
 
   const secondary = ['anamnese', 'whatsapp', 'reagendar'];
-  if (anyActive && canCancelarAgendamento) {
-    secondary.push('cancelar');
-  }
+  if (anyActive && canCancelar !== false) secondary.push('cancelar');
 
   return aplicarAndamento({
     primary,

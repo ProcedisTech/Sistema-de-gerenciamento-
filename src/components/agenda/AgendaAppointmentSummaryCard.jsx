@@ -90,11 +90,10 @@ function compactActionLabel(status) {
   return 'Iniciar';
 }
 
-function showPrimaryActionButton(status, canStartAnamnese = true) {
+function showPrimaryActionButton(status, canStartAnamnese) {
+  if (status === 'pendente' || status === 'aguardando_confirmacao' || status === 'cancelado') return true;
   if (status === 'realizado' || status === 'reagendado') return false;
-  if (!canStartAnamnese && status !== 'pendente' && status !== 'aguardando_confirmacao' && status !== 'cancelado') {
-    return false;
-  }
+  if (canStartAnamnese === false) return false;
   return true;
 }
 
@@ -113,8 +112,8 @@ function panelActionLabel(status) {
 export function AgendaAppointmentSummaryCard({
   appointment,
   onPrimary,
-  onVoltarConsulta,
   renderSlotActions,
+  onVoltarConsulta,
   isNivel1 = false,
   advanceOffer,
   onAdvanceClick,
@@ -224,10 +223,9 @@ export function AgendaAppointmentSummaryCard({
     : STATUS_BADGE_CLASSES[appointment.status] || STATUS_BADGE_CLASSES.pendente;
 
   const isPanel = variant === 'panel' || variant === 'highlight';
-  const foiSubstituido = Boolean(
-    appointment.profissionalOriginalNome &&
-      appointment.profissionalOriginalNome !== appointment.profissionalNome,
-  );
+  const nomeOriginal = String(appointment.profissionalOriginalNome || '').trim();
+  const nomeAtual = String(appointment.profissionalNome || '').trim();
+  const nomeOriginalDifere = nomeOriginal.length > 0 && nomeOriginal !== nomeAtual;
   // Consulta em andamento: só quem abriu vê "Voltar à consulta"; para os outros o botão some.
   const mostrarPrincipal = andamento.emAndamento
     ? andamento.minha
@@ -294,10 +292,10 @@ export function AgendaAppointmentSummaryCard({
                 {metaLine}
               </p>
               {(showProfissional || appointment.profissionalNome) && appointment.profissionalNome ? (
-                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-500" title={appointment.profissionalNome}>
+                <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11.5px] text-ink-500">
                   <Stethoscope className="h-3.5 w-3.5 text-ink-400 shrink-0" />
                   <span className="truncate">{appointment.profissionalNome}</span>
-                  {foiSubstituido ? (
+                  {nomeOriginalDifere ? (
                     <ProfissionalSubstituidoBadge
                       profissionalOriginalNome={appointment.profissionalOriginalNome}
                       motivoTrocaProfissional={appointment.motivoTrocaProfissional}
@@ -402,13 +400,11 @@ export function AgendaAppointmentSummaryCard({
           ) : null}
 
           <p className="mt-0.5 truncate text-[11px] font-medium text-[#555]">{metaParts.join(' · ')}</p>
-          {foiSubstituido ? (
-            <div className="mt-1">
-              <ProfissionalSubstituidoBadge
-                profissionalOriginalNome={appointment.profissionalOriginalNome}
-                motivoTrocaProfissional={appointment.motivoTrocaProfissional}
-              />
-            </div>
+          {nomeOriginalDifere ? (
+            <ProfissionalSubstituidoBadge
+              profissionalOriginalNome={appointment.profissionalOriginalNome}
+              motivoTrocaProfissional={appointment.motivoTrocaProfissional}
+            />
           ) : null}
 
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -523,10 +519,10 @@ export function AgendaAppointmentSummaryCard({
               ) : null}
             </div>
           ) : null}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-medium text-[#555]">
             <UserRound className="h-3.5 w-3.5 text-[#888888]" />
             <span>{appointment.profissionalNome}</span>
-            {foiSubstituido ? (
+            {nomeOriginalDifere ? (
               <ProfissionalSubstituidoBadge
                 profissionalOriginalNome={appointment.profissionalOriginalNome}
                 motivoTrocaProfissional={appointment.motivoTrocaProfissional}
@@ -538,7 +534,7 @@ export function AgendaAppointmentSummaryCard({
         <div className="mt-3 flex flex-wrap items-stretch justify-end gap-2">
           {andamento.emAndamento ? <ConsultaEmAndamentoChip className="self-center" /> : null}
           {isNivel1 ? (
-            <div className="flex w-full items-center justify-center rounded-lg bg-rose-50 border border-rose-100 px-3 py-2 text-center text-[11px] font-bold text-rose-600">
+            <div className="w-full rounded-md bg-rose-50 border border-rose-100 px-2 py-1 text-center text-[10px] font-bold text-rose-600">
               Nível 1: Apenas visualização
             </div>
           ) : (

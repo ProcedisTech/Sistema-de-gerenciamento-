@@ -396,10 +396,10 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
         if (atId && !existente.atendimentoId) {
           existente.atendimentoId = atId;
         }
-        if (proc.profissionalAgendadoNome && !existente.profissionalAgendadoNome) {
-          existente.profissionalAgendadoNome = proc.profissionalAgendadoNome;
-          existente.motivoTrocaProfissional = proc.motivoTrocaProfissional || null;
-        }
+        const nomeAgendado = proc.profissionalAgendadoNome || null;
+        const motivoDaTroca = proc.motivoTrocaProfissional || null;
+        existente.profissionalAgendadoNome = nomeAgendado;
+        existente.motivoTrocaProfissional = motivoDaTroca;
         if (isRetorno) {
           existente.isRetorno = true;
           existente.statusNome = 'RETORNO';
@@ -443,8 +443,8 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
           ],
           nomeProcedimento: nomeAtual,
           profissionalNome: proc.profissionalNome || '—',
-          profissionalAgendadoNome: proc.profissionalAgendadoNome || null,
-          motivoTrocaProfissional: proc.motivoTrocaProfissional || null,
+          profissionalAgendadoNome: proc.profissionalAgendadoNome ? String(proc.profissionalAgendadoNome) : null,
+          motivoTrocaProfissional: proc.motivoTrocaProfissional ? String(proc.motivoTrocaProfissional) : null,
           statusNome: isRetorno ? 'RETORNO' : (proc.statusNome || 'FINALIZADO'),
           isRetorno,
           procedimentoFeitoOrigemId: paiId,

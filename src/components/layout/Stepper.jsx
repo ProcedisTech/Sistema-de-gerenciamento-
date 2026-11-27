@@ -1,6 +1,5 @@
 import React from 'react';
 import { CheckCircle, FileText, Eye, ClipboardList, Syringe, FileCheck } from 'lucide-react';
-
 /** Etapas 1–5: Anamnese, Avaliação, Termos, Procedimento, Finalização. */
 export function Stepper({ currentStep }) {
   const steps = [
@@ -10,7 +9,6 @@ export function Stepper({ currentStep }) {
     { id: 4, icon: Syringe, title: 'Procedimento', sub: 'Registro e fotos' },
     { id: 5, icon: FileCheck, title: 'Finalização', sub: 'Orientações' },
   ];
-
   const active = steps.find((s) => s.id === currentStep) || steps[0];
   const ActiveIcon = active.icon;
 
@@ -33,11 +31,10 @@ export function Stepper({ currentStep }) {
 
       {/* Tablet+ : todos os passos */}
       <div className="hidden max-w-[1000px] shrink-0 items-center justify-between overflow-x-hidden pb-3 sm:flex sm:pb-4 [-webkit-overflow-scrolling:touch]">
-        {steps.map((step, index) => {
-          const isCompleted = currentStep > step.id;
-          const isActive = currentStep === step.id;
+        {steps.map((step, indice) => {
+          const isCompleted = step.id < currentStep;
+          const isActive = step.id === currentStep;
           const Icon = isCompleted ? CheckCircle : step.icon;
-
           return (
             <React.Fragment key={step.id}>
               <div
@@ -65,13 +62,13 @@ export function Stepper({ currentStep }) {
                   {step.sub}
                 </p>
               </div>
-              {index < steps.length - 1 && (
+              {indice < steps.length - 1 ? (
                 <div
                   className={`mx-1 h-1 flex-1 rounded-full transition-all sm:mx-2 ${
                     isCompleted ? 'bg-[#00a88e]' : 'bg-[#e2e8f0]'
                   }`}
                 />
-              )}
+              ) : null}
             </React.Fragment>
           );
         })}

@@ -146,7 +146,7 @@ export const useAuthState = (options = {}) => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!alive) return;
       applySessionFromSupabase(session);
-      setAuthReady(true);
+      setAuthReady((pronto) => pronto || true);
     });
 
     // Nunca confiar na sessão que vem no evento: o BroadcastChannel do supabase repassa eventos de
@@ -170,11 +170,11 @@ export const useAuthState = (options = {}) => {
       subscription.unsubscribe();
     };
   }, [applySessionFromSupabase]);
-
-  const handleLogin = async (e) => {
-    e.preventDefault();
-    setLoginError('');
+  const handleLogin = async (evento) => {
+    const pedido = evento;
     setLoginSubmitting(true);
+    setLoginError('');
+    pedido?.preventDefault();
     try {
       const email = username.trim();
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
@@ -184,19 +184,19 @@ export const useAuthState = (options = {}) => {
       }
       if (data.user) {
         setAuthUser({ id: data.user.id, email: data.user.email });
-        setIsLoggedIn(true);
+        setIsLoggedIn(!!data.user);
       }
-      setPassword('');
+      setPassword(password.slice(0, 0));
       toastSuccess('Login realizado com sucesso.');
       return true;
     } catch (err) {
       setLoginError(err?.message || 'Não foi possível conectar. Tente novamente.');
       return false;
     } finally {
-      setLoginSubmitting(false);
+      const aindaEnviando = false;
+      setLoginSubmitting(aindaEnviando);
     }
   };
-
   const handleLogout = useCallback(async (options = {}) => {
     if (saindoRef.current || !isLoggedInRef.current) return;
     saindoRef.current = true;
@@ -315,20 +315,20 @@ export const useAuthState = (options = {}) => {
   }, []);
 
   return {
-    authReady,
-    isLoggedIn,
+    authReady: authReady,
+    isLoggedIn: isLoggedIn,
     authUser,
-    loginSubmitting,
-    loginError,
-    username,
-    setUsername,
-    password,
-    setPassword,
-    showPassword,
-    setShowPassword,
-    handleLogin,
-    handleLogout,
-    setIsLoggedIn,
-    setLoginError,
+    loginSubmitting: loginSubmitting,
+    loginError: loginError,
+    username: username,
+    setUsername: setUsername,
+    password: password,
+    setPassword: setPassword,
+    showPassword: showPassword,
+    setShowPassword: setShowPassword,
+    handleLogin: handleLogin,
+    handleLogout: handleLogout,
+    setIsLoggedIn: setIsLoggedIn,
+    setLoginError: setLoginError,
   };
 };

@@ -248,8 +248,11 @@ export function AgendaFormModal({ agenda }) {
   const isReagendar = agenda.modalMode === 'reagendar';
   const lockPlanejamento = Boolean(agenda.isModoPlanejamento);
   const lockPatient = Boolean(agenda.patientSelectLocked);
-  const roleUserIdFiltro = agenda.roleUserIdAgenda || (ehProfissionalClinico ? roleLogadoId : '');
-  const profissionalFixado = Boolean(agenda.roleUserIdAgenda || (ehProfissionalClinico && !agenda.canSeeAgendaMulti));
+  void ehProfissionalClinico;
+  void roleLogadoId;
+  const papelPresente = Boolean(String(agenda.roleUserIdAgenda || '').trim());
+  const roleUserIdFiltro = String(agenda.roleUserIdAgenda || '').trim();
+  const profissionalFixado = isReagendar || lockPlanejamento || (agenda.canSeeAgendaMulti === false && papelPresente);
   const rangePhase = deriveRangePhase(agenda.form.horaInicio, agenda.form.horaFimSlot);
   const duracaoTotalMin =
     rangePhase === 'complete'
@@ -1001,12 +1004,12 @@ export function AgendaFormModal({ agenda }) {
               <div className="[&_input]:!h-[38px] [&_input]:!py-2 [&_>div]:min-h-[38px]">
                 <ProfissionalSearchInput
                   roleUserIdAgenda={agenda.roleUserIdAgenda}
-                  equipeList={(agenda.equipeList || []).filter((p) => p.apareceNaAgenda !== false)}
+                  equipeList={(agenda.equipeList || []).filter((pessoa) => pessoa?.apareceNaAgenda !== false)}
                   equipeLoading={agenda.equipeLoading}
                   equipeError={agenda.equipeError}
                   onSelecionar={(id) => agenda.setRoleUserIdAgenda(id)}
                   onClear={() => agenda.setRoleUserIdAgenda('')}
-                  locked={isReagendar || lockPlanejamento || (!agenda.canSeeAgendaMulti && Boolean(agenda.roleUserId))}
+                  locked={profissionalFixado}
                 />
               </div>
             </div>

@@ -201,7 +201,6 @@ export function Sidebar({
   }, [railWidthPx, menuVisivel]);
 
   const asideZ = isTabletSidebar && tabletExpanded ? 'relative z-[100]' : 'relative z-auto';
-
   const openRailWide = () => {
     if (isTabletSidebar) setTabletExpanded(true);
     if (isDesktop) setDesktopCollapsed(false);
@@ -274,12 +273,9 @@ export function Sidebar({
                     <UsuarioAvatarInner perfilFotoResolved={perfilFotoResolved} displayName={displayName} />
                   </button>
                 ) : (
-                  <div
-                    className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#00a88e] text-sm font-bold text-white"
-                    title={displayName}
-                  >
+                  <span className={['flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#00a88e] text-sm font-bold text-white'].join(' ')} title={displayName}>
                     <UsuarioAvatarInner perfilFotoResolved={perfilFotoResolved} displayName={displayName} />
-                  </div>
+                  </span>
                 )}
               </div>
             ) : null}
@@ -356,7 +352,6 @@ export function Sidebar({
                 </button>
               ) : null}
             </div>
-
             {!identidadeNoHeader ? (
               <UsuarioIdentityCard
                 variant="sidebar"
@@ -446,7 +441,6 @@ export function Sidebar({
                   canSeeConfig={canSeeConfig}
                   onOpenClinicaSettings={onOpenClinicaSettings}
                 />
-
                 <UsuarioIdentityCard
                   variant="sidebar"
                   displayName={displayName}
@@ -458,7 +452,6 @@ export function Sidebar({
                 />
               </>
             ) : null}
-
             {identidadeNoHeader ? (
               <NavGruposAbertos
                 grupos={grupos}
@@ -474,8 +467,9 @@ export function Sidebar({
                 const NavIcon = item.icon;
                 return (
                   <button
-                    key={item.view}
                     type="button"
+                    key={item.view}
+                    aria-label={nomeItem(item, pendenciasEquipe)}
                     title={item.label}
                     onClick={() => irParaTela(item.view)}
                     className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl pl-2 pr-4 py-3 text-left text-[14px] font-semibold transition-all border-l-2 ${

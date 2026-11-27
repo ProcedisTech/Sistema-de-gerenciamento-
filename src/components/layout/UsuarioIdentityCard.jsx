@@ -78,7 +78,8 @@ export function UsuarioIdentityCard({
     </>
   );
 
-  if (canSeeConfig || typeof onOpenPerfilSettings === 'function') {
+  const caminhoDoPerfil = canSeeConfig || typeof onOpenPerfilSettings === 'function';
+  if (caminhoDoPerfil) {
     return (
       <button
         type="button"

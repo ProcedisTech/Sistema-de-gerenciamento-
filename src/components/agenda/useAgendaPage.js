@@ -152,7 +152,7 @@ function normalizeEquipeList(raw) {
     .map((p) => {
       const roleUserId = String(p?.roleUserId || p?.role_user_id || p?.id || '').trim();
       const nome = p?.nomeCompleto || p?.nome || p?.name || p?.username || 'Profissional';
-      const apareceNaAgenda = p?.apareceNaAgenda ?? p?.aparece_na_agenda ?? true;
+      const entraNaAgenda = p?.apareceNaAgenda !== false;
       return roleUserId
         ? {
           roleUserId,
@@ -160,7 +160,7 @@ function normalizeEquipeList(raw) {
           roleNome: p?.roleNome || p?.role_nome || p?.papel || p?.role || '',
           fotoUrl: p?.fotoUrl || p?.foto_url || p?.urlFoto || '',
           especialidade: p?.especialidade || p?.specialty || '',
-          apareceNaAgenda: Boolean(apareceNaAgenda),
+          apareceNaAgenda: entraNaAgenda,
         }
         : null;
     })

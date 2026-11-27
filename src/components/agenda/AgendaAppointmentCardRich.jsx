@@ -11,7 +11,11 @@ import { getTimingBadge, getExecutionSummary } from '../../utils/agendaTimingBad
 import { AgendaAvatarInitials } from './AgendaAvatarInitials.jsx';
 import { usePapel } from '../../hooks/usePapel.js';
 import { useFusoClinica } from '../hooks/useFusoClinica.js';
-import { AgendaRailCardActions, ConsultaEmAndamentoChip, ProfissionalSubstituidoBadge } from './AgendaRailCardActions.jsx';
+import {
+  AgendaRailCardActions,
+  ConsultaEmAndamentoChip,
+  ProfissionalSubstituidoBadge,
+} from './AgendaRailCardActions.jsx';
 import {
   BLOQUEIO_HATCH_BG,
   bloqueioHoraFimLabel,
@@ -39,7 +43,7 @@ export function AgendaAppointmentCardRich({
   onWhatsApp,
   onReagendar,
   onCancelar,
-  onEnviarAnamnese,
+  onEnviarAnamnese = undefined,
   onRemoverBloqueio,
   onOpenSlotDetail,
   submittingRemoverBloqueioId,
@@ -129,12 +133,12 @@ export function AgendaAppointmentCardRich({
     : rawBadge;
 
   const stripe = getRailStripeClass(appointment);
-  const canCancelar = Boolean(canDeleteAgenda && onCancelar);
+  const canCancelar = canDeleteAgenda === true && typeof onCancelar === 'function';
   const actions = getRailCardActions(appointment.status, canStartAnamnese, canCancelar, andamento);
-  const foiSubstituido = Boolean(
-    appointment.profissionalOriginalNome &&
-      appointment.profissionalOriginalNome !== appointment.profissionalNome,
-  );
+  const nomeOriginal = String(appointment.profissionalOriginalNome || '').trim();
+  const nomeAtual = String(appointment.profissionalNome || '').trim();
+  const motivoDaTroca = appointment.motivoTrocaProfissional;
+  const trocaDeProfissional = nomeOriginal.length > 0 && nomeOriginal !== nomeAtual;
   const execSummary = getExecutionSummary(appointment, fuso);
   const timingBadge = execSummary?.badge || getTimingBadge(appointment, fuso);
 
@@ -183,10 +187,10 @@ export function AgendaAppointmentCardRich({
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] font-normal text-ink-500" title={appointment.profissionalNome}>
             <Stethoscope className="h-3.5 w-3.5 text-ink-400 shrink-0" />
             <span className="truncate">{appointment.profissionalNome}</span>
-            {foiSubstituido ? (
+            {trocaDeProfissional ? (
               <ProfissionalSubstituidoBadge
-                profissionalOriginalNome={appointment.profissionalOriginalNome}
-                motivoTrocaProfissional={appointment.motivoTrocaProfissional}
+                profissionalOriginalNome={nomeOriginal}
+                motivoTrocaProfissional={motivoDaTroca}
               />
             ) : null}
           </div>
@@ -201,8 +205,8 @@ export function AgendaAppointmentCardRich({
             onVoltarConsulta={onVoltarConsulta}
             onWhatsApp={onWhatsApp}
             onReagendar={onReagendar}
-            onCancelar={canCancelar ? onCancelar : null}
-            onEnviarAnamnese={onEnviarAnamnese}
+            onEnviarAnamnese={typeof onEnviarAnamnese === 'function' ? onEnviarAnamnese : undefined}
+            onCancelar={canCancelar === true ? onCancelar : null}
           />
         ) : andamento.emAndamento ? (
           <div className="mt-2">

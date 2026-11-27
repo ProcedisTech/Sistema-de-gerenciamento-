@@ -2,8 +2,12 @@ import { useMemo } from 'react';
 import { getConsultaEmAndamento, getRailCardActions } from '../../utils/agendaCardActions.js';
 import { formatCountdown } from '../../utils/agendaRailHelpers.js';
 import { AgendaAvatarInitials } from './AgendaAvatarInitials.jsx';
-import { AgendaRailCardActions, ConsultaEmAndamentoChip, ProfissionalSubstituidoBadge } from './AgendaRailCardActions.jsx';
 import { usePapel } from '../../hooks/usePapel.js';
+import {
+  AgendaRailCardActions,
+  ConsultaEmAndamentoChip,
+  ProfissionalSubstituidoBadge,
+} from './AgendaRailCardActions.jsx';
 
 function formatHmDisplay(hm) {
   return String(hm || '').slice(0, 5);
@@ -18,7 +22,7 @@ export function AgendaNextUpCard({
   onCheckIn,
   onVoltarConsulta,
   onWhatsApp,
-  onEnviarAnamnese,
+  onEnviarAnamnese = undefined,
   onReagendar,
   onCancelar,
   onOpenSlotDetail,
@@ -38,12 +42,12 @@ export function AgendaNextUpCard({
   if (!appointment) return null;
 
   const countdown = formatCountdown(appointment.horaInicio, nowMinutes);
-  const canCancelar = Boolean(canDeleteAgenda && onCancelar);
+  const canCancelar = canDeleteAgenda === true && typeof onCancelar === 'function';
   const actions = getRailCardActions(appointment.status, canStartAnamnese, canCancelar, andamento);
-  const foiSubstituido = Boolean(
-    appointment.profissionalOriginalNome &&
-      appointment.profissionalOriginalNome !== appointment.profissionalNome,
-  );
+  const nomeOriginal = String(appointment.profissionalOriginalNome || '').trim();
+  const nomeAtual = String(appointment.profissionalNome || '').trim();
+  const motivoDaTroca = appointment.motivoTrocaProfissional;
+  const trocaDeProfissional = nomeOriginal.length > 0 && nomeOriginal !== nomeAtual;
 
   return (
     <article
@@ -68,17 +72,15 @@ export function AgendaNextUpCard({
           </p>
           <p className="truncate text-[12.5px] text-ink-600">
             {appointment.procedimentoNome || 'Sem procedimento'}
-            {(showProfissional || foiSubstituido) && appointment.profissionalNome ? (
+            {(showProfissional ? appointment.profissionalNome : '') ? (
               <span className="text-ink-500"> · {appointment.profissionalNome}</span>
             ) : null}
           </p>
-          {foiSubstituido ? (
-            <div className="mt-1">
-              <ProfissionalSubstituidoBadge
-                profissionalOriginalNome={appointment.profissionalOriginalNome}
-                motivoTrocaProfissional={appointment.motivoTrocaProfissional}
-              />
-            </div>
+          {trocaDeProfissional ? (
+            <ProfissionalSubstituidoBadge
+              profissionalOriginalNome={nomeOriginal}
+              motivoTrocaProfissional={motivoDaTroca}
+            />
           ) : null}
         </div>
         <div className="shrink-0 text-right">
@@ -105,9 +107,9 @@ export function AgendaNextUpCard({
             onPrimaryClick={onCheckIn}
             onVoltarConsulta={onVoltarConsulta}
             onWhatsApp={onWhatsApp}
-            onEnviarAnamnese={onEnviarAnamnese}
+            onEnviarAnamnese={typeof onEnviarAnamnese === 'function' ? onEnviarAnamnese : undefined}
             onReagendar={onReagendar}
-            onCancelar={canCancelar ? onCancelar : null}
+            onCancelar={canCancelar === true ? onCancelar : null}
           />
         </div>
       ) : andamento.emAndamento ? (

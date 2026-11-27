@@ -65,6 +65,7 @@ export function GlobalHeader({
   const isPacientesView = activeView === 'pacientes';
   const showAgendamento = canWriteAgenda && !isNivel1;
   const showNovoPaciente = canCreatePacientes;
+  const temSlot = Boolean(pageSlot);
 
   const searchSlot = isPacientesView ? (
     <div className="relative hidden min-w-[12rem] max-w-md flex-1 lg:block">
@@ -106,7 +107,7 @@ export function GlobalHeader({
             canSeeConfig={canSeeConfig}
             onOpenClinicaSettings={onOpenClinicaSettings}
           />
-          {pageSlot ? (
+          {temSlot ? (
             <>
               <div className="hidden h-4 w-px shrink-0 bg-[#e2e8f0] xl:block" aria-hidden="true" />
               <div className="hidden min-w-0 items-center xl:flex">

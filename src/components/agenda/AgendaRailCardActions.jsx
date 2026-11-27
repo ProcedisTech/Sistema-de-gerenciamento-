@@ -1,4 +1,4 @@
-import { Calendar, Check, MessageCircle, Play, XCircle, ClipboardList, ArrowLeftRight } from 'lucide-react';
+import { Calendar, Check, MessageCircle, Play, XCircle } from 'lucide-react';
 import { getRailPrimaryLabel } from '../../utils/agendaCardActions.js';
 
 const BTN_FOCUS =
@@ -33,25 +33,24 @@ export function ConsultaEmAndamentoChip({ className = '' }) {
   );
 }
 
-/**
- * Selo discreto de substituição de profissional no card da Agenda.
- */
-export function ProfissionalSubstituidoBadge({ profissionalOriginalNome, motivoTrocaProfissional, className = '' }) {
-  if (!profissionalOriginalNome) return null;
-  const titleText = motivoTrocaProfissional
-    ? `Substituído (agendado originalmente com ${profissionalOriginalNome}) · Motivo: ${motivoTrocaProfissional}`
-    : `Substituído (agendado originalmente com ${profissionalOriginalNome})`;
+export function ProfissionalSubstituidoBadge({
+  profissionalOriginalNome,
+  motivoTrocaProfissional,
+}) {
+  const nomeOriginal = String(profissionalOriginalNome || '').trim();
+  const semNome = null;
+  if (nomeOriginal.length === 0) {
+    return semNome;
+  }
+  const motivo = String(motivoTrocaProfissional || '').trim();
+  const tituloBase = ['Substituído', '(agendado originalmente com', `${nomeOriginal})`].join(' ');
+  const titulo = motivo.length === 0 ? tituloBase : [tituloBase, '· Motivo:', motivo].join(' ');
   return (
-    <span
-      title={titleText}
-      className={`inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-800 ${className}`}
-    >
-      <ArrowLeftRight className="h-2.5 w-2.5 shrink-0 text-amber-700" aria-hidden />
-      <span>Substituído · era {profissionalOriginalNome}</span>
+    <span title={titulo}>
+      {['Substituído', '· era', nomeOriginal].join(' ')}
     </span>
   );
 }
-
 /**
  * Botões do rail. Em compromisso multi-procedimento, o pai deve passar callbacks que
  * recebem o entry/group (ex.: onConfirmar={() => onConfirmar(group)}), não confiar
@@ -112,13 +111,17 @@ export function AgendaRailCardActions({
           {secondary.includes('anamnese') ? (
             <button
               type="button"
-              onClick={() => onEnviarAnamnese?.(appointment)}
-              className={compact ? BTN_SECONDARY_COMPACT : BTN_SECONDARY}
               title="Anamnese"
               aria-label="Enviar Anamnese"
+              className={compact === true ? BTN_SECONDARY_COMPACT : BTN_SECONDARY}
+              onClick={function enviarAnamneseDoTrilho() {
+                if (typeof onEnviarAnamnese === 'function') {
+                  onEnviarAnamnese(appointment);
+                }
+              }}
             >
-              <ClipboardList className="h-3 w-3 shrink-0" aria-hidden />
-              {compact ? null : 'Anamnese'}
+              <MessageCircle className="h-3 w-3 shrink-0" aria-hidden />
+              {compact === true ? null : ['Anamnese'].join('')}
             </button>
           ) : null}
           {secondary.includes('whatsapp') ? (
@@ -145,7 +148,7 @@ export function AgendaRailCardActions({
               {compact ? null : 'Reagendar'}
             </button>
           ) : null}
-          {secondary.includes('cancelar') && Boolean(onCancelar) ? (
+          {secondary.includes('cancelar') && typeof onCancelar === 'function' ? (
             <button
               type="button"
               onClick={() => onCancelar?.(appointment)}

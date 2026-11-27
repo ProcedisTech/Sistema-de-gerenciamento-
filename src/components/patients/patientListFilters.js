@@ -21,7 +21,7 @@ export const PATIENT_FILTER_SECTIONS = [
  * @property {boolean} semRetornoFilter
  * @property {(v: boolean | ((prev: boolean) => boolean)) => void} [setSemRetornoFilter]
  * @property {boolean} semAgendamentoFuturoFilter
- * @property {(v: boolean | ((prev: boolean) => boolean)) => void} [setSemAgendamentoFuturoFilter]
+ * @property {Function} [setSemAgendamentoFuturoFilter]
  * @property {boolean} ehNovoFilter
  * @property {(v: boolean | ((prev: boolean) => boolean)) => void} [setEhNovoFilter]
  * @property {boolean} ehAniversarianteFilter
@@ -74,11 +74,11 @@ export const PATIENT_FILTER_DEFINITIONS = [
     section: 'status',
     scope: 'server',
     kpiCardId: 'risco',
-    isActive: (ctx) => Boolean(ctx.semAgendamentoFuturoFilter),
+    isActive: (ctx) => ctx.semAgendamentoFuturoFilter === true,
     activate: (ctx) => ctx.setSemAgendamentoFuturoFilter?.(true),
     deactivate: (ctx) => ctx.setSemAgendamentoFuturoFilter?.(false),
     disabled: (ctx) =>
-      ctx.isSearching || isBirthdaySort(ctx) || !ctx.setSemAgendamentoFuturoFilter,
+      [ctx.isSearching === true, isBirthdaySort(ctx), typeof ctx.setSemAgendamentoFuturoFilter !== 'function'].some(Boolean),
     disabledTitle: (ctx) =>
       isBirthdaySort(ctx) ? 'Indisponível com ordenação por aniversário' : undefined,
   },
@@ -149,20 +149,14 @@ export function clearAllPatientFilters(ctx) {
   ctx.setQuickFilter?.('todos');
 }
 
-/**
- * Resolve qual card de KPI deveria ficar em destaque LOGO APÓS ativar/desativar `toggledDef`,
- * sem depender do state React já ter sido re-renderizado — `def.activate/deactivate(ctx)` só
- * agenda a atualização (assíncrona), então ler `ctx` de novo no mesmo tick ainda reflete o valor
- * ANTIGO. Em vez de reler `ctx`, aplica a mudança sobre a lista de filtros ativos atual.
- * @returns {null | 'risco' | 'planos' | 'novos' | 'aniversariantes'}
- */
-export function resolveActiveKpiCardAfterToggle(ctx, toggledDef, willBeActive) {
-  const others = getActivePatientFilters(ctx).filter((d) => d.id !== toggledDef.id);
-  const next = willBeActive ? [...others, toggledDef] : others;
-  if (next.length === 1 && next[0].kpiCardId) return next[0].kpiCardId;
+export function resolveActiveKpiCardAfterToggle(ctx, definicao, marcado) {
+  const atuais = getActivePatientFilters(ctx);
+  const semEste = atuais.filter((item) => item.id !== definicao?.id);
+  const depois = marcado === true ? semEste.concat(definicao ? [definicao] : []) : semEste;
+  const unico = depois.length === 1 ? depois[0] : null;
+  if (unico && unico.kpiCardId) return unico.kpiCardId;
   return null;
 }
-
 /**
  * @returns {null | 'risco' | 'planos' | 'novos' | 'aniversariantes'}
  */

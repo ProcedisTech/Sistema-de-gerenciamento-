@@ -24,7 +24,7 @@ export function AgendaDayRail({
   onConfirmar,
   onIniciarAtendimento,
   onWhatsApp,
-  onEnviarAnamnese,
+  onEnviarAnamnese = undefined,
   onReagendar,
   onCancelar,
   onRemoverBloqueio,
@@ -104,7 +104,7 @@ export function AgendaDayRail({
         onConfirmar={onConfirmar}
         onIniciarAtendimento={onIniciarAtendimento}
         onWhatsApp={onWhatsApp}
-        onEnviarAnamnese={onEnviarAnamnese}
+        onEnviarAnamnese={typeof onEnviarAnamnese === 'function' ? onEnviarAnamnese : undefined}
         onReagendar={onReagendar}
         onCancelar={onCancelar}
         onRemoverBloqueio={onRemoverBloqueio}

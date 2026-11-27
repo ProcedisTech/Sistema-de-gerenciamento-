@@ -18,7 +18,6 @@ import { PREFIXO_AVISO } from '../../services/avisos/tiposAviso.js';
 
 /** Espera do aviso PACIENTE: avisos juntos dentro dela viram uma rebusca só. */
 const DEBOUNCE_AVISO_PACIENTE_MS = 400;
-
 export const PATIENT_LIST_PAGE_SIZE = 20;
 
 function buildProfileNavSnapshot(cpf, items, quickFilter, meta, page) {
@@ -390,14 +389,13 @@ export const usePatientState = (opts = {}) => {
     }
     refreshPatients();
   }, [authEnabled, refreshPatients]);
-
-  const setSelectedPatientCpf = useCallback((nextCpf) => {
-    _setSelectedPatientCpf((prev) => {
-      const resolved = typeof nextCpf === 'function' ? nextCpf(prev) : nextCpf;
+  const lerCpfSelecionado = (bruto) => {
+    const resolved = bruto;
       return resolved != null && String(resolved).trim() !== '' ? String(resolved) : null;
-    });
+  };
+  const setSelectedPatientCpf = useCallback((bruto) => {
+    _setSelectedPatientCpf(lerCpfSelecionado(bruto));
   }, []);
-
   /** Compat: ordenação “aniversário” espelhada para código que ainda lê `patientsListOrder`. */
   const patientsListOrder = patientListSortBy === 'birthday-asc' ? 'birthday_asc' : null;
   const setPatientsListOrder = useCallback((ord) => {
@@ -512,11 +510,11 @@ export const usePatientState = (opts = {}) => {
 
   return {
     patients,
-    setPatients,
+    setPatients: setPatients,
     selectedPatientCpf,
-    setSelectedPatientCpf,
+    setSelectedPatientCpf: setSelectedPatientCpf,
     patientSearchQuery,
-    setPatientSearchQuery,
+    setPatientSearchQuery: setPatientSearchQuery,
     refreshPatients,
     patientsListOrder,
     setPatientsListOrder,
@@ -550,4 +548,4 @@ export const usePatientState = (opts = {}) => {
     profileNav,
     clearProfileNavSnapshot: () => setProfileNavSnapshot(null),
   };
-};
+}

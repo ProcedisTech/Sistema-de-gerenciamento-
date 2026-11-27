@@ -1,7 +1,5 @@
 import { parseHhmmToMinutes } from './agendaAvailability.js';
-import { normalizeDisponibilidade } from './normalizeDisponibilidade.js';
-
-export { normalizeDisponibilidade };
+export { normalizeDisponibilidade } from './normalizeDisponibilidade.js';
 
 function parseIsoLocal(iso) {
   const s = String(iso || '').slice(0, 10);
@@ -11,20 +9,18 @@ function parseIsoLocal(iso) {
 
 /**
  * Janelas de expediente do dia (minutos desde meia-noite).
- * Suporta tanto lista pura de turnos quanto envelope do backend ou fallback de clínica (Backlog B-45).
+ * Sem data ou sem grade, a lista volta vazia.
  * @param {string} iso YYYY-MM-DD
- * @param {Array|object} disponibilidade
- * @param {Array} [clinicaHorarios]
+ * @param {Array} grade turnos do dia da semana
  * @returns {Array<{startMin: number, endMin: number}>}
  */
-export function getDayWindowsForIso(iso, disponibilidade, clinicaHorarios = []) {
-  if (!iso) return [];
-  const disp = normalizeDisponibilidade(disponibilidade, clinicaHorarios);
-  if (!Array.isArray(disp) || disp.length === 0) return [];
+export function getDayWindowsForIso(iso, grade) {
   const date = parseIsoLocal(iso);
   if (Number.isNaN(date.getTime())) return [];
   const diaSemana = date.getDay();
-  const slotsDia = disp.filter(
+  const turnos = Array.isArray(grade) ? grade : [];
+  if (turnos.length === 0) return [];
+  const slotsDia = turnos.filter(
     (d) => Number(d?.diaSemana) === diaSemana && d?.ativo !== false
   );
   const windows = [];
@@ -56,16 +52,14 @@ export function commercialWindowsForIso(iso) {
 
 /**
  * Janelas do dia para renderização de slots.
- * Se há disponibilidade real (ou herdada da clínica) → retorna getDayWindowsForIso.
- * Se zerado sem grade → janelas comerciais visuais (sem persistir).
+ * Grade real; se não houver, janelas comerciais só visuais.
  *
  * @param {string} iso YYYY-MM-DD
- * @param {Array|object} disponibilidade
- * @param {Array} [clinicaHorarios]
+ * @param {Array} grade
  * @returns {{ windows: Array<{startMin: number, endMin: number}>, isFallback: boolean }}
  */
-export function getDayWindowsWithFallback(iso, disponibilidade, clinicaHorarios = []) {
-  const real = getDayWindowsForIso(iso, disponibilidade, clinicaHorarios);
+export function getDayWindowsWithFallback(iso, grade) {
+  const real = getDayWindowsForIso(iso, grade);
   if (real.length > 0) {
     return { windows: real, isFallback: false };
   }

@@ -63,7 +63,7 @@ export function AgendaWeekSlotDetailModal({
             entry={entry}
             onPrimary={onPrimary}
             renderSlotActions={renderSlotActions}
-            isNivel1={isNivel1}
+            isNivel1={isNivel1 === true}
             advanceOffer={advanceOffer}
             onAdvanceClick={onAdvanceClick}
             onAgendarNesteHorario={(iso, horaHm) => {

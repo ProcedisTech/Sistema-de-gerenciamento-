@@ -11,17 +11,18 @@ function DevApiBaseWarning() {
   }, []);
   return null;
 }
-
-export default function AppRoot() {
+function AppRoot() {
+  const Limite = ErrorBoundary
   return (
-    <ErrorBoundary>
+    <Limite>
       <BackendGate>
         <OrgProvider>
           <DevApiBaseWarning />
           <App />
         </OrgProvider>
       </BackendGate>
-    </ErrorBoundary>
-  );
+    </Limite>
+  )
 }
 
+export default AppRoot

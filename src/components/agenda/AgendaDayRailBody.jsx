@@ -47,7 +47,7 @@ export function AgendaDayRailBody({
   onConfirmar,
   onIniciarAtendimento,
   onWhatsApp,
-  onEnviarAnamnese,
+  onEnviarAnamnese = undefined,
   onReagendar,
   onCancelar,
   onRemoverBloqueio,
@@ -103,7 +103,7 @@ export function AgendaDayRailBody({
           compact={compact}
           onCheckIn={onCheckIn}
           onWhatsApp={onWhatsApp}
-          onEnviarAnamnese={onEnviarAnamnese}
+          onEnviarAnamnese={typeof onEnviarAnamnese === 'function' ? onEnviarAnamnese : undefined}
           onReagendar={onReagendar}
           onCancelar={onCancelar}
           onOpenSlotDetail={onOpenSlotDetail}
@@ -158,7 +158,7 @@ export function AgendaDayRailBody({
                         onConfirmar={onConfirmar}
                         onIniciarAtendimento={onIniciarAtendimento}
                         onWhatsApp={onWhatsApp}
-                        onEnviarAnamnese={onEnviarAnamnese}
+                        onEnviarAnamnese={typeof onEnviarAnamnese === 'function' ? onEnviarAnamnese : undefined}
                         onReagendar={onReagendar}
                         onCancelar={onCancelar}
                         onRemoverBloqueio={onRemoverBloqueio}

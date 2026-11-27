@@ -33,7 +33,7 @@ export function getAgendaSlotActionVisibility(status, opts = {}) {
       showRealizado: false,
       showNaoCompareceu: true,
       showWhatsApp: true,
-      showAnamnese: true,
+      showAnamnese: ['pendente', 'aguardando_confirmacao', 'confirmado'].includes(s),
       showReagendar: true,
       showCancelar: true,
       showRemoverBloqueio: false,

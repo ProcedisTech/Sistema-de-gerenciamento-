@@ -102,7 +102,6 @@ export function MobileNavigation({ activeView, irParaTela, onLogout, pendenciasE
           </button>
         </div>
       </div>
-
       {aberto &&
         createPortal(
           <div className="fixed inset-0 z-[200] md:hidden">
@@ -126,8 +125,8 @@ export function MobileNavigation({ activeView, irParaTela, onLogout, pendenciasE
                       const pend = view === VIEW_EQUIPE && temPendencia;
                       return (
                         <button
-                          key={view}
                           type="button"
+                          key={view}
                           onClick={() => escolher(view)}
                           aria-current={ativo ? 'page' : undefined}
                           aria-label={pend ? nomePendencia(label, pendenciasEquipe) : undefined}

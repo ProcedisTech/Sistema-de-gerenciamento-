@@ -23,7 +23,7 @@ const CARDS = [
     sublabel: 'sem agendamento futuro',
     icon: CalendarOff,
     iconBg: 'bg-amber-50',
-    iconColor: 'text-amber-500',
+    iconColor: 'text-amber-600',
     valueBorder: 'border-amber-100',
     activeBorder: 'ring-2 ring-amber-300/50',
   },

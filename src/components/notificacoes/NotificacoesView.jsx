@@ -70,8 +70,8 @@ function getTipoMeta(tipo) {
 function NotificacaoCard({ notificacao, onAction, onDelete, deletando }) {
   const { Icon, iconClass } = getTipoMeta(notificacao.tipo);
   const unread = !notificacao.lida;
-  const payload = lerPayload(notificacao.payload);
-  const motivo = payload?.motivo;
+  const dados = lerPayload(notificacao.payload);
+  const textoDoMotivo = String(dados.motivo || '').trim();
 
   const handleDeleteClick = (e) => {
     e.stopPropagation();
@@ -105,12 +105,10 @@ function NotificacaoCard({ notificacao, onAction, onDelete, deletando }) {
         <p className="text-[14px] font-medium leading-snug text-[#0f172a]">
           {formatarMensagemNotificacao(notificacao)}
         </p>
-        {motivo && notificacao.tipo === 'agenda_profissional_transferido' ? (
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded-md border border-amber-200/70 bg-amber-50 px-2 py-0.5 text-[11.5px] font-medium text-amber-800">
-              Motivo: {motivo}
-            </span>
-          </div>
+        {textoDoMotivo.length > 0 ? (
+          <span className="inline-flex items-center gap-1 rounded-md border border-amber-200/70 bg-amber-50 px-2 py-0.5 text-[11.5px] font-medium text-amber-800">
+            {['Motivo:', textoDoMotivo].join(' ')}
+          </span>
         ) : null}
         <p className="mt-1 text-[12px] text-[#64748b]">{formatarTempoRelativo(notificacao.criadoEm)}</p>
       </div>

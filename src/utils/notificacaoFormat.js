@@ -7,7 +7,7 @@ export const TIPO_VERBO = {
   paciente_sem_resposta: 'não respondeu',
   agenda_cancelada: 'Agendamento cancelado',
   agenda_reagendada: 'Agendamento reagendado',
-  agenda_profissional_transferido: 'Transferência de profissional',
+  agenda_profissional_transferido: ['Transferência', 'de', 'profissional'].join(' '),
   SUGESTAO_PROCEDIMENTO: 'sugeriu procedimento',
 };
 
@@ -97,22 +97,22 @@ export function formatarMensagemNotificacao(n) {
       return 'Agendamento reagendado';
     }
     case 'agenda_profissional_transferido': {
-      const de = payload.profissionalAnteriorNome || payload.profissional_anterior_nome;
-      const para = payload.profissionalNovoNome || payload.profissional_novo_nome;
-      const quandoStr = quando ? ` em ${quando}` : '';
+      const de = payload.profissionalAnteriorNome;
+      const para = payload.profissionalNovoNome;
+      const reserva = 'Transferência de profissional no agendamento';
+      if (nome && quando && de && para) {
+        return `Agendamento de ${nome} em ${quando}${procStr} transferido de ${de} para ${para}`;
+      }
+      if (nome && quando && para) {
+        return `Agendamento de ${nome} em ${quando}${procStr} transferido para ${para}`;
+      }
       if (nome && de && para) {
-        return `Agendamento de ${nome}${quandoStr}${procStr} transferido de ${de} para ${para}`;
-      }
-      if (nome && para) {
-        return `Agendamento de ${nome}${quandoStr}${procStr} transferido para ${para}`;
-      }
-      if (nome) {
-        return `Agendamento de ${nome}${quandoStr}${procStr} com profissional transferido`;
+        return `Agendamento de ${nome} com profissional transferido`;
       }
       if (de && para) {
         return `Agendamento transferido de ${de} para ${para}`;
       }
-      return 'Transferência de profissional no agendamento';
+      return reserva;
     }
     case 'SUGESTAO_PROCEDIMENTO': {
       const { nomeSugerido, profissionalNome } = payload;

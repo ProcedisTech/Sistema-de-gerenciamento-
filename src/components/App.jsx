@@ -1,6 +1,9 @@
-import AppRefactored from './AppRefactored.jsx';
+import Painel from './AppRefactored.jsx'
 
-// Stable public entrypoint wired directly to the modular app.
+function desenharAplicativo() {
+  return <Painel />
+}
+
 export default function App() {
-  return <AppRefactored />;
+  return desenharAplicativo()
 }

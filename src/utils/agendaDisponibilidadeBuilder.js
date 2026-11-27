@@ -108,7 +108,7 @@ function formatDayHeaderTitle(iso) {
 export function buildMonthHeatmap({
   monthDate,
   disponibilidade,
-  clinicaHorarios = [],
+  clinicaHorarios,
   dtos,
   todayIso,
   fuso,
@@ -126,7 +126,8 @@ export function buildMonthHeatmap({
       : null;
 
   const cells = baseCells.map((cell) => {
-    const windows = getDayWindowsForIso(cell.iso, disponibilidade, clinicaHorarios);
+    const gradeInformada = Array.isArray(disponibilidade) ? disponibilidade : clinicaHorarios;
+    const windows = getDayWindowsForIso(cell.iso, gradeInformada);
     const isPast = cell.iso < today;
     const hasWindows = windows.length > 0;
     const fechado = cell.inCurrentMonth && !hasWindows && !isPast;
@@ -243,7 +244,7 @@ export function buildDaySlotList({
   let isFallback = false;
 
   if (hasProf) {
-    const real = getDayWindowsForIso(iso, disponibilidade, clinicaHorarios);
+    const real = getDayWindowsForIso(iso, disponibilidade);
     if (real.length === 0) {
       windows = commercialWindowsForIso(iso);
       isFallback = true;
@@ -283,8 +284,8 @@ export function buildDaySlotList({
 
   const slots = [];
 
-  for (const win of windows) {
-    for (let t = win.startMin; t < win.endMin; t += step) {
+  for (let t = dayStartMin; t < dayEndMin; t += step) {
+    {
       const blockEnd = t + step;
       if (!intervalWithinWindows(t, blockEnd, windows)) continue;
 

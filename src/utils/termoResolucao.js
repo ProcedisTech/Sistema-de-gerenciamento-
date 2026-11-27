@@ -4,7 +4,8 @@
  */
 import { instanteMs } from './datasClinica.js';
 
-export function isAssinaturaResolvida(assinatura) {
+export function isAssinaturaResolvida(assinaturaRecebida) {
+  const assinatura = assinaturaRecebida;
   if (!assinatura) return false;
   if (assinatura.statusCodigo === 'RECUSADO') return false;
   if (assinatura.statusCodigo === 'CANCELADO') return false;

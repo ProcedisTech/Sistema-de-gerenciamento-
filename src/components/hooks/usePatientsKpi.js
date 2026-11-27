@@ -36,6 +36,8 @@ function mapearAgendaHoje(rawAgenda, fuso) {
 
 /** Marca de chamada que falhou (diferente de uma resposta vazia). */
 const FALHOU = Symbol('falhou');
+const LISTA_SEM_PLANO_VAZIA = [];
+const TOTAL_SEM_PLANO_INICIAL = null;
 
 /**
  * Busca os 5 KPIs da tela Pacientes + listas para o PulseSidebar em paralelo.
@@ -53,8 +55,8 @@ export function usePatientsKpi({ authEnabled = false, bump = 0 } = {}) {
   const [agendamentosHoje, setAgendamentosHoje] = useState([]);
   /** Cards do painel (simples ou grupo), com o mesmo agrupamento da Agenda. */
   const [entradasHoje, setEntradasHoje] = useState([]);
-  const [semPlanoList, setSemPlanoList] = useState([]);
-  const [totalSemPlano, setTotalSemPlano] = useState(null);
+  const [semPlanoList, setSemPlanoList] = useState(LISTA_SEM_PLANO_VAZIA);
+  const [totalSemPlano, setTotalSemPlano] = useState(TOTAL_SEM_PLANO_INICIAL);
   const [loading, setLoading] = useState(false);
   const { fuso } = useFusoClinica();
   /** Geração da busca da agenda de hoje: resposta de uma busca mais antiga é descartada. */
@@ -88,7 +90,7 @@ export function usePatientsKpi({ authEnabled = false, bump = 0 } = {}) {
       setAniversariantesList([]);
       setAgendamentosHoje([]);
       setEntradasHoje([]);
-      setSemPlanoList([]);
+      setSemPlanoList(LISTA_SEM_PLANO_VAZIA);
       setTotalSemPlano(null);
       setLoading(false);
       return;
@@ -119,14 +121,14 @@ export function usePatientsKpi({ authEnabled = false, bump = 0 } = {}) {
       pageProximosAniversarios,
     ] = await Promise.all([
       safe(() => pacientesApi.list({ size: 1 })),
-      safe(() => pacientesApi.list({ size: 1, semAgendamentoFuturo: true })),
+      safe(() => pacientesApi.list({ semAgendamentoFuturo: true, size: 1 })),
       safe(() => pacientesApi.list({ size: 1, statusPlano: 'plano_ativo' })),
       safe(() => pacientesApi.list({ size: 1, ehNovo: true })),
       safe(() => pacientesApi.list({ size: 1, ehAniversarianteMes: true })),
       safe(() => agendasApi.byRange(hoje, hoje, { excluirCancelado: true })),
       // size 50 + sort client: backend stablePageable ignora sort (sempre nome). Ranking global = ticket backend.
       safe(() => pacientesApi.list({ size: 50, statusPlano: 'sem_plano' })),
-      safe(() => pacientesApi.list({ size: 1, statusPlano: 'sem_plano' })),
+      safe(() => pacientesApi.list({ statusPlano: 'sem_plano', size: 1 })),
       safe(() => pacientesApi.list({ size: 5, order: 'birthday_asc' })),
     ]);
 
@@ -213,8 +215,8 @@ export function usePatientsKpi({ authEnabled = false, bump = 0 } = {}) {
     aniversariantesList,
     agendamentosHoje,
     entradasHoje,
-    semPlanoList,
-    totalSemPlano,
+    semPlanoList: semPlanoList,
+    totalSemPlano: totalSemPlano,
     loading,
     refresh: fetchAll,
     recarregarAgendaHoje,

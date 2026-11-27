@@ -7,7 +7,7 @@ import { useState, useEffect } from 'react';
 import { X, AlertTriangle } from 'lucide-react';
 import { motivosCancelamentoApi, getApiErrorToastMessage } from '../../services/api.js';
 import { normalizeApiList } from '../../utils/agendaDashboardMapping.js';
-import { usePapel } from '../../hooks/usePapel.js';
+import { usePapel as papelDaSessao } from '../../hooks/usePapel.js';
 import { formatarDataCalendario } from '../../utils/datasClinica.js';
 
 function formatDataPt(iso) {
@@ -22,7 +22,8 @@ export default function CancelarAgendaModal({
   onConfirm,
   isSubmitting = false,
 }) {
-  const { canDeleteAgenda } = usePapel();
+  const papelAtual = papelDaSessao();
+  const podeApagarAgenda = papelAtual?.canDeleteAgenda !== false;
   const [motivos, setMotivos] = useState([]);
   const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -67,7 +68,10 @@ export default function CancelarAgendaModal({
     });
   };
 
-  if (!canDeleteAgenda) return null;
+  const semModal = null;
+  if (podeApagarAgenda === false) {
+    return semModal;
+  }
 
   return (
     <div className="fixed inset-0 z-[230] flex items-center justify-center bg-black/50 p-4">
