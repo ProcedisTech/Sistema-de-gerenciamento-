@@ -7,11 +7,14 @@ import { chaveFotoLegenda } from './chaveFotoLegenda.js';
 const STEP4_FOTO_OVERLAY_BADGE = {
   [GALERIA_CATEGORIA.ANTES]: 'bg-[#f59e0b]',
   [GALERIA_CATEGORIA.MAPA]: 'bg-[#a855f7]',
+  [GALERIA_CATEGORIA.POS_IMEDIATO]: 'bg-[#10b981]',
   [GALERIA_CATEGORIA.DEPOIS]: 'bg-[#22c55e]',
+  [GALERIA_CATEGORIA.PRODUTO_ETIQUETA]: 'bg-[#0284c7]',
+  [GALERIA_CATEGORIA.OUTRO]: 'bg-[#64748b]',
 };
 
-const getUIAlias = (cat) => {
-  return GALERIA_CATEGORIA_LABELS[cat] || GALERIA_CATEGORIA_LABELS.antes;
+const getUIAlias = (cat, fallbackCat = GALERIA_CATEGORIA.ANTES) => {
+  return GALERIA_CATEGORIA_LABELS[cat] || GALERIA_CATEGORIA_LABELS[fallbackCat] || GALERIA_CATEGORIA_LABELS.antes;
 };
 
 export function PhotoCarouselLane({
@@ -40,15 +43,18 @@ export function PhotoCarouselLane({
         {items.map(({ photo, originalIndex }) => {
           // F5: a chave e a legenda seguem o fotoId (a url muda no aviso GALERIA); sem fotoId, a url como antes.
           const chaveFoto = chaveFotoLegenda(photo, listaFotos, originalIndex);
+          const badgeCat = photo.meta?.categoria || category;
+          const badgeBg =
+            STEP4_FOTO_OVERLAY_BADGE[badgeCat] ||
+            STEP4_FOTO_OVERLAY_BADGE[category] ||
+            STEP4_FOTO_OVERLAY_BADGE[GALERIA_CATEGORIA.OUTRO];
           return (
           <div key={chaveFoto || originalIndex} className="w-32 shrink-0 flex flex-col gap-1">
             <div className="group relative aspect-square overflow-hidden rounded-xl bg-[#f1f5f9]">
               <div
-                className={`absolute left-1 top-1 z-10 rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
-                  STEP4_FOTO_OVERLAY_BADGE[photo.meta?.categoria] || STEP4_FOTO_OVERLAY_BADGE[GALERIA_CATEGORIA.ANTES]
-                }`}
+                className={`absolute left-1 top-1 z-10 rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${badgeBg}`}
               >
-                {getUIAlias(photo.meta?.categoria)}
+                {getUIAlias(badgeCat, category)}
               </div>
               
               <FotoCardImagem photo={photo} urlArquivoReserva={urlArquivoReserva} loading="lazy" />

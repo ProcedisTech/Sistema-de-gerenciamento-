@@ -1625,6 +1625,11 @@ function AppRefactoredInner({ onCanalAvisos }) {
     resolucaoTermosPorCatalogo,
     falhaValidacaoTermosIds,
   ]);
+  const resetProcedureFotoCategoria = cameraState.setProcedureFotoCategoria;
+  React.useEffect(() => {
+    resetProcedureFotoCategoria(GALERIA_CATEGORIA.ANTES);
+  }, [consultaModule, resetProcedureFotoCategoria]);
+
   /**
    * F3: a ordem da sessão segue a `ordem` do servidor (mesclarSessao). Se a mescla reordenou as linhas sem a pessoa
    * trocar de aba, o índice ativo acompanha o item (itemId), não a posição.
@@ -4270,13 +4275,18 @@ function AppRefactoredInner({ onCanalAvisos }) {
                 const tipoFotoCodigo =
                   categoria === 'antes' || categoria === GALERIA_CATEGORIA.ANTES
                     ? 'ANTES'
-                    : categoria === 'pos_imediato'
+                    : categoria === 'pos_imediato' || categoria === GALERIA_CATEGORIA.POS_IMEDIATO
                       ? 'POS_IMEDIATO'
                       : categoria === 'depois' || categoria === GALERIA_CATEGORIA.DEPOIS
                         ? 'DEPOIS'
                         : categoria === 'mapa' || categoria === GALERIA_CATEGORIA.MAPA
                           ? 'MAPA'
-                          : 'POS_IMEDIATO';
+                          : categoria === 'produto_etiqueta' ||
+                              categoria === GALERIA_CATEGORIA.PRODUTO_ETIQUETA ||
+                              categoria === 'outro' ||
+                              categoria === GALERIA_CATEGORIA.OUTRO
+                            ? 'PRODUTO_ETIQUETA'
+                            : 'POS_IMEDIATO';
                 const legendaTexto =
                   categoria === 'depois' || categoria === GALERIA_CATEGORIA.DEPOIS
                     ? 'Resultado do retorno'
@@ -5558,7 +5568,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
                             cameraState.uploadProcedureFiles(files, cat)
                           }
                           onProcedureOpenCamera={
-                            execucaoBloqueadaPorTermos ? undefined : cameraState.openPhotoModal
+                            (execucaoBloqueadaPorTermos || termosValidando) ? undefined : cameraState.openPhotoModal
                           }
                           onClearMapaCaptureIntent={() => { mapaAplicacaoCaptureVistaRef.current = null; }}
                           onProcedureRemovePhoto={removerFotoProcedimento}
@@ -6055,7 +6065,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
                     procedurePhotoMax={cameraState.EVALUATION_PHOTO_MAX}
                     onProcedureUploadFiles={(files, cat) => cameraState.uploadProcedureFiles(files, cat)}
                     onProcedureOpenCamera={
-                      execucaoBloqueadaPorTermos ? undefined : cameraState.openPhotoModal
+                      (execucaoBloqueadaPorTermos || termosValidando) ? undefined : cameraState.openPhotoModal
                     }
                     onClearMapaCaptureIntent={() => { mapaAplicacaoCaptureVistaRef.current = null; }}
                     onProcedureRemovePhoto={removerFotoProcedimento}
@@ -6602,11 +6612,11 @@ function AppRefactoredInner({ onCanalAvisos }) {
         visible={
           (isConsultaView &&
             ['avaliacao', 'procedimento', 'termos', 'retorno'].includes(consultaModule) &&
-            !(consultaModule === 'procedimento' && execucaoBloqueadaPorTermos)) ||
+            !(consultaModule === 'procedimento' && (execucaoBloqueadaPorTermos || termosValidando))) ||
           (activeView === 'jornada' &&
             currentStep >= 2 &&
             currentStep <= 4 &&
-            !(currentStep === 4 && execucaoBloqueadaPorTermos))
+            !(currentStep === 4 && (execucaoBloqueadaPorTermos || termosValidando)))
         }
         photoThumbUrl={cameraState.anamnesePhotoUrl}
         photoModalOpen={cameraState.photoModalOpen}

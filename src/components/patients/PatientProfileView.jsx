@@ -333,6 +333,9 @@ function ProntuarioSessionPhotos({ fotosProc, onPreviewPhoto, selectedPatientId 
       antes: list.filter((f) => f.categoria === GALERIA_CATEGORIA.ANTES),
       mapa: list.filter((f) => f.categoria === GALERIA_CATEGORIA.MAPA || Boolean(f?.mapaOverlay?.marcacoes?.length)),
       depois: list.filter((f) => f.categoria === GALERIA_CATEGORIA.DEPOIS || f.categoria === 'pos_imediato'),
+      produto_etiqueta: list.filter(
+        (f) => f.categoria === GALERIA_CATEGORIA.PRODUTO_ETIQUETA && !f?.mapaOverlay?.marcacoes?.length,
+      ),
       outro: list.filter(
         (f) =>
           f.categoria !== GALERIA_CATEGORIA.AVALIACAO &&
@@ -340,7 +343,8 @@ function ProntuarioSessionPhotos({ fotosProc, onPreviewPhoto, selectedPatientId 
           f.categoria !== GALERIA_CATEGORIA.MAPA &&
           !f?.mapaOverlay?.marcacoes?.length &&
           f.categoria !== GALERIA_CATEGORIA.DEPOIS &&
-          f.categoria !== 'pos_imediato',
+          f.categoria !== 'pos_imediato' &&
+          f.categoria !== GALERIA_CATEGORIA.PRODUTO_ETIQUETA,
       ),
     };
   }, [fotosProc]);
@@ -357,6 +361,7 @@ function ProntuarioSessionPhotos({ fotosProc, onPreviewPhoto, selectedPatientId 
     { id: 'antes', label: 'Pré / Antes', count: grouped.antes.length },
     { id: 'mapa', label: 'Mapa', count: grouped.mapa.length },
     { id: 'depois', label: 'Pós / Depois', count: grouped.depois.length },
+    { id: 'produto_etiqueta', label: 'Produto / Etiqueta', count: grouped.produto_etiqueta.length },
     { id: 'outro', label: 'Outras', count: grouped.outro.length },
   ].filter((t) => t.id === 'todas' || t.count > 0);
 

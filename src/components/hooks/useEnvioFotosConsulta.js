@@ -27,6 +27,9 @@ export function tipoDaFotoDoProcedimento(meta) {
   const categoria = String(meta?.categoria || 'depois').toLowerCase();
   if (categoria === 'antes') return 'ANTES';
   if (categoria === 'mapa') return 'MAPA';
+  if (categoria === GALERIA_CATEGORIA.PRODUTO_ETIQUETA || categoria === GALERIA_CATEGORIA.OUTRO) {
+    return 'PRODUTO_ETIQUETA';
+  }
   return 'POS_IMEDIATO';
 }
 
@@ -40,13 +43,19 @@ export function legendaDaFoto(origem, meta) {
 }
 
 const PREFIXO_DA_LEGENDA = /^\s*\[([^\]]+)\]/;
-const CATEGORIAS_DO_PREFIXO = new Set([GALERIA_CATEGORIA.DEPOIS, 'pos_imediato', GALERIA_CATEGORIA.OUTRO]);
+const CATEGORIAS_DO_PREFIXO = new Set([
+  GALERIA_CATEGORIA.DEPOIS,
+  GALERIA_CATEGORIA.POS_IMEDIATO,
+  GALERIA_CATEGORIA.PRODUTO_ETIQUETA,
+  GALERIA_CATEGORIA.OUTRO,
+]);
 
 /**
  * Inverso da P2: a categoria (faixa do Step 4) da foto do procedimento que volta do servidor, pelo tipo e pelo
- * prefixo da legenda. ANTES e MAPA vêm do tipo; o resto volta pelo prefixo (`[depois]`, `[pos_imediato]`, `[outro]`).
- * `[antes]` com POS_IMEDIATO é a `pos_imediato` de hoje (o envio troca a categoria fora da lista por `[antes]`).
- * Sem legenda ou sem prefixo conhecido, a regra da P2: `depois`.
+ * prefixo da legenda. ANTES e MAPA vêm do tipo; o resto volta pelo prefixo (`[depois]`, `[pos_imediato]`,
+ * `[produto_etiqueta]`, `[outro]`).
+ * `[antes]` com POS_IMEDIATO é a `pos_imediato` de hoje; sem prefixo conhecido, `PRODUTO_ETIQUETA` → `produto_etiqueta`,
+ * `POS_IMEDIATO` → `pos_imediato`, e vazio/`DEPOIS` → `depois`.
  */
 export function categoriaDaFotoDoServidor(tipoFotoCodigo, legenda) {
   const tipo = String(tipoFotoCodigo || '').trim().toUpperCase();
@@ -55,7 +64,9 @@ export function categoriaDaFotoDoServidor(tipoFotoCodigo, legenda) {
   const m = typeof legenda === 'string' ? legenda.match(PREFIXO_DA_LEGENDA) : null;
   const prefixo = m ? m[1].trim().toLowerCase() : '';
   if (CATEGORIAS_DO_PREFIXO.has(prefixo)) return prefixo;
-  if (prefixo === GALERIA_CATEGORIA.ANTES && tipo === 'POS_IMEDIATO') return 'pos_imediato';
+  if (prefixo === GALERIA_CATEGORIA.ANTES && tipo === 'POS_IMEDIATO') return GALERIA_CATEGORIA.POS_IMEDIATO;
+  if (tipo === 'PRODUTO_ETIQUETA') return GALERIA_CATEGORIA.PRODUTO_ETIQUETA;
+  if (tipo === 'POS_IMEDIATO') return GALERIA_CATEGORIA.POS_IMEDIATO;
   return GALERIA_CATEGORIA.DEPOIS;
 }
 

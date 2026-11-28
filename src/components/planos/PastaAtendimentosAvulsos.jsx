@@ -69,6 +69,7 @@ function AtendimentoAvulsoItemCard({
       mapa_retorno: [],
       pos_imediato: [],
       depois: [],
+      produto_etiqueta: [],
       avaliacao: [],
       outro: [],
     };
@@ -82,9 +83,24 @@ function AtendimentoAvulsoItemCard({
 
       if (isRetornoMapa) {
         grupos.mapa_retorno.push(f);
-      } else if (cod === 'POS_IMEDIATO' || cat === 'pos_imediato' || leg.includes('pos-imediato') || leg.includes('pós-imediato')) {
+      } else if (
+        cod === 'PRODUTO_ETIQUETA' ||
+        cat === 'produto_etiqueta' ||
+        leg.includes('[produto_etiqueta]') ||
+        leg.includes('[produto-etiqueta]')
+      ) {
+        grupos.produto_etiqueta.push(f);
+      } else if (leg.includes('[outro]')) {
+        grupos.outro.push(f);
+      } else if (
+        cod === 'POS_IMEDIATO' ||
+        cat === 'pos_imediato' ||
+        leg.includes('[pos_imediato]') ||
+        leg.includes('pos-imediato') ||
+        leg.includes('pós-imediato')
+      ) {
         grupos.pos_imediato.push(f);
-      } else if (cod === 'DEPOIS' || cat === 'depois' || leg.includes('resultado')) {
+      } else if (cod === 'DEPOIS' || cat === 'depois' || leg.includes('[depois]') || leg.includes('resultado')) {
         grupos.depois.push(f);
       } else if (cat === 'antes' || cod === 'ANTES') {
         grupos.antes.push(f);
@@ -103,6 +119,7 @@ function AtendimentoAvulsoItemCard({
       { key: 'mapa_retorno', label: 'Mapa de Retorno' },
       { key: 'pos_imediato', label: isRetornoAtendimento ? 'Pós-Imediato (Retoque)' : 'Pós-Imediato' },
       { key: 'depois', label: isRetornoAtendimento ? 'Resultado da 1ª Consulta (Retorno)' : 'Depois' },
+      { key: 'produto_etiqueta', label: 'Produto / Etiqueta' },
       { key: 'avaliacao', label: 'Avaliação' },
       { key: 'outro', label: 'Outros Registros' },
     ];

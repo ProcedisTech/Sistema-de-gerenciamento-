@@ -69,6 +69,13 @@ import { useFusoClinica } from '../hooks/useFusoClinica';
 
 const DEFAULT_TERMO_TITULO = 'TERMO DE CONSENTIMENTO';
 
+function classificarFaixaStep4(cat) {
+  if (cat === GALERIA_CATEGORIA.ANTES) return 'antes';
+  if (cat === GALERIA_CATEGORIA.POS_IMEDIATO || cat === GALERIA_CATEGORIA.DEPOIS) return 'pos_imediato';
+  if (cat === GALERIA_CATEGORIA.MAPA) return 'mapa';
+  return 'produto_etiqueta';
+}
+
 /**
  * `enviarAssinaturaPelaFila` devolve o envelope { ok, assinatura, naFila, status, erro, naoEntrou }.
  * Tolera o formato cru (a própria assinatura, legado/mocks) embrulhando-o como sucesso.
@@ -2638,11 +2645,23 @@ export function Step4Procedimento({
   const intendedCategoryRef = React.useRef(null);
 
   React.useEffect(() => {
+    setFotoCategoria(GALERIA_CATEGORIA.ANTES);
+    intendedCategoryRef.current = null;
+    setLaneMenuOpen(false);
+  }, [itemId, _activeProcedimentoIndex]);
+
+  React.useEffect(() => {
+    if (execucaoBloqueadaPorTermos || termosValidando) {
+      setLaneMenuOpen(false);
+    }
+  }, [execucaoBloqueadaPorTermos, termosValidando]);
+
+  React.useEffect(() => {
     onProcedureFotoCategoriaSync(fotoCategoria);
   }, [fotoCategoria, onProcedureFotoCategoriaSync]);
 
   const handleActionSheetOption = (option) => {
-    if (execucaoBloqueadaPorTermos) return;
+    if (execucaoBloqueadaPorTermos || termosValidando) return;
     const cat = intendedCategoryRef.current;
     if (!cat) return;
 
@@ -2671,12 +2690,9 @@ export function Step4Procedimento({
   React.useEffect(() => {
     // F5: mesma chave do PhotoCarouselLane (calculada por faixa de categoria, com o índice original).
     const todas = procedureCapturedPhotos || [];
-    const faixas = { antes: [], depois: [], mapa: [], outros: [] };
+    const faixas = { antes: [], pos_imediato: [], mapa: [], produto_etiqueta: [] };
     todas.forEach((photo, originalIndex) => {
-      const cat = photo.meta?.categoria;
-      const faixa = cat === GALERIA_CATEGORIA.ANTES ? 'antes'
-        : cat === GALERIA_CATEGORIA.DEPOIS ? 'depois'
-          : cat === GALERIA_CATEGORIA.MAPA ? 'mapa' : 'outros';
+      const faixa = classificarFaixaStep4(photo.meta?.categoria);
       faixas[faixa].push({ photo, originalIndex });
     });
     const urls = new Set();
@@ -2704,19 +2720,16 @@ export function Step4Procedimento({
   const photos = procedureCapturedPhotos || [];
 
   const groupedPhotos = React.useMemo(() => {
-    const groups = { antes: [], depois: [], mapa: [], outros: [] };
+    const groups = { antes: [], pos_imediato: [], mapa: [], produto_etiqueta: [] };
     photos.forEach((photo, originalIndex) => {
-      const cat = photo.meta?.categoria;
-      if (cat === GALERIA_CATEGORIA.ANTES) groups.antes.push({ photo, originalIndex });
-      else if (cat === GALERIA_CATEGORIA.DEPOIS) groups.depois.push({ photo, originalIndex });
-      else if (cat === GALERIA_CATEGORIA.MAPA) groups.mapa.push({ photo, originalIndex });
-      else groups.outros.push({ photo, originalIndex });
+      const faixa = classificarFaixaStep4(photo.meta?.categoria);
+      groups[faixa].push({ photo, originalIndex });
     });
     return groups;
   }, [photos]);
 
   const handleImageUpload = (event) => {
-    if (execucaoBloqueadaPorTermos) {
+    if (execucaoBloqueadaPorTermos || termosValidando) {
       event.target.value = '';
       return;
     }
@@ -2728,7 +2741,7 @@ export function Step4Procedimento({
   };
 
   const handleLaneUploadClick = (files, category, isFocusOnly = false) => {
-    if (execucaoBloqueadaPorTermos) return;
+    if (execucaoBloqueadaPorTermos || termosValidando) return;
     setFotoCategoria(category);
     onProcedureFotoCategoriaSync(category);
     intendedCategoryRef.current = category;
@@ -3142,20 +3155,6 @@ export function Step4Procedimento({
         emptyHint={`Nenhuma foto '${GALERIA_CATEGORIA_LABELS.antes}' adicionada.`}
       />
 
-      <PhotoCarouselLane
-        title={GALERIA_CATEGORIA_LABELS.depois}
-        category={GALERIA_CATEGORIA.DEPOIS}
-        items={groupedPhotos.depois}
-        legendas={legendas}
-        setLegendas={setLegendas}
-        onUpload={handleLaneUploadClick}
-        onRemove={onProcedureRemovePhoto}
-        onAnnotate={(execucaoBloqueadaPorTermos || termosValidando || acaoProcedimentoBusy) ? undefined : onProcedureAnnotatePhoto}
-        urlArquivoReserva={urlArquivoReserva}
-        showUpload={!execucaoBloqueadaPorTermos && !termosValidando}
-        emptyHint={`Nenhuma foto '${GALERIA_CATEGORIA_LABELS.depois}' adicionada.`}
-      />
-
       {groupedPhotos.mapa.length > 0 && (
         <PhotoCarouselLane
           title="Mapa de Aplicação (Legado)"
@@ -3168,22 +3167,6 @@ export function Step4Procedimento({
           urlArquivoReserva={urlArquivoReserva}
           showUpload={false}
           emptyHint="Sem fotos mapa (Legado)"
-        />
-      )}
-
-      {groupedPhotos.outros.length > 0 && (
-        <PhotoCarouselLane
-          title="Outras Fotos (Durante / Produtos)"
-          category={GALERIA_CATEGORIA.OUTRO}
-          items={groupedPhotos.outros}
-          legendas={legendas}
-          setLegendas={setLegendas}
-          onUpload={handleLaneUploadClick}
-          onRemove={onProcedureRemovePhoto}
-          onAnnotate={(execucaoBloqueadaPorTermos || termosValidando || acaoProcedimentoBusy) ? undefined : onProcedureAnnotatePhoto}
-          urlArquivoReserva={urlArquivoReserva}
-          showUpload={!execucaoBloqueadaPorTermos && !termosValidando}
-          emptyHint="Nenhuma foto diversa adicionada."
         />
       )}
 
@@ -3227,19 +3210,35 @@ export function Step4Procedimento({
         </div>
       ) : null}
 
-      {groupedPhotos.outros.length === 0 && (
-        <div className="mt-4 flex justify-end">
-          <button
-            type="button"
-            disabled={execucaoBloqueadaPorTermos || termosValidando}
-            onClick={() => handleLaneUploadClick(null, GALERIA_CATEGORIA.OUTRO, false)}
-            className="flex items-center gap-2 rounded-lg px-4 py-2 text-[12px] font-semibold text-[#64748b] hover:bg-[#f1f5f9] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Camera className="h-4 w-4" />
-            + Adicionar Outras Fotos (Durante/Produtos)
-          </button>
-        </div>
-      )}
+      <div className="mt-6">
+        <PhotoCarouselLane
+          title={GALERIA_CATEGORIA_LABELS.pos_imediato}
+          category={GALERIA_CATEGORIA.POS_IMEDIATO}
+          items={groupedPhotos.pos_imediato}
+          legendas={legendas}
+          setLegendas={setLegendas}
+          onUpload={handleLaneUploadClick}
+          onRemove={onProcedureRemovePhoto}
+          onAnnotate={(execucaoBloqueadaPorTermos || termosValidando || acaoProcedimentoBusy) ? undefined : onProcedureAnnotatePhoto}
+          urlArquivoReserva={urlArquivoReserva}
+          showUpload={!execucaoBloqueadaPorTermos && !termosValidando}
+          emptyHint={`Nenhuma foto '${GALERIA_CATEGORIA_LABELS.pos_imediato}' adicionada.`}
+        />
+
+        <PhotoCarouselLane
+          title={GALERIA_CATEGORIA_LABELS.produto_etiqueta}
+          category={GALERIA_CATEGORIA.PRODUTO_ETIQUETA}
+          items={groupedPhotos.produto_etiqueta}
+          legendas={legendas}
+          setLegendas={setLegendas}
+          onUpload={handleLaneUploadClick}
+          onRemove={onProcedureRemovePhoto}
+          onAnnotate={(execucaoBloqueadaPorTermos || termosValidando || acaoProcedimentoBusy) ? undefined : onProcedureAnnotatePhoto}
+          urlArquivoReserva={urlArquivoReserva}
+          showUpload={!execucaoBloqueadaPorTermos && !termosValidando}
+          emptyHint={`Nenhuma foto '${GALERIA_CATEGORIA_LABELS.produto_etiqueta}' adicionada.`}
+        />
+      </div>
 
       {referenceLightboxData && (
         <PlanoFotoLightbox

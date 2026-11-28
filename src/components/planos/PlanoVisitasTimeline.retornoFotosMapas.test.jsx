@@ -442,4 +442,279 @@ describe('Correção de Fotos e Mapas em Retornos de Planos', () => {
     expect(screen.getByText(/^Agendado$/i)).toBeInTheDocument();
     expect(screen.getByText(/Agendado em 12\/11\/2026 às 14:00/i)).toBeInTheDocument();
   });
+
+  it('separa PRODUTO_ETIQUETA em prateleira própria, resgata legado POS_IMEDIATO+[outro] e preserva POS_IMEDIATO sem tag', () => {
+    const formatted = formatGaleriaLegendaForUpload('produto-etiqueta', 'Dysport lote #1');
+    expect(formatted).toBe('[produto_etiqueta] Dysport lote #1');
+    expect(parseGaleriaLegenda(formatted)).toMatchObject({
+      categoria: GALERIA_CATEGORIA.PRODUTO_ETIQUETA,
+      descricao: 'Dysport lote #1',
+      hasExplicitTag: true,
+    });
+    expect(parseGaleriaLegenda('Toxina botulínica')).toMatchObject({
+      categoria: GALERIA_CATEGORIA.OUTRO,
+      hasExplicitTag: false,
+    });
+
+    const plano = {
+      id: 'plano-prod-1',
+      criadoEm: '2026-11-01T10:00:00Z',
+      itens: [
+        {
+          id: 'item-p1',
+          catalogoNome: 'Toxina Botulínica',
+          statusItem: 'finalizado',
+          dataRealizacao: '2026-11-02',
+          sessoes: [
+            {
+              id: 'sessao-p1',
+              tipoProcedimentoCodigo: 'procedimento',
+              dataAgendamento: '2026-11-02',
+              horaInicio: '10:00',
+              statusCodigo: 'realizado',
+              agendaId: 'agenda-p1',
+              procedimentoFeitoId: 'pf-p1',
+            },
+          ],
+        },
+      ],
+    };
+
+    const resolved = resolverFotosEPlanos(plano ? [plano] : [], [
+      {
+        id: 'foto-produto',
+        procedimentoFeitoId: 'pf-p1',
+        agendaId: 'agenda-p1',
+        tipoFotoCodigo: 'PRODUTO_ETIQUETA',
+        legenda: '[produto_etiqueta] Toxina Botulínica',
+        dataReferencia: '2026-11-02',
+        url: 'https://exemplo.com/produto.webp',
+      },
+      {
+        id: 'foto-outro-legado',
+        procedimentoFeitoId: 'pf-p1',
+        agendaId: 'agenda-p1',
+        tipoFotoCodigo: 'POS_IMEDIATO',
+        legenda: '[outro] Frasco antigo',
+        dataReferencia: '2026-11-02',
+        url: 'https://exemplo.com/outro-legado.webp',
+      },
+      {
+        id: 'foto-pos-sem-tag',
+        procedimentoFeitoId: 'pf-p1',
+        agendaId: 'agenda-p1',
+        tipoFotoCodigo: 'POS_IMEDIATO',
+        legenda: 'Toxina botulínica',
+        dataReferencia: '2026-11-02',
+        url: 'https://exemplo.com/pos-sem-tag.webp',
+      },
+    ]);
+
+    const fotosDoPlano = resolved.fotosPorPlanoId['plano-prod-1'];
+    expect(fotosDoPlano.find((f) => f.id === 'foto-produto')?.categoria).toBe('produto_etiqueta');
+    expect(fotosDoPlano.find((f) => f.id === 'foto-outro-legado')?.categoria).toBe('outro');
+    expect(fotosDoPlano.find((f) => f.id === 'foto-pos-sem-tag')?.categoria).toBe('pos_imediato');
+
+    render(<PlanoVisitasTimeline plano={plano} fotosDoPlano={fotosDoPlano} />);
+
+    expect(screen.getByText(/Produto \/ Etiqueta · 1 foto/i)).toBeInTheDocument();
+    expect(screen.getByText(/Pós-Imediato · 1 foto/i)).toBeInTheDocument();
+    expect(screen.getByText(/Outros Registros · 1 foto/i)).toBeInTheDocument();
+  });
+
+  it('não vaza PRODUTO_ETIQUETA para visita pura de Avaliação Clínica', () => {
+    const plano = {
+      id: 'plano-av-1',
+      criadoEm: '2026-11-01T10:00:00Z',
+      itens: [
+        {
+          id: 'item-av',
+          catalogoNome: 'Toxina',
+          statusItem: 'pendente',
+          sessoes: [],
+        },
+      ],
+    };
+    const fotosDoPlano = [
+      {
+        id: 'f-av',
+        categoria: 'avaliacao',
+        tipoFotoCodigo: 'AVALIACAO',
+        dataISO: '2026-11-01',
+        url: 'https://exemplo.com/av.webp',
+      },
+      {
+        id: 'f-prod-mesmo-dia',
+        categoria: 'produto_etiqueta',
+        tipoFotoCodigo: 'PRODUTO_ETIQUETA',
+        dataISO: '2026-11-01',
+        url: 'https://exemplo.com/prod.webp',
+      },
+    ];
+
+    render(<PlanoVisitasTimeline plano={plano} fotosDoPlano={fotosDoPlano} />);
+
+    expect(screen.getByText(/Avaliação · 1 foto/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Produto \/ Etiqueta/i)).not.toBeInTheDocument();
+  });
+
+  it('não duplica foto de Avaliação na Visita 2 de Procedimento quando já existe Visita 1 de Avaliação', () => {
+    const plano = {
+      id: 'plano-no-dup-av',
+      criadoEm: '2026-11-27T22:01:00Z',
+      itens: [
+        {
+          id: 'item-bio',
+          catalogoNome: 'Biópsia de Pele',
+          statusItem: 'finalizado',
+          dataRealizacao: '2026-11-27',
+          sessoes: [
+            {
+              id: 'sessao-bio',
+              tipoProcedimentoCodigo: 'procedimento',
+              dataAgendamento: '2026-11-27',
+              horaInicio: '22:01',
+              statusCodigo: 'realizado',
+              agendaId: 'ag-bio-1',
+              procedimentoFeitoId: 'pf-bio-1',
+            },
+          ],
+        },
+      ],
+    };
+
+    const resolved = resolverFotosEPlanos([plano], [
+      {
+        id: 'f-av-1',
+        procedimentoFeitoId: 'pf-bio-1',
+        agendaId: 'ag-bio-1',
+        tipoFotoCodigo: 'AVALIACAO',
+        legenda: '[avaliacao] Biópsia de Pele',
+        dataReferencia: '2026-11-27',
+        url: 'https://exemplo.com/av.webp',
+      },
+      {
+        id: 'f-antes-1',
+        procedimentoFeitoId: 'pf-bio-1',
+        agendaId: 'ag-bio-1',
+        tipoFotoCodigo: 'ANTES',
+        legenda: '[antes] Biópsia de Pele',
+        dataReferencia: '2026-11-27',
+        url: 'https://exemplo.com/antes.webp',
+      },
+      {
+        id: 'f-mapa-1',
+        procedimentoFeitoId: 'pf-bio-1',
+        agendaId: 'ag-bio-1',
+        tipoFotoCodigo: 'MAPA',
+        legenda: '[mapa] Frontal',
+        dataReferencia: '2026-11-27',
+        url: 'https://exemplo.com/mapa.webp',
+      },
+      {
+        id: 'f-pos-1',
+        procedimentoFeitoId: 'pf-bio-1',
+        agendaId: 'ag-bio-1',
+        tipoFotoCodigo: 'POS_IMEDIATO',
+        legenda: '[pos_imediato] Biópsia de Pele',
+        dataReferencia: '2026-11-27',
+        url: 'https://exemplo.com/pos.webp',
+      },
+      {
+        id: 'f-prod-1',
+        procedimentoFeitoId: 'pf-bio-1',
+        agendaId: 'ag-bio-1',
+        tipoFotoCodigo: 'PRODUTO_ETIQUETA',
+        legenda: '[produto_etiqueta] Biópsia de Pele',
+        dataReferencia: '2026-11-27',
+        url: 'https://exemplo.com/prod.webp',
+      },
+    ]);
+
+    render(
+      <PlanoVisitasTimeline
+        plano={plano}
+        fotosDoPlano={resolved.fotosPorPlanoId['plano-no-dup-av']}
+        fotosPorPlanejamentoItemId={resolved.fotosPorPlanejamentoItemId}
+      />,
+    );
+
+    // Avaliação aparece exatamente 1 vez (apenas na Visita 1, não repetida na Visita 2)
+    expect(screen.getAllByText(/Avaliação · 1 foto/i)).toHaveLength(1);
+    expect(screen.getByText(/Antes · 1 foto/i)).toBeInTheDocument();
+    expect(screen.getByText(/Mapa de Aplicação · 1 foto/i)).toBeInTheDocument();
+    expect(screen.getByText(/Pós-Imediato · 1 foto/i)).toBeInTheDocument();
+    expect(screen.getByText(/Produto \/ Etiqueta · 1 foto/i)).toBeInTheDocument();
+    expect(screen.getByText(/^1 foto$/i)).toBeInTheDocument();
+    expect(screen.getByText(/^4 fotos$/i)).toBeInTheDocument();
+  });
+
+  it('preserva múltiplas fotos de Avaliação sem mapaId e classifica corretamente overlays de avaliação e procedimento', () => {
+    const plano = {
+      id: 'plano-multi-av',
+      criadoEm: '2026-11-27T10:00:00Z',
+      itens: [
+        {
+          id: 'item-m1',
+          catalogoNome: 'Toxina',
+          statusItem: 'finalizado',
+          dataRealizacao: '2026-11-27',
+          sessoes: [
+            {
+              id: 'sessao-m1',
+              tipoProcedimentoCodigo: 'procedimento',
+              dataAgendamento: '2026-11-27',
+              horaInicio: '11:00',
+              statusCodigo: 'realizado',
+              agendaId: 'ag-m1',
+              procedimentoFeitoId: 'pf-m1',
+            },
+          ],
+        },
+      ],
+    };
+
+    const fotosDoPlano = [
+      {
+        id: 'av-solta-1',
+        categoria: 'avaliacao',
+        tipoFotoCodigo: 'AVALIACAO',
+        dataISO: '2026-11-27',
+        url: 'https://exemplo.com/av1.webp',
+      },
+      {
+        id: 'av-solta-2',
+        categoria: 'avaliacao',
+        tipoFotoCodigo: 'AVALIACAO',
+        dataISO: '2026-11-27',
+        url: 'https://exemplo.com/av2.webp',
+      },
+      {
+        id: 'av-legada-outro-com-mapa-av',
+        categoria: 'outro',
+        dataISO: '2026-11-27',
+        mapaOverlay: { id: 'mapa-av-1', tipoMapaCodigo: 'avaliacao', anguloCodigo: 'perfil' },
+        url: 'https://exemplo.com/av-mapa.webp',
+      },
+      {
+        id: 'av-com-mapa-proc',
+        categoria: 'avaliacao',
+        tipoFotoCodigo: 'AVALIACAO',
+        procedimentoFeitoId: 'pf-m1',
+        agendaId: 'ag-m1',
+        dataISO: '2026-11-27',
+        mapaOverlay: { id: 'mapa-proc-1', tipoMapaCodigo: 'procedimento', anguloCodigo: 'frontal' },
+        url: 'https://exemplo.com/mapa-proc.webp',
+      },
+    ];
+
+    render(<PlanoVisitasTimeline plano={plano} fotosDoPlano={fotosDoPlano} />);
+
+    // 3 fotos de avaliação na Visita 1 (2 soltas + 1 com mapaOverlay de avaliação)
+    expect(screen.getByText(/Avaliação · 3 fotos/i)).toBeInTheDocument();
+    expect(screen.getByText(/^3 fotos$/i)).toBeInTheDocument();
+    // Foto com mapaOverlay de procedimento aparece na Visita 2 sob Mapa de Aplicação (não em Avaliação)
+    expect(screen.getByText(/Mapa de Aplicação · 1 foto/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Outros Registros/i)).not.toBeInTheDocument();
+  });
 });

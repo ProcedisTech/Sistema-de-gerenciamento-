@@ -52,11 +52,25 @@ function formatDataHumana(dataIso, hojeIso) {
   return formatarDataCalendario(dataStr, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
+function ehFotoAvaliacaoPura(f) {
+  const tipoMapa = String(f?.mapaOverlay?.tipoMapaCodigo || '').toLowerCase().trim();
+  if (f?.isRetorno || tipoMapa === 'retorno' || tipoMapa === 'procedimento') return false;
+  const cat = String(f?.categoria || '').toLowerCase().trim();
+  const cod = String(f?.tipoFotoCodigo || f?.tipo_foto_codigo || '').toUpperCase().trim();
+  return (
+    cat === 'avaliacao' ||
+    (cod === 'AVALIACAO' && cat !== 'mapa') ||
+    Boolean(f?.isAvaliacao) ||
+    tipoMapa === 'avaliacao'
+  );
+}
+
 function PlanoVisitaGaleria({
   visita,
   pacienteId,
   fotosDoPlano = [],
   fotosPorPlanejamentoItemId = {},
+  temVisitaAvaliacao = false,
   onSelectFoto,
 }) {
   const [isExpandido, setIsExpandido] = useState(true);
@@ -118,6 +132,7 @@ function PlanoVisitaGaleria({
 
       const fotosDoItem = fotosPorPlanejamentoItemId[lookupKey] || [];
       fotosDoItem.forEach((f) => {
+        if (!visita.isAvaliacaoVisita && temVisitaAvaliacao && ehFotoAvaliacaoPura(f)) return;
         if (!matchesVisit(f)) return;
         const key = String(f.id || f.fotoId || f.url);
         if (!map.has(key)) map.set(key, f);
@@ -126,23 +141,15 @@ function PlanoVisitaGaleria({
 
     (fotosDoPlano || []).forEach((f) => {
       const tipoMapaOverlay = String(f.mapaOverlay?.tipoMapaCodigo || '').toLowerCase().trim();
-      const isMapaProcOuRetorno = tipoMapaOverlay === 'procedimento' || tipoMapaOverlay === 'retorno';
       const fotoIsRetorno = Boolean(f.isRetorno || tipoMapaOverlay === 'retorno');
+      const isFotoAvaliacao = ehFotoAvaliacaoPura(f);
 
-      // Se a visita for pura de avaliação (itens vazios), bloqueia estritamente fotos clínicas de procedimentos ou retorno
+      // Partição mutuamente exclusiva entre Visita de Avaliação (Visita 1) e Demais Visitas
       if (visita.isAvaliacaoVisita) {
-        const cat = String(f.categoria || '').toLowerCase().trim();
-        if (cat === 'antes' || cat === 'pos_imediato' || cat === 'depois' || isMapaProcOuRetorno || fotoIsRetorno) {
-          return;
-        }
+        if (!isFotoAvaliacao) return;
+      } else if (temVisitaAvaliacao && isFotoAvaliacao) {
+        return;
       }
-
-      const isFotoAvaliacao =
-        !isMapaProcOuRetorno &&
-        !fotoIsRetorno &&
-        (f.categoria === 'avaliacao' ||
-          (String(f.tipoFotoCodigo || '').toUpperCase() === 'AVALIACAO' && f.categoria !== 'mapa') ||
-          Boolean(f.isAvaliacao));
 
       const isDataOuAvaliacaoMatch =
         matchesVisit(f) ||
@@ -166,7 +173,7 @@ function PlanoVisitaGaleria({
     });
 
     return Array.from(map.values());
-  }, [visita.itens, visita.data, visita.isRetornoVisita, visita.isAvaliacaoVisita, visita.agendaId, fotosPorPlanejamentoItemId, fotosDoPlano]);
+  }, [visita.itens, visita.data, visita.isRetornoVisita, visita.isAvaliacaoVisita, visita.agendaId, fotosPorPlanejamentoItemId, fotosDoPlano, temVisitaAvaliacao]);
 
   // Agrupamento estrito por categoria clínica em prateleiras horizontais separadas
   const categoriasOrganizadas = useMemo(() => {
@@ -177,21 +184,25 @@ function PlanoVisitaGaleria({
       mapa_retorno: [],
       pos_imediato: [],
       depois: [],
+      produto_etiqueta: [],
       avaliacao: [],
       outro: [],
     };
 
     fotos.forEach((f) => {
       const cat = String(f.categoria || '').toLowerCase().trim();
-      const cod = String(f.tipoFotoCodigo || '').toUpperCase().trim();
+      const cod = String(f.tipoFotoCodigo || f.tipo_foto_codigo || '').toUpperCase().trim();
       const leg = String(f.legenda || '').toLowerCase();
-      const isRetornoOverlay = String(f.mapaOverlay?.tipoMapaCodigo || '').toLowerCase() === 'retorno';
+      const tipoMapaOverlay = String(f.mapaOverlay?.tipoMapaCodigo || '').toLowerCase().trim();
+      const isRetornoOverlay = tipoMapaOverlay === 'retorno';
       const isRetornoMapa = isRetornoOverlay || leg.includes('mapa de retorno');
-      const isAv = cat === 'avaliacao' || cod === 'AVALIACAO' || Boolean(f.isAvaliacao);
+      const isAv = cat === 'avaliacao' || cod === 'AVALIACAO' || Boolean(f.isAvaliacao) || tipoMapaOverlay === 'avaliacao';
 
       if (isRetornoMapa) grupos.mapa_retorno.push(f);
+      else if (cod === 'PRODUTO_ETIQUETA' || cat === 'produto_etiqueta' || leg.includes('[produto_etiqueta]') || leg.includes('[produto-etiqueta]')) grupos.produto_etiqueta.push(f);
+      else if (leg.includes('[outro]')) grupos.outro.push(f);
       else if (cod === 'POS_IMEDIATO' || cat === 'pos_imediato' || leg.includes('[pos_imediato]') || leg.includes('[pos-imediato]')) grupos.pos_imediato.push(f);
-      else if (cat === 'mapa' || cod === 'MAPA') grupos.mapa.push(f);
+      else if (cat === 'mapa' || cod === 'MAPA' || tipoMapaOverlay === 'procedimento') grupos.mapa.push(f);
       else if (cat === 'depois' || cod === 'DEPOIS' || leg.includes('[depois]')) grupos.depois.push(f);
       else if (cat === 'antes' || cod === 'ANTES' || leg.includes('[antes]')) grupos.antes.push(f);
       else if (isAv) grupos.avaliacao.push(f);
@@ -199,16 +210,23 @@ function PlanoVisitaGaleria({
     });
 
     // Deduplicação inteligente de fotos de avaliação:
-    // Se houver múltiplas fotos apontando para o mesmo mapaId ou rascunhos acumulados na mesma sessão/data,
-    // preserva a versão mais recente de cada ângulo (ex: frontal e perfil separados).
+    // Espelha o consolidado do plano: só deduplica por (mapaId + ângulo) fotos com mapaId;
+    // fotos soltas sem mapaId permanecem todas preservadas (únicas por id).
     let fotosAvaliacao = grupos.avaliacao;
     if (fotosAvaliacao.length > 1) {
-      const porAngulo = new Map();
+      const porMapaAngulo = new Map();
+      const unicasSemMapa = new Map();
       fotosAvaliacao.forEach((f) => {
-        const angulo = f.anguloFotoCodigo || f.angulo || f.mapaOverlay?.anguloCodigo || 'frontal';
-        porAngulo.set(angulo, f);
+        const mapaId = f.mapaOverlay?.id || f.mapaOverlay?.mapaId || f.mapaId;
+        if (mapaId) {
+          const angulo = f.anguloFotoCodigo || f.angulo || f.mapaOverlay?.anguloCodigo || 'frontal';
+          porMapaAngulo.set(`${mapaId}_${angulo}`, f);
+        } else {
+          const key = String(f.id || f.fotoId || f.url);
+          if (!unicasSemMapa.has(key)) unicasSemMapa.set(key, f);
+        }
       });
-      fotosAvaliacao = Array.from(porAngulo.values());
+      fotosAvaliacao = [...porMapaAngulo.values(), ...unicasSemMapa.values()];
     }
 
     const ordem = [
@@ -217,6 +235,7 @@ function PlanoVisitaGaleria({
       { key: 'mapa_retorno', label: 'Mapa de Retorno' },
       { key: 'pos_imediato', label: isVisitaRetorno ? 'Pós-Imediato (Retoque)' : 'Pós-Imediato' },
       { key: 'depois', label: isVisitaRetorno ? 'Resultado do Retorno' : 'Depois' },
+      { key: 'produto_etiqueta', label: 'Produto / Etiqueta' },
       { key: 'avaliacao', label: 'Avaliação' },
       { key: 'outro', label: 'Outros Registros' },
     ];
@@ -230,7 +249,8 @@ function PlanoVisitaGaleria({
       .filter((c) => c.fotos.length > 0);
   }, [fotos, visita.isRetornoVisita]);
 
-  if (!fotos || fotos.length === 0) return null;
+  const totalFotosVisiveis = categoriasOrganizadas.reduce((acc, c) => acc + c.fotos.length, 0);
+  if (totalFotosVisiveis === 0) return null;
 
   return (
     <div className="mt-2.5 pt-2.5 border-t border-slate-100 space-y-2">
@@ -242,7 +262,7 @@ function PlanoVisitaGaleria({
             Fotos desta Visita
           </span>
           <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-            {fotos.length} {fotos.length === 1 ? 'foto' : 'fotos'}
+            {totalFotosVisiveis} {totalFotosVisiveis === 1 ? 'foto' : 'fotos'}
           </span>
         </div>
 
@@ -620,13 +640,7 @@ export function PlanoVisitasTimeline({
     });
 
     // SÍNTESE DA VISITA DE AVALIAÇÃO CLÍNICA (quando há fotos/mapas de avaliação vinculados ao plano)
-    const fotosDeAvaliacao = (fotosDoPlano || []).filter((f) => {
-      const cat = String(f.categoria || '').toLowerCase().trim();
-      const cod = String(f.tipoFotoCodigo || '').toUpperCase().trim();
-      const tipoMapa = String(f.mapaOverlay?.tipoMapaCodigo || '').toLowerCase().trim();
-      if (f.isRetorno || tipoMapa === 'retorno' || tipoMapa === 'procedimento') return false;
-      return cat === 'avaliacao' || cod === 'AVALIACAO' || Boolean(f.isAvaliacao) || tipoMapa === 'avaliacao';
-    });
+    const fotosDeAvaliacao = (fotosDoPlano || []).filter((f) => ehFotoAvaliacaoPura(f));
 
     if (fotosDeAvaliacao.length > 0) {
       let dataAvaliacao = null;
@@ -671,6 +685,11 @@ export function PlanoVisitasTimeline({
     });
     return { poolSemData: semData, visitasAgrupadas: visitas };
   }, [itens, fotosDoPlano, fotosPorPlanejamentoItemId, plano, fuso, hojeIso, procedimentosFeitos]);
+
+  const temVisitaAvaliacao = useMemo(
+    () => visitasAgrupadas.some((v) => v.isAvaliacaoVisita),
+    [visitasAgrupadas],
+  );
 
   // Tempo total e valor do pool sem data
   const duracaoSemData = useMemo(() => {
@@ -927,6 +946,7 @@ export function PlanoVisitasTimeline({
                       pacienteId={pacienteId}
                       fotosDoPlano={fotosDoPlano}
                       fotosPorPlanejamentoItemId={fotosPorPlanejamentoItemId}
+                      temVisitaAvaliacao={temVisitaAvaliacao}
                       onSelectFoto={(f, fotosVisita) => setLightboxData({ foto: f, fotos: fotosVisita })}
                     />
                   </div>
