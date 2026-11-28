@@ -33,6 +33,7 @@ import {
 import { ProcedimentoSearchInput } from '../agenda/ProcedimentoSearchInput.jsx';
 import { ConfirmarExclusaoProcedimentoModal } from './mapeamento/ConfirmarExclusaoProcedimentoModal.jsx';
 import { ehLinhaConsultaSemCatalogo, ehRotuloDeTela } from '../consulta/consultaServidor.js';
+import { CONSULTA_PHOTO_MAX, formatarContadorFotosConsulta } from '../../constants/fotosConsulta.js';
 import { useProcedimentosOptions } from '../../hooks/useProcedimentosOptions';
 import { TermoVisualizacao } from '../termos/TermoVisualizacao';
 import { resolveApiUrl } from '../../config/apiEnv';
@@ -2055,7 +2056,7 @@ export function Step4Procedimento({
   observacoesExecucao = '',
   setObservacoesExecucao = () => { },
   procedureCapturedPhotos = [],
-  procedurePhotoMax = 30,
+  procedurePhotoMax = CONSULTA_PHOTO_MAX,
   onProcedureUploadFiles,
   onProcedureRemovePhoto,
   step4Errors = {},
@@ -3096,9 +3097,20 @@ export function Step4Procedimento({
       <div className="mb-4 flex items-center justify-between gap-2 border-b border-[#e2e8f0] pb-2">
         <h4 className="text-[15px] font-bold text-[#0f172a]">Fotos e Mapa</h4>
         <div className="flex flex-col items-end gap-1">
-          <span className="text-[12px] font-semibold text-[#64748b]">
-            {photos.length}/{procedurePhotoMax}
-          </span>
+          {(() => {
+            const contadorFotos = formatarContadorFotosConsulta(photos.length, procedurePhotoMax);
+            return (
+              <span
+                className={
+                  contadorFotos.pertoDoLimite
+                    ? 'text-[12px] font-bold text-amber-600'
+                    : 'text-[12px] font-semibold text-[#64748b]'
+                }
+              >
+                {contadorFotos.texto}
+              </span>
+            );
+          })()}
           <span className="text-[10px] text-[#94a3b8] italic">
             Câmera flutuante adicionará em: <strong className="font-semibold text-[#0f172a]">
               {GALERIA_CATEGORIA_LABELS[fotoCategoria] || GALERIA_CATEGORIA_LABELS.antes}

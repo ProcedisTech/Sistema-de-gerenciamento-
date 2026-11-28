@@ -5,6 +5,8 @@ import { mapLocalPontoToApi } from './procedimentoMapaPayload.js';
 import { getVistaLabel } from '../constants/vistasMapaAplicacao.js';
 import { corParaProcedimento, MAPEAMENTO_PALETA_CORES } from '../constants/mapeamentoPaletaCores.js';
 import { ehLinhaConsultaSemCatalogo } from '../components/consulta/consultaServidor.js';
+import { convertToWebP } from './imageUtils.js';
+import { CONSULTA_PHOTO_MAX_SIDE_PX, CONSULTA_PHOTO_WEBP_QUALITY } from '../constants/fotosConsulta.js';
 
 function mapApiErrorMessage(e) {
   const msg = String(e?.message || '');
@@ -69,7 +71,8 @@ async function uploadModeloFoto({
   if (agendaId && /^[0-9a-f-]{36}$/i.test(String(agendaId))) {
     opts.agendaId = String(agendaId);
   }
-  const res = await pacientesGaleriaApi.upload(pacienteId, file, opts);
+  const arquivo = await convertToWebP(file, CONSULTA_PHOTO_WEBP_QUALITY, CONSULTA_PHOTO_MAX_SIDE_PX);
+  const res = await pacientesGaleriaApi.upload(pacienteId, arquivo, opts);
   return (
     res?.id ??
     res?.pacienteGaleriaFotoId ??

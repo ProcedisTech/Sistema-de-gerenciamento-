@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { corParaProcedimento } from '../../constants/mapeamentoPaletaCores.js';
 import { ehLinhaConsultaSemCatalogo } from '../consulta/consultaServidor.js';
+import { CONSULTA_PHOTO_MAX } from '../../constants/fotosConsulta.js';
 
 /** Formato antigo do horário de início no sessionStorage (com o CPF do paciente na chave): só para remover. */
 const PREFIXO_HORARIO_ANTIGO = 'procedis_start_time_';
@@ -242,7 +243,7 @@ export const useJourneyState = () => {
   }, [activeProcedureIndex]);
 
   // ============ FOTOS ============
-  const EVALUATION_PHOTO_MAX = 30;
+  const EVALUATION_PHOTO_MAX = CONSULTA_PHOTO_MAX;
   const [evaluationCapturedPhotos, setEvaluationCapturedPhotos] = useState([]);
   const [evaluationSelectedPhotoIndex, setEvaluationSelectedPhotoIndex] = useState(null);
   const [evaluationAnnotatedPhotoUrl, setEvaluationAnnotatedPhotoUrl] = useState(null);

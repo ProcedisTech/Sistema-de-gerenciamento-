@@ -14,6 +14,7 @@ import { VistaAtivaHeader, VistaChipsBar } from '../journey/mapeamento/VistaChip
 import { ZoomableGalleryLightbox } from '../patients/ZoomableGalleryLightbox.jsx';
 import { formatarInstante } from '../../utils/datasClinica.js';
 import { useFusoClinica } from '../hooks/useFusoClinica.js';
+import { CONSULTA_PHOTO_MAX, formatarContadorFotosConsulta } from '../../constants/fotosConsulta.js';
 
 let retornoProcSeq = 0;
 
@@ -66,7 +67,7 @@ export function ConsultaRetornoFlow({
   houveRetoque = false,
   setHouveRetoque,
   evaluationCapturedPhotos = [],
-  evaluationPhotoMax = 30,
+  evaluationPhotoMax = CONSULTA_PHOTO_MAX,
   onEvaluationUploadFiles,
   onEvaluationRemovePhoto,
   procedureCapturedPhotos = [],
@@ -784,9 +785,20 @@ export function ConsultaRetornoFlow({
                 <h4 className="text-[15px] font-bold text-[#0f172a]">Foto do resultado</h4>
                 <p className="text-[12px] text-[#64748b]">Fotos do resultado final desta consulta de retorno</p>
               </div>
-              <span className="text-[12px] font-semibold text-[#64748b]">
-                {photos.length}/{evaluationPhotoMax}
-              </span>
+              {(() => {
+                const contadorFotos = formatarContadorFotosConsulta(photos.length, evaluationPhotoMax);
+                return (
+                  <span
+                    className={
+                      contadorFotos.pertoDoLimite
+                        ? 'text-[12px] font-bold text-amber-600'
+                        : 'text-[12px] font-semibold text-[#64748b]'
+                    }
+                  >
+                    {contadorFotos.texto}
+                  </span>
+                );
+              })()}
             </div>
 
             <input
@@ -802,7 +814,7 @@ export function ConsultaRetornoFlow({
               {photos.map((ph, idx) => (
                 <div key={ph.url ? `${ph.url}_${idx}` : idx} className="min-w-0">
                   <div className="group relative aspect-square overflow-hidden rounded-xl bg-[#f1f5f9]">
-                    <img src={ph.url} alt="" className="h-full w-full object-cover" />
+                    <img src={ph.url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                     <button
                       type="button"
                       onClick={() => onEvaluationRemovePhoto?.(idx)}
@@ -902,7 +914,7 @@ export function ConsultaRetornoFlow({
                         const globalIdx = procedurePhotos.indexOf(ph);
                         return (
                           <div key={ph.url} className="group relative h-20 w-20 overflow-hidden rounded-xl border border-[#cbd5e1] bg-[#f1f5f9]">
-                            <img src={ph.url} alt="" className="h-full w-full object-cover" />
+                            <img src={ph.url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                             <button
                               type="button"
                               onClick={() => onProcedureRemovePhoto?.(globalIdx)}
@@ -968,7 +980,7 @@ export function ConsultaRetornoFlow({
                         const globalIdx = procedurePhotos.indexOf(ph);
                         return (
                           <div key={ph.url} className="group relative h-20 w-20 overflow-hidden rounded-xl border border-[#cbd5e1] bg-[#f1f5f9]">
-                            <img src={ph.url} alt="" className="h-full w-full object-cover" />
+                            <img src={ph.url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                             <button
                               type="button"
                               onClick={() => onProcedureRemovePhoto?.(globalIdx)}

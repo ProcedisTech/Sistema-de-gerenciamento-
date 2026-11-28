@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { generateJourneyId } from '../utils';
 import { GALERIA_CATEGORIA } from '../../utils/pacienteGaleria.js';
+import {
+  CONSULTA_PHOTO_MAX,
+  CONSULTA_PHOTO_MAX_SIDE_PX,
+  isImageFile,
+} from '../../constants/fotosConsulta.js';
 
 const STEP4_FOTO_CATEGORIAS = new Set([
   GALERIA_CATEGORIA.ANTES,
@@ -23,6 +28,7 @@ export function useProcedureCamera({
   cpf,
   setPatients,
   isProcedimentoMode,
+  onLimitWarning = null,
 }) {
   const [photoModalOpen, setPhotoModalOpen] = useState(false);
   const [cameraError, setCameraError] = useState('');
@@ -35,7 +41,7 @@ export function useProcedureCamera({
   const [videoReady, setVideoReady] = useState(false);
   const [preferredFacing, setPreferredFacing] = useState('environment');
 
-  const EVALUATION_PHOTO_MAX = 30;
+  const EVALUATION_PHOTO_MAX = CONSULTA_PHOTO_MAX;
   const [evaluationCapturedPhotos, setEvaluationCapturedPhotos] = useState([]);
   const [procedureCapturedPhotos, setProcedureCapturedPhotos] = useState([]);
   /** 'antes' | 'depois' | 'mapa' — alinhado ao seletor do Step 4 e à câmera flutuante. */
@@ -45,6 +51,24 @@ export function useProcedureCamera({
 
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const onLimitWarningRef = useRef(onLimitWarning);
+  useEffect(() => {
+    onLimitWarningRef.current = onLimitWarning;
+  }, [onLimitWarning]);
+
+  const evaluationPhotosCountRef = useRef(0);
+  const procedurePhotosCountRef = useRef(0);
+  useEffect(() => {
+    evaluationPhotosCountRef.current = evaluationCapturedPhotos.length;
+  }, [evaluationCapturedPhotos.length]);
+  useEffect(() => {
+    procedurePhotosCountRef.current = procedureCapturedPhotos.length;
+  }, [procedureCapturedPhotos.length]);
+
+  const avisarLimite = useCallback((msg) => {
+    setCameraError(msg);
+    onLimitWarningRef.current?.(msg);
+  }, []);
 
   const revokePreviewUrl = (url) => {
     if (!url) return;
@@ -56,6 +80,7 @@ export function useProcedureCamera({
   };
 
   const resetProcedureCapturedPhotos = useCallback(() => {
+    procedurePhotosCountRef.current = 0;
     setProcedureCapturedPhotos((prev) => {
       const oldUrls = (prev || []).map(p => p.url).filter(Boolean);
       if (oldUrls.length > 0) {
@@ -70,6 +95,7 @@ export function useProcedureCamera({
   }, []);
 
   const resetEvaluationPhotos = useCallback(() => {
+    evaluationPhotosCountRef.current = 0;
     setEvaluationCapturedPhotos((prev) => {
       const oldUrls = (prev || []).map(p => p.url).filter(Boolean);
       if (oldUrls.length > 0) {
@@ -148,7 +174,7 @@ export function useProcedureCamera({
     const count =
       isProcedimentoMode ? procedureCapturedPhotos.length : evaluationCapturedPhotos.length;
     if (count >= EVALUATION_PHOTO_MAX) {
-      setCameraError(`Limite de ${EVALUATION_PHOTO_MAX} fotos atingido.`);
+      avisarLimite(`Limite de ${EVALUATION_PHOTO_MAX} fotos atingido.`);
       return;
     }
     if (!journeyId) setJourneyId(generateJourneyId());
@@ -179,8 +205,12 @@ export function useProcedureCamera({
     if (!videoEl || !videoReady) return;
 
     const canvas = document.createElement('canvas');
-    const width = videoEl.videoWidth || 640;
-    const height = videoEl.videoHeight || 480;
+    const rawWidth = videoEl.videoWidth || 640;
+    const rawHeight = videoEl.videoHeight || 480;
+    const maxEdge = Math.max(rawWidth, rawHeight);
+    const scale = maxEdge > CONSULTA_PHOTO_MAX_SIDE_PX ? CONSULTA_PHOTO_MAX_SIDE_PX / maxEdge : 1;
+    const width = Math.max(1, Math.round(rawWidth * scale));
+    const height = Math.max(1, Math.round(rawHeight * scale));
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d');
@@ -189,6 +219,8 @@ export function useProcedureCamera({
     ctx.drawImage(videoEl, 0, 0, width, height);
 
     const blob = await new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.92));
+    canvas.width = 0;
+    canvas.height = 0;
     if (!blob) return;
 
     revokePreviewUrl(photoPreviewUrl);
@@ -202,7 +234,7 @@ export function useProcedureCamera({
 
     if (isProcedimentoMode) {
       if (procedureCapturedPhotos.length >= EVALUATION_PHOTO_MAX) {
-        setCameraError(`Limite de ${EVALUATION_PHOTO_MAX} fotos atingido.`);
+        avisarLimite(`Limite de ${EVALUATION_PHOTO_MAX} fotos atingido.`);
         return;
       }
 
@@ -216,6 +248,7 @@ export function useProcedureCamera({
 
       const newEntry = { url: photoPreviewUrl, blob: photoPreviewBlob, meta };
       const newPhotos = [...procedureCapturedPhotos, newEntry];
+      procedurePhotosCountRef.current = newPhotos.length;
 
       setAnamnesePhotoUrl(photoPreviewUrl);
       setAnamnesePhotoBlob(photoPreviewBlob);
@@ -232,7 +265,7 @@ export function useProcedureCamera({
     }
 
     if (evaluationCapturedPhotos.length >= EVALUATION_PHOTO_MAX) {
-      setCameraError(`Limite de ${EVALUATION_PHOTO_MAX} fotos atingido.`);
+      avisarLimite(`Limite de ${EVALUATION_PHOTO_MAX} fotos atingido.`);
       return;
     }
 
@@ -245,6 +278,7 @@ export function useProcedureCamera({
     const newEntry = { url: photoPreviewUrl, blob: photoPreviewBlob, meta };
     const newPhotos = [...evaluationCapturedPhotos, newEntry];
     const newSelectedIdx = newPhotos.length - 1;
+    evaluationPhotosCountRef.current = newPhotos.length;
 
     setAnamnesePhotoUrl(photoPreviewUrl);
     setAnamnesePhotoBlob(photoPreviewBlob);
@@ -278,31 +312,31 @@ export function useProcedureCamera({
   };
 
   const uploadPhotoFiles = (fileList) => {
-    const files = Array.from(fileList || []).filter((f) => f && String(f.type || '').startsWith('image/'));
+    const files = Array.from(fileList || []).filter(isImageFile);
     if (!files.length) return;
 
-    const remaining = Math.max(0, EVALUATION_PHOTO_MAX - evaluationCapturedPhotos.length);
+    const currentCount = Math.max(evaluationCapturedPhotos.length, evaluationPhotosCountRef.current);
+    const remaining = Math.max(0, EVALUATION_PHOTO_MAX - currentCount);
     if (remaining <= 0) {
-      setCameraError(`Limite de ${EVALUATION_PHOTO_MAX} fotos atingido.`);
+      avisarLimite(`Limite de ${EVALUATION_PHOTO_MAX} fotos atingido.`);
       return;
     }
 
     const slice = files.slice(0, remaining);
     const nowIso = new Date().toISOString();
-    const nextPhotos = [
-      ...evaluationCapturedPhotos,
-      ...slice.map((file) => ({
-        url: URL.createObjectURL(file),
-        blob: file,
-        meta: {
-          journeyId: journeyId || generateJourneyId(),
-          capturedAt: nowIso,
-          stepCaptured: currentStep,
-          source: 'upload',
-          fileName: file.name,
-        },
-      })),
-    ];
+    const newEntries = slice.map((file) => ({
+      url: URL.createObjectURL(file),
+      blob: file,
+      meta: {
+        journeyId: journeyId || generateJourneyId(),
+        capturedAt: nowIso,
+        stepCaptured: currentStep,
+        source: 'upload',
+        fileName: file.name,
+      },
+    }));
+    const nextPhotos = [...evaluationCapturedPhotos, ...newEntries].slice(0, EVALUATION_PHOTO_MAX);
+    evaluationPhotosCountRef.current = nextPhotos.length;
 
     const newSelectedIdx = nextPhotos.length - 1;
     setEvaluationCapturedPhotos(nextPhotos);
@@ -329,48 +363,46 @@ export function useProcedureCamera({
     }
 
     if (slice.length < files.length) {
-      setCameraError(`Foram adicionadas ${slice.length} fotos. Limite de ${EVALUATION_PHOTO_MAX} atingido.`);
+      avisarLimite(`Foram adicionadas ${slice.length} fotos. Limite de ${EVALUATION_PHOTO_MAX} atingido.`);
     } else {
       setCameraError('');
     }
   };
 
   const uploadProcedureFiles = (fileList, categoria = 'antes') => {
-    const files = Array.from(fileList || []).filter((f) => f && String(f.type || '').startsWith('image/'));
+    const files = Array.from(fileList || []).filter(isImageFile);
     if (!files.length) return;
 
     const cat = normalizeStep4FotoCategoria(categoria);
+    const remaining = Math.max(0, EVALUATION_PHOTO_MAX - procedurePhotosCountRef.current);
+    if (remaining <= 0) {
+      avisarLimite(`Limite de ${EVALUATION_PHOTO_MAX} fotos atingido.`);
+      return;
+    }
 
-    setProcedureCapturedPhotos((prev) => {
-      const remaining = Math.max(0, EVALUATION_PHOTO_MAX - prev.length);
-      if (remaining <= 0) {
-        setCameraError(`Limite de ${EVALUATION_PHOTO_MAX} fotos atingido.`);
-        return prev;
-      }
-      const slice = files.slice(0, remaining);
-      const nowIso = new Date().toISOString();
-      const nextPhotos = [
-        ...prev,
-        ...slice.map((file) => ({
-          url: URL.createObjectURL(file),
-          blob: file,
-          meta: {
-            journeyId: journeyId || generateJourneyId(),
-            capturedAt: nowIso,
-            stepCaptured: 4,
-            source: 'upload',
-            fileName: file.name,
-            categoria: cat,
-          },
-        })),
-      ];
-      if (slice.length < files.length) {
-        setCameraError(`Foram adicionadas ${slice.length} fotos. Limite de ${EVALUATION_PHOTO_MAX} atingido.`);
-      } else {
-        setCameraError('');
-      }
-      return nextPhotos;
-    });
+    const slice = files.slice(0, remaining);
+    const nowIso = new Date().toISOString();
+    const newEntries = slice.map((file) => ({
+      url: URL.createObjectURL(file),
+      blob: file,
+      meta: {
+        journeyId: journeyId || generateJourneyId(),
+        capturedAt: nowIso,
+        stepCaptured: 4,
+        source: 'upload',
+        fileName: file.name,
+        categoria: cat,
+      },
+    }));
+    procedurePhotosCountRef.current += newEntries.length;
+
+    setProcedureCapturedPhotos((prev) => [...prev, ...newEntries].slice(0, EVALUATION_PHOTO_MAX));
+
+    if (slice.length < files.length) {
+      avisarLimite(`Foram adicionadas ${slice.length} fotos. Limite de ${EVALUATION_PHOTO_MAX} atingido.`);
+    } else {
+      setCameraError('');
+    }
   };
 
   const removeProcedurePhoto = useCallback((idx) => {
@@ -382,7 +414,9 @@ export function useProcedureCamera({
       } catch {
         /* ignore */
       }
-      return prev.filter((_, i) => i !== idx);
+      const next = prev.filter((_, i) => i !== idx);
+      procedurePhotosCountRef.current = next.length;
+      return next;
     });
   }, []);
 
@@ -398,6 +432,7 @@ export function useProcedureCamera({
           /* ignore */
         }
         nextSnapshot = prev.filter((_, i) => i !== idx);
+        evaluationPhotosCountRef.current = nextSnapshot.length;
         return nextSnapshot;
       });
 
