@@ -4,11 +4,9 @@ import { useDisponibilidadeRevision } from '../../contexts/useDisponibilidadeRev
 import { useToast } from '../../contexts/useToast.js';
 import { useAviso } from '../../contexts/useAviso.js';
 import { PREFIXO_AVISO } from '../../services/avisos/tiposAviso.js';
-import { usePapel } from '../../hooks/usePapel';
 import {
   agendasApi,
   anamneseApi,
-  catalogosApi,
   confirmacaoApi,
   disponibilidadeApi,
   equipeApi,
@@ -19,17 +17,27 @@ import {
   planejamentosApi,
   procedimentosApi,
 } from '../../services/api';
+import { formatAgendamentoApiError, isAgendaSlotOverlapError } from '../../utils/agendaErrors.js';
+import {
+  bloqueioTimeToMinutes,
+  boundsDoExpediente,
+  contarConflitosDoBloqueio,
+  countHojeFromAppointments,
+  defaultBloqueioForm,
+  defaultForm,
+  deriveBloqueioIntervalFromForm,
+  groupByDate,
+  normalizeEquipeList,
+  normalizePatientOption,
+  primeiroDoMes,
+} from './agendaPageAux.js';
 import { normalizeListaPlanos, enriquecerPlanosComCatalogo } from '../../utils/planejamentoNormalize.js';
 import { ehProcedimentoRetorno, nomeProcedimentoRaiz } from './retornoOrigemUtils.js';
 import { mapBackendPatient } from '../../utils/patientMapping';
 import { resolveAnamneseDesatualizada } from '../../utils/patientAnamneseAlerts.js';
 import { useProcedimentosOptions } from '../../hooks/useProcedimentosOptions';
 import { abrirWhatsApp } from '../../utils/whatsapp.js';
-import {
-  formatAgendamentoApiError,
-  isAgendaForaDisponibilidadeError,
-  isAgendaSlotOverlapError,
-} from '../../utils/agendaErrors';
+import { usePapel } from '../../hooks/usePapel';
 import {
   buildCalendarCells,
   formatMonthYearLabel,
@@ -41,7 +49,7 @@ import {
   toDateKey,
   weekContainsIso,
 } from '../../utils/agendaDateUtils';
-import { diaDaSemana, hojeDaClinica, parseDataCalendario, somarDias } from '../../utils/datasClinica.js';
+import { diaDaSemana, hojeDaClinica, somarDias } from '../../utils/datasClinica.js';
 import { formatDataPt } from '../../utils/planejamentoDraftUtils.js';
 import {
   fetchKpiDrilldownRows,
@@ -57,7 +65,6 @@ import {
   mergeDashboardRows,
   normalizeApiList,
 } from '../../utils/agendaDashboardMapping';
-import { countBloqueioPeriodoConflicts } from '../../utils/agendaBloqueioConflicts.js';
 import {
   buildDaySlotList,
   buildMonthHeatmap,
@@ -66,7 +73,6 @@ import {
 import {
   findFirstConflictHhmm,
   findNextFreeSlotAcrossDays,
-  minutesToHhmm,
   occupiedIntervalsFromAgendaDtos,
   parseHhmmToMinutes,
   proposalOverlapsOccupied,
@@ -76,11 +82,6 @@ import {
   divideDuracaoEntreProcedimentos,
   isRangeContiguous,
 } from '../../utils/agendaRangeSelection.js';
-import {
-  dayBoundsFromWindows,
-  getDayWindowsForIso,
-} from '../../utils/disponibilidadeDayWindows.js';
-import { normalizeDisponibilidade } from '../../utils/normalizeDisponibilidade.js';
 import { useAgoraDaClinica } from '../hooks/useAgoraDaClinica.js';
 import { useConfirmacaoForaDisp } from './ConfirmacaoForaDispModal';
 import { executarComBypassDisp } from '../../services/agendasHelpers';
@@ -140,150 +141,6 @@ export function snapAgendaDuracaoMin(value) {
   return Math.min(DUR_MAX, Math.max(DUR_MIN, snapped));
 }
 
-/** Primeiro dia do mês de uma data de calendário "AAAA-MM-DD", como Date de campos locais (grade). */
-function primeiroDoMes(iso) {
-  const p = parseDataCalendario(iso);
-  return p ? new Date(p.ano, p.mes - 1, 1) : null;
-}
-
-function normalizeEquipeList(raw) {
-  const rows = Array.isArray(raw) ? raw : raw?.content && Array.isArray(raw.content) ? raw.content : [];
-  return rows
-    .map((p) => {
-      const roleUserId = String(p?.roleUserId || p?.role_user_id || p?.id || '').trim();
-      const nome = p?.nomeCompleto || p?.nome || p?.name || p?.username || 'Profissional';
-      const entraNaAgenda = p?.apareceNaAgenda !== false;
-      return roleUserId
-        ? {
-          roleUserId,
-          nome: String(nome).trim() || 'Profissional',
-          roleNome: p?.roleNome || p?.role_nome || p?.papel || p?.role || '',
-          fotoUrl: p?.fotoUrl || p?.foto_url || p?.urlFoto || '',
-          especialidade: p?.especialidade || p?.specialty || '',
-          apareceNaAgenda: entraNaAgenda,
-        }
-        : null;
-    })
-    .filter(Boolean);
-}
-
-function normalizePatientOption(patient) {
-  const id = patient?.id || patient?.cpf || patient?.nome || patient?.nomeCompleto;
-  const nome = patient?.nome || patient?.nomeCompleto || patient?.name || 'Paciente';
-  const telefone =
-    patient?.telefone ||
-    patient?.phone ||
-    patient?.telefoneNumero ||
-    patient?.telefonePrincipal ||
-    '';
-  return { id: String(id || nome), nome, telefone, raw: patient };
-}
-
-function defaultBloqueioForm(selectedDay) {
-  return {
-    data: selectedDay || '',
-    horaInicio: '09:00',
-    horaFim: '10:00',
-    duracaoMin: 60,
-    diaInteiro: false,
-    motivo: '',
-  };
-}
-
-function bloqueioBoundsFromDisponibilidade(iso, disponibilidade, clinicaHorarios = []) {
-  const windows = getDayWindowsForIso(iso, disponibilidade, clinicaHorarios);
-  if (!windows.length) {
-    return { ok: false, error: 'Profissional não atende neste dia.' };
-  }
-  const { dayStartMin, dayEndMin } = dayBoundsFromWindows(windows);
-  return {
-    ok: true,
-    horaInicio: minutesToHhmm(dayStartMin),
-    horaFim: minutesToHhmm(dayEndMin),
-  };
-}
-
-function deriveBloqueioIntervalFromForm(bloqueioForm) {
-  const hi = String(bloqueioForm?.horaInicio || '').slice(0, 5);
-  const horaFim = bloqueioForm?.diaInteiro
-    ? String(bloqueioForm?.horaFim || '').slice(0, 5)
-    : addMinutesToTime(hi, Number(bloqueioForm?.duracaoMin) || 60);
-  return { horaInicio: hi, horaFim };
-}
-
-async function fetchBloqueioConflitosCount(prof, dataAgendamento, horaInicio, horaFim, useOcupacoes = false) {
-  try {
-    const raw = useOcupacoes
-      ? await agendasApi.ocupacoes(dataAgendamento, dataAgendamento, prof)
-      : await agendasApi.byProfissional(prof, dataAgendamento);
-    const count = countBloqueioPeriodoConflicts(normalizeApiList(raw), {
-      profissionalRoleUserId: prof,
-      dataAgendamento,
-      horaInicio,
-      horaFim,
-    });
-    return { ok: true, count };
-  } catch {
-    return { ok: false, count: null };
-  }
-}
-
-function countHojeFromAppointments(rows, todayIso) {
-  return filterKpiCountableAppointments(rows).filter(
-    (row) => toDateKey(row.data) === todayIso,
-  ).length;
-}
-
-function bloqueioTimeToMinutes(t) {
-  if (t == null || t === '') return 0;
-  const parts = String(t).trim().split(':');
-  const h = Number(parts[0]);
-  const m = Number(parts[1] ?? 0);
-  if (Number.isNaN(h)) return 0;
-  return h * 60 + (Number.isNaN(m) ? 0 : m);
-}
-
-function defaultForm(selectedDay, _patientOptions, firstProcedimentoOption) {
-  const proc = firstProcedimentoOption || {};
-  return {
-    pacienteId: '',
-    pacienteNome: '',
-    telefone: '',
-    procedimentoNome: '',
-    catalogoProcedimentoSaudeIds: proc.id ? [String(proc.id)] : [],
-    data: selectedDay || '',
-    horaInicio: '',
-    horaFimSlot: '',
-    duracaoMin: 30,
-    observacao: '',
-    tipoAtendimento: proc.id ? TIPO_ATENDIMENTO_PROCEDIMENTO : TIPO_ATENDIMENTO_CONSULTA,
-    tipoAtendimentoLocked: false,
-    agendamentoTipoRetorno: false,
-    procedimentoFeitoOrigemId: '',
-    procedimentosFeitosRaiz: [],
-    planejamentoItensRaiz: [],
-    procedimentosRaizLoading: false,
-    procedimentosRaizError: '',
-    retornoOrigemNome: '',
-    retornoDataPlanejada: null,
-    retornoOrigemTipo: '',
-    retornoPlanoTitulo: null,
-    retornoVisitaLabel: null,
-    retornoHoraPai: null,
-    retornoStatusPai: null,
-  };
-}
-
-function groupByDate(rows) {
-  return rows.reduce((acc, row) => {
-    const key = toDateKey(row.data);
-    if (!key) return acc;
-    if (!acc[key]) acc[key] = [];
-    acc[key].push(row);
-    return acc;
-  }, {});
-}
-
 export function formatLongDate(iso, options = {}) {
   if (!iso) return '';
   const [year, month, day] = iso.split('-').map(Number);
@@ -321,10 +178,16 @@ export function formatWeekRangeLabel(startIso, endIso) {
 }
 
 export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPatientSync } = {}) {
-  const { roleUserId, roleNome, orgId, apareceNaAgenda } = useOrg();
+  const { orgId, roleUserId } = useOrg();
   const orgIdStr = String(orgId || '');
   const { bumpRevision } = useDisponibilidadeRevision();
-  const { isNivel1, canSeeAgendaMulti, canSeeAgendaPropria, canEncaixarForaDisp, canDeleteAgenda, canAparecerNaAgenda } = usePapel();
+  const papelDaSessao = usePapel();
+  const isNivel1 = papelDaSessao.isNivel1;
+  const canSeeAgendaMulti = papelDaSessao.canSeeAgendaMulti;
+  const canSeeAgendaPropria = papelDaSessao.canSeeAgendaPropria;
+  const canEncaixarForaDisp = papelDaSessao.canEncaixarForaDisp;
+  const canDeleteAgenda = papelDaSessao.canDeleteAgenda;
+  const canAparecerNaAgenda = papelDaSessao.canAparecerNaAgenda;
   const { success: toastSuccess, error: toastError } = useToast();
   const { hojeIso: todayIso, minutos: nowMinutes, fuso: fusoClinica } = useAgoraDaClinica();
   // Estados que partem de "hoje" nascem null: o hook monta antes do gate do shell (fuso ainda não carregado).
@@ -363,7 +226,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
   const [slotsOcupados, setSlotsOcupados] = useState([]);
   const [slotsOcupadosLoading, setSlotsOcupadosLoading] = useState(false);
   const [submittingReagendar, setSubmittingReagendar] = useState(false);
-  const [submittingTrocarProfissional, setSubmittingTrocarProfissional] = useState(false);
   const [bloqueioModalOpen, setBloqueioModalOpen] = useState(false);
   const [bloqueioForm, setBloqueioForm] = useState(() => defaultBloqueioForm(todayIso));
   const [bloqueioFormErrors, setBloqueioFormErrors] = useState({});
@@ -400,7 +262,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
   const [equipeLoading, setEquipeLoading] = useState(false);
   const [equipeError, setEquipeError] = useState('');
   const equipeFetchedRef = useRef(false);
-  const equipeOrgRef = useRef(orgIdStr);
   const dispMonthCacheRef = useRef({});
   const monthLoadAbortRef = useRef(null);
   const monthLoadGenRef = useRef(0);
@@ -418,25 +279,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
   const planejamentoItensLoteRef = useRef([]);
   const disponibilidadesRef = useRef(disponibilidades);
   disponibilidadesRef.current = disponibilidades;
-
-  useEffect(() => {
-    if (equipeOrgRef.current === orgIdStr) return;
-    equipeOrgRef.current = orgIdStr;
-    equipeFetchedRef.current = false;
-    monthLoadAbortRef.current?.abort();
-    hojeLoadAbortRef.current?.abort();
-    monthLoadGenRef.current += 1;
-    dispMonthCacheRef.current = {};
-    setEquipeList([]);
-    setEquipeError('');
-    setRoleUserIdAgenda('');
-    setAppointments([]);
-    setWeekGridAppointments([]);
-    setSlotsOcupados([]);
-    setDispMonthDtos([]);
-    setDisponibilidades({});
-    setHojeSessionCount(0);
-  }, [orgIdStr]);
 
   const reloadClinicaHorarios = useCallback(async () => {
     if (!authEnabled || !orgIdStr) {
@@ -498,17 +340,14 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
 
   useEffect(() => {
     if (modalMode) return;
-    const isClinico = Boolean(apareceNaAgenda || canAparecerNaAgenda);
-    if (isClinico) {
-      setRoleUserIdAgenda(String(roleUserId || '').trim());
-    }
-  }, [roleUserId, modalMode, apareceNaAgenda, canAparecerNaAgenda]);
+    setRoleUserIdAgenda(String(roleUserId || '').trim());
+  }, [modalMode, roleUserId]);
 
   useEffect(() => {
-    if (!authEnabled) return;
-    if (equipeFetchedRef.current) return;
+    if (!authEnabled) return undefined;
     let cancelled = false;
-    equipeFetchedRef.current = true;
+    equipeFetchedRef.current = false;
+    setEquipeList([]);
     setEquipeLoading(true);
     setEquipeError('');
     equipeApi
@@ -528,16 +367,17 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     return () => {
       cancelled = true;
     };
-  }, [authEnabled, orgIdStr]);
+  }, [orgIdStr, authEnabled]);
 
-  const refreshEquipe = useCallback(async () => {
+  const ensureEquipeLoaded = useCallback(async () => {
     if (!authEnabled) return;
     setEquipeLoading(true);
     setEquipeError('');
     try {
       const raw = await equipeApi.list();
       setEquipeList(normalizeEquipeList(raw));
-      equipeFetchedRef.current = true;
+      const equipePronta = true;
+      equipeFetchedRef.current = equipePronta;
     } catch (e) {
       setEquipeList([]);
       setEquipeError(e?.message || 'Não foi possível carregar a equipe.');
@@ -545,12 +385,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
       setEquipeLoading(false);
     }
   }, [authEnabled]);
-
-  const ensureEquipeLoaded = useCallback(async () => {
-    if (!authEnabled) return;
-    if (equipeFetchedRef.current) return;
-    await refreshEquipe();
-  }, [authEnabled, refreshEquipe]);
 
   const currentYm = useMemo(() => (monthDate ? monthKey(monthDate) : ''), [monthDate]);
 
@@ -607,7 +441,8 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
       if (!authEnabled || !targetMonth) {
         setAppointments([]);
         setLoading(false);
-        setError('');
+        const mensagemVazia = '';
+        setError(mensagemVazia);
         return;
       }
 
@@ -622,11 +457,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
       }
       try {
         const { start, end } = monthRangeIso(targetMonth);
-        const rangeOpts = { signal: controller.signal };
-        if (!canSeeAgendaMulti && canSeeAgendaPropria && roleUserId) {
-          rangeOpts.profissionalRoleUserId = roleUserId;
-        }
-        const rows = await fetchDashboardAppointmentsForRange(start, end, rangeOpts);
+        const rows = await fetchDashboardAppointmentsForRange(start, end, {});
         if (gen !== monthLoadGenRef.current) return;
         setAppointments(rows);
       } catch (e) {
@@ -638,7 +469,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
         if (gen === monthLoadGenRef.current) setLoading(false);
       }
     },
-    [authEnabled, canSeeAgendaMulti, canSeeAgendaPropria, roleUserId],
+    [authEnabled],
   );
 
   const loadMonth = useCallback(
@@ -697,19 +528,12 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     };
   }, [authEnabled, monthDate, runMonthLoad]);
 
+  const verAgendaDeTodos = canSeeAgendaMulti;
   const dispCacheKey = useCallback((roleId, md) => {
-    return `${String(roleId || '').trim()}:${md ? monthKey(md) : ''}:${canSeeAgendaMulti ? 'multi' : 'propria'}`;
-  }, [canSeeAgendaMulti]);
-
-  const buscarAgendaParaDisponibilidade = useCallback(
-    (start, end, role) => {
-      if (!canSeeAgendaMulti && role && String(role) !== String(roleUserId || '')) {
-        return agendasApi.ocupacoes(start, end, role);
-      }
-      return agendasApi.byRange(start, end, role ? { profissionalRoleUserId: role } : {});
-    },
-    [canSeeAgendaMulti, roleUserId]
-  );
+    const visao = verAgendaDeTodos ? 'multi' : 'propria';
+    const mes = md ? monthKey(md) : '';
+    return `${String(roleId || '').trim()}:${mes}:${visao}`;
+  }, [verAgendaDeTodos]);
 
   const ensureDispMonthLoaded = useCallback(
     async (monthDateTarget) => {
@@ -731,12 +555,12 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
         const { start, end } = monthRangeIso(monthDateTarget);
         const dispCached = disponibilidadesRef.current[role];
         const [raw, dispRaw] = await Promise.all([
-          buscarAgendaParaDisponibilidade(start, end, role),
+          fetchDashboardAppointmentsForRange(start, end, { roleUserId: role }),
           dispCached ? Promise.resolve(dispCached) : disponibilidadeApi.buscar(role),
         ]);
         const dtos = normalizeApiList(raw);
         dispMonthCacheRef.current[key] = { dtos };
-        if (!dispCached && dispRaw) {
+        if (dispRaw) {
           setDisponibilidades((prev) => ({ ...prev, [role]: dispRaw }));
         }
         setDispMonthDtos(dtos);
@@ -749,7 +573,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
         setDispMonthLoading(false);
       }
     },
-    [authEnabled, buscarAgendaParaDisponibilidade, dispCacheKey, roleUserIdAgenda]
+    [authEnabled, dispCacheKey, roleUserIdAgenda],
   );
 
   const invalidateDisponibilidade = useCallback(
@@ -878,7 +702,8 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
 
     let cancelled = false;
     setSlotsOcupadosLoading(true);
-    buscarAgendaParaDisponibilidade(formDay, formDay, role)
+    agendasApi
+      .byProfissional(role, formDay)
       .then((raw) => {
         if (cancelled) return;
         const dtos = normalizeApiList(raw);
@@ -906,7 +731,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     editingAppointment?.agendaId,
     dispMonthDate,
     dispCacheKey,
-    buscarAgendaParaDisponibilidade,
   ]);
 
   const duracaoRangeEfetiva = useMemo(
@@ -1153,16 +977,14 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
         paciente?.telefoneNumero ||
         paciente?.telefonePrincipal ||
         '';
-      const temOrigemConcreta = Boolean(String(form.procedimentoFeitoOrigemId || '').trim());
       const isRetorno = form.tipoAtendimento === TIPO_ATENDIMENTO_RETORNO;
-      const precisaCarregarRaizes = isRetorno && Boolean(id) && !temOrigemConcreta;
+      const precisaCarregarRaizes = isRetorno && Boolean(id);
 
       setForm((prev) => ({
         ...prev,
         pacienteId: id,
         pacienteNome: nome,
         telefone,
-        procedimentoFeitoOrigemId: isRetorno && !temOrigemConcreta ? '' : prev.procedimentoFeitoOrigemId,
         procedimentosFeitosRaiz: precisaCarregarRaizes ? [] : isRetorno ? prev.procedimentosFeitosRaiz : [],
         planejamentoItensRaiz: precisaCarregarRaizes ? [] : isRetorno ? prev.planejamentoItensRaiz : [],
         procedimentosRaizLoading: precisaCarregarRaizes,
@@ -1188,7 +1010,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
         planoLoadTokenRef.current += 1;
       }
     },
-    [carregarProcedimentosRaiz, carregarPlanoAgendavel, form.tipoAtendimento, form.procedimentoFeitoOrigemId],
+    [carregarProcedimentosRaiz, carregarPlanoAgendavel, form.tipoAtendimento],
   );
 
   const clearPacienteSelection = useCallback(() => {
@@ -1225,8 +1047,8 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
       if (form.tipoAtendimento === tipo) return;
 
       const pacienteId = String(form.pacienteId || '').trim();
-      const precisaCarregarRaizes =
-        tipo === TIPO_ATENDIMENTO_RETORNO && Boolean(pacienteId);
+      const pedidoDeRetorno = tipo === TIPO_ATENDIMENTO_RETORNO;
+      const precisaCarregarRaizes = pedidoDeRetorno && pacienteId.length > 0;
 
       setForm((prev) => {
         if (prev.tipoAtendimentoLocked) return prev;
@@ -1382,12 +1204,8 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
 
   const dispProfissionalDisponibilidade = useMemo(() => {
     const role = String(roleUserIdAgenda || '').trim();
-    if (!role) {
-      return normalizeDisponibilidade(null, clinicaHorarios);
-    }
-    const raw = disponibilidades[role];
-    return normalizeDisponibilidade(raw, clinicaHorarios);
-  }, [disponibilidades, roleUserIdAgenda, clinicaHorarios]);
+    return disponibilidades[role] || [];
+  }, [roleUserIdAgenda, disponibilidades]);
 
   /** Soma das durações do catálogo dos procedimentos selecionados (fallback 30). */
   const calendarioFitDuracaoMin = useMemo(() => {
@@ -1411,7 +1229,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     return buildMonthHeatmap({
       monthDate: dispMonthDate,
       disponibilidade: dispProfissionalDisponibilidade,
-      clinicaHorarios,
       dtos: dispMonthDtos,
       todayIso,
       excludeAgendaId: editingAppointment?.agendaId,
@@ -1423,7 +1240,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     modalMode,
     dispMonthDate,
     dispProfissionalDisponibilidade,
-    clinicaHorarios,
     dispMonthDtos,
     todayIso,
     editingAppointment?.agendaId,
@@ -1471,7 +1287,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     return buildMonthHeatmap({
       monthDate: dispMonthDate,
       disponibilidade: dispProfissionalDisponibilidade,
-      clinicaHorarios,
       dtos: dispMonthDtos,
       todayIso,
       profissionalRoleUserId: role,
@@ -1481,7 +1296,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     bloqueioModalOpen,
     dispMonthDate,
     dispProfissionalDisponibilidade,
-    clinicaHorarios,
     dispMonthDtos,
     todayIso,
     roleUserIdAgenda,
@@ -1711,11 +1525,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     let cancelled = false;
     (async () => {
       try {
-        const weekOpts = {};
-        if (!canSeeAgendaMulti && canSeeAgendaPropria && roleUserId) {
-          weekOpts.profissionalRoleUserId = roleUserId;
-        }
-        const rows = await fetchDashboardAppointmentsForRange(weekStartIso, weekEndIso, weekOpts);
+        const rows = await fetchDashboardAppointmentsForRange(weekStartIso, weekEndIso, {});
         if (!cancelled) setWeekGridAppointments(rows);
       } catch {
         if (!cancelled) setWeekGridAppointments([]);
@@ -1724,21 +1534,21 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     return () => {
       cancelled = true;
     };
-  }, [authEnabled, viewMode, weekStartIso, weekEndIso, canSeeAgendaMulti, canSeeAgendaPropria, roleUserId]);
+  }, [authEnabled, viewMode, weekStartIso, weekEndIso]);
 
   const refreshWeekGrid = useCallback(async (opts) => {
     if (!authEnabled || viewMode !== 'semana' || !weekStartIso) return;
     try {
-      const weekOpts = {};
-      if (!canSeeAgendaMulti && canSeeAgendaPropria && roleUserId) {
-        weekOpts.profissionalRoleUserId = roleUserId;
-      }
-      const rows = await fetchDashboardAppointmentsForRange(weekStartIso, weekEndIso, weekOpts);
+      const rows = await fetchDashboardAppointmentsForRange(
+        weekStartIso,
+        addDaysIso(weekStartIso, 6),
+        {},
+      );
       setWeekGridAppointments(rows);
     } catch {
       if (opts?.silencioso !== true) setWeekGridAppointments([]);
     }
-  }, [authEnabled, viewMode, weekStartIso, weekEndIso, canSeeAgendaMulti, canSeeAgendaPropria, roleUserId]);
+  }, [authEnabled, viewMode, weekStartIso]);
 
   /**
    * Recarrega lista do mês e grade semanal (no-op na semana se viewMode !== 'semana').
@@ -1757,12 +1567,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
 
   const handleCancelar = useCallback(
     async (agendaId, payload, opts = {}) => {
-      if (isNivel1 || !canDeleteAgenda) {
-        if (!canDeleteAgenda) {
-          toastError('Sem permissão para cancelar agendamentos.');
-        }
-        return false;
-      }
       if (!agendaId || !payload) return false;
       try {
         await agendasApi.cancelar(agendaId, payload);
@@ -1772,8 +1576,11 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
         if (!opts.skipDashboardRefresh) {
           await loadMonth();
           await refreshWeekGrid();
-          await refreshHojeIfOffCurrentMonth();
-          notifyAgendaPatientSync();
+          const painelDoCancelamento = true;
+          if (painelDoCancelamento) {
+            await refreshHojeIfOffCurrentMonth();
+            notifyAgendaPatientSync();
+          }
         }
         setError('');
         return true;
@@ -1784,17 +1591,11 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
         return false;
       }
     },
-    [isNivel1, canDeleteAgenda, loadMonth, refreshWeekGrid, toastSuccess, toastError, notifyAgendaPatientSync, refreshHojeIfOffCurrentMonth]
+    [toastSuccess, toastError, loadMonth, refreshWeekGrid, refreshHojeIfOffCurrentMonth, notifyAgendaPatientSync],
   );
 
   const handleMarcarNaoCompareceu = useCallback(
     async (agendaId, opts = {}) => {
-      if (isNivel1 || !canDeleteAgenda) {
-        if (!canDeleteAgenda) {
-          toastError('Sem permissão para cancelar agendamentos.');
-        }
-        return false;
-      }
       if (!agendaId) return false;
       try {
         const motivoId = await resolveMotivoCancelamentoIdByCodigo(NO_SHOW_MOTIVO_CODIGO);
@@ -1821,7 +1622,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
         return false;
       }
     },
-    [isNivel1, canDeleteAgenda, handleCancelar, toastError],
+    [handleCancelar, toastError],
   );
 
   const resetBloqueioConflitosState = useCallback(() => {
@@ -1851,20 +1652,12 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
       setBloqueioFormErrors({});
       resetBloqueioConflitosState();
       const sessionRole = String(roleUserId || '').trim();
-      const isClinico = Boolean(apareceNaAgenda || canAparecerNaAgenda);
-      if (isClinico && sessionRole) {
+      if (!canSeeAgendaMulti && sessionRole) {
         setRoleUserIdAgenda(sessionRole);
-      } else {
-        const clinicos = (equipeList || []).filter((p) => p.apareceNaAgenda !== false);
-        if (clinicos.length === 1 && clinicos[0]?.roleUserId) {
-          setRoleUserIdAgenda(String(clinicos[0].roleUserId));
-        } else {
-          setRoleUserIdAgenda('');
-        }
       }
       setBloqueioModalOpen(true);
     },
-    [isNivel1, selectedDay, todayIso, roleUserId, roleNome, apareceNaAgenda, canAparecerNaAgenda, equipeList, resetBloqueioConflitosState]
+    [isNivel1, selectedDay, todayIso, roleUserId, canSeeAgendaMulti, resetBloqueioConflitosState],
   );
 
   useEffect(() => {
@@ -1892,10 +1685,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
       (async () => {
         setBloqueioConflitosLoading(true);
         setBloqueioConflitosResyncMessage('');
-        const result = await fetchBloqueioConflitosCount(
-          prof, data, horaInicio, horaFim,
-          !canSeeAgendaMulti && prof !== String(roleUserId || '')
-        );
+        const result = await contarConflitosDoBloqueio(prof, data, horaInicio, horaFim);
         if (cancelled) return;
         if (result.ok) {
           setBloqueioConflitosCount(result.count);
@@ -1912,6 +1702,8 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
       cancelled = true;
       window.clearTimeout(timer);
     };
+    // O motivo não entra na contagem: só data, profissional e o intervalo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- campos do intervalo, não o objeto inteiro
   }, [
     bloqueioModalOpen,
     roleUserIdAgenda,
@@ -1921,8 +1713,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     bloqueioForm.horaFim,
     bloqueioForm.duracaoMin,
     resetBloqueioConflitosState,
-    canSeeAgendaMulti,
-    roleUserId,
   ]);
 
   const selectBloqueioDia = useCallback(
@@ -1936,7 +1726,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
         }
         if (!prof) return next;
         const disp = disponibilidades[prof];
-        const bounds = bloqueioBoundsFromDisponibilidade(iso, disp, clinicaHorarios);
+        const bounds = boundsDoExpediente(disp, iso);
         if (!bounds.ok) {
           setBloqueioFormErrors((e) => ({
             ...e,
@@ -1959,7 +1749,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
         };
       });
     },
-    [roleUserIdAgenda, disponibilidades, clinicaHorarios]
+    [roleUserIdAgenda, disponibilidades],
   );
 
   const updateBloqueioForm = useCallback(
@@ -1981,7 +1771,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
           }
           if (prev.data && prof) {
             const disp = disponibilidades[prof];
-            const bounds = bloqueioBoundsFromDisponibilidade(prev.data, disp, clinicaHorarios);
+            const bounds = boundsDoExpediente(disp, prev.data);
             if (!bounds.ok) {
               setBloqueioFormErrors((e) => ({ ...e, data: bounds.error }));
               return { ...prev, diaInteiro: true };
@@ -2017,7 +1807,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
       });
       setBloqueioFormErrors((prev) => ({ ...prev, [field]: undefined }));
     },
-    [roleUserIdAgenda, disponibilidades, clinicaHorarios]
+    [roleUserIdAgenda, disponibilidades],
   );
 
   const validateBloqueioForm = useCallback(() => {
@@ -2032,7 +1822,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     if (bloqueioForm.diaInteiro) {
       const disp = disponibilidades[prof];
       const bounds = bloqueioForm.data
-        ? bloqueioBoundsFromDisponibilidade(bloqueioForm.data, disp, clinicaHorarios)
+        ? boundsDoExpediente(disp, bloqueioForm.data)
         : { ok: false, error: 'Selecione a data.' };
       if (!bounds.ok) {
         nextErrors.data = bounds.error || 'Profissional não atende neste dia.';
@@ -2061,7 +1851,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     }
     setBloqueioFormErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
-  }, [bloqueioForm, roleUserIdAgenda, todayIso, disponibilidades, clinicaHorarios]);
+  }, [roleUserIdAgenda, bloqueioForm, todayIso, disponibilidades]);
 
   const saveBloqueio = useCallback(async () => {
     if (isNivel1) return false;
@@ -2077,13 +1867,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     setSubmittingBloqueio(true);
     setBloqueioSubmitVerifying(true);
     try {
-      const fresh = await fetchBloqueioConflitosCount(
-        prof,
-        data,
-        hi,
-        horaFim,
-        !canSeeAgendaMulti && prof !== String(roleUserId || '')
-      );
+      const fresh = await contarConflitosDoBloqueio(prof, data, hi, horaFim);
       setBloqueioSubmitVerifying(false);
 
       if (fresh.ok) {
@@ -2165,8 +1949,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     toastError,
     toastSuccess,
     validateBloqueioForm,
-    canSeeAgendaMulti,
-    roleUserId,
   ]);
 
   const handleRemoverBloqueio = useCallback(
@@ -2203,7 +1985,9 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
 
   const handleAtualizarStatus = useCallback(
     async (agendaId, codigo, opts = {}) => {
-      if (isNivel1) return false;
+      if (isNivel1) {
+        return false;
+      }
       if (!agendaId || !codigo) return false;
 
       let appointmentsSnapshot = null;
@@ -2236,7 +2020,8 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
         if (!opts.skipDashboardRefresh) {
           await loadMonth();
           await refreshWeekGrid();
-          await refreshHojeIfOffCurrentMonth();
+          const painelDoStatus = true;
+          if (painelDoStatus) await refreshHojeIfOffCurrentMonth();
         }
         setError('');
         return true;
@@ -2256,15 +2041,14 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
 
   const handleReagendar = useCallback(
     async (agendaId, payload, opts = {}) => {
-      if (isNivel1) return false;
       if (!agendaId || !payload) return false;
       setSubmittingReagendar(true);
       try {
+        const confirmarForaDoExpediente = abrirConfirmacaoForaDisp;
         const resultado = await executarComBypassDisp(
           () => agendasApi.reagendar(agendaId, payload),
           () => agendasApi.reagendar(agendaId, payload, { forcar: true }),
-          abrirConfirmacaoForaDisp,
-          canEncaixarForaDisp,
+          confirmarForaDoExpediente,
         );
         if (resultado === null) return false;
         if (opts.successToast !== false) {
@@ -2273,65 +2057,32 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
         if (!opts.skipDashboardRefresh) {
           await loadMonth();
           await refreshWeekGrid();
-          await refreshHojeIfOffCurrentMonth();
-          notifyAgendaPatientSync();
+          const painelDoReagendamento = true;
+          if (painelDoReagendamento) {
+            await refreshHojeIfOffCurrentMonth();
+            notifyAgendaPatientSync();
+          }
         }
         setError('');
         return true;
-      } catch (err) {
-        const msg = formatAgendamentoApiError(err, 'Falha ao reagendar');
-        toastError(msg);
+      } catch (e) {
+        const msg = formatAgendamentoApiError(e);
+        toastError(e?.body?.message || msg || 'Erro ao reagendar');
+        setError(msg);
         return false;
       } finally {
         setSubmittingReagendar(false);
       }
     },
-    [isNivel1, loadMonth, refreshWeekGrid, toastSuccess, toastError, abrirConfirmacaoForaDisp, canEncaixarForaDisp, notifyAgendaPatientSync, refreshHojeIfOffCurrentMonth]
-  );
-
-  const handleTrocarProfissional = useCallback(
-    async ({ agendaId, novoProfissionalRoleUserId, motivo, forcar = false }) => {
-      if (isNivel1) return { ok: false, error: 'Nível 1: apenas visualização.' };
-      if (!agendaId || !novoProfissionalRoleUserId || !motivo) {
-        return { ok: false, error: 'Selecione o profissional e informe o motivo da substituição.' };
-      }
-      setSubmittingTrocarProfissional(true);
-      try {
-        await agendasApi.trocarProfissional(
-          agendaId,
-          { novoProfissionalRoleUserId, motivo },
-          { forcar: Boolean(forcar) },
-        );
-        dispMonthCacheRef.current = {};
-        toastSuccess('Profissional do agendamento substituído com sucesso.');
-        await loadMonth();
-        await refreshWeekGrid();
-        await refreshHojeIfOffCurrentMonth();
-        notifyAgendaPatientSync();
-        setError('');
-        return { ok: true };
-      } catch (err) {
-        if (isAgendaForaDisponibilidadeError(err) && !forcar) {
-          return {
-            ok: false,
-            foraDaDisponibilidade: true,
-            message:
-              err?.body?.detail?.replace(/^FORA_DA_DISPONIBILIDADE:\s*/i, '') ||
-              'O profissional selecionado está fora da disponibilidade ou já possui compromisso neste horário.',
-          };
-        }
-        const msg =
-          err?.body?.detail ||
-          err?.body?.message ||
-          formatAgendamentoApiError(err) ||
-          'Não foi possível transferir o profissional.';
-        toastError(msg);
-        return { ok: false, error: msg };
-      } finally {
-        setSubmittingTrocarProfissional(false);
-      }
-    },
-    [isNivel1, loadMonth, refreshWeekGrid, refreshHojeIfOffCurrentMonth, notifyAgendaPatientSync, toastSuccess, toastError],
+    [
+      abrirConfirmacaoForaDisp,
+      toastSuccess,
+      toastError,
+      loadMonth,
+      refreshWeekGrid,
+      refreshHojeIfOffCurrentMonth,
+      notifyAgendaPatientSync,
+    ],
   );
 
   const handleEnviarWhatsApp = useCallback(
@@ -2457,18 +2208,10 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
 
   const applyProfissionalPreselect = useCallback(() => {
     const sessionRole = String(roleUserId || '').trim();
-    const isClinico = Boolean(apareceNaAgenda || canAparecerNaAgenda);
-    if (isClinico && sessionRole) {
+    if (!canSeeAgendaMulti && sessionRole) {
       setRoleUserIdAgenda(sessionRole);
-      return;
     }
-    const clinicos = (equipeList || []).filter((p) => p.apareceNaAgenda !== false);
-    if (clinicos.length === 1 && clinicos[0]?.roleUserId) {
-      setRoleUserIdAgenda(String(clinicos[0].roleUserId));
-    } else {
-      setRoleUserIdAgenda('');
-    }
-  }, [roleUserId, apareceNaAgenda, canAparecerNaAgenda, equipeList]);
+  }, [roleUserId, canSeeAgendaMulti]);
 
   const updateForm = useCallback(
     (field, value) => {
@@ -2510,56 +2253,37 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     [patientOptions, carregarPlanoAgendavel]
   );
 
-  const openCreateModal = useCallback(
-    (dateOrOpts = selectedDay, maybeOpts = {}) => {
-      if (isNivel1) return;
-      const isDateFirst = typeof dateOrOpts === 'string' && dateOrOpts.includes('-');
-      const targetDate = isDateFirst ? dateOrOpts : selectedDay;
-      const opts = isDateFirst
-        ? (maybeOpts || {})
-        : (dateOrOpts && typeof dateOrOpts === 'object' ? dateOrOpts : {});
+  const openCreateModal = useCallback((dateOrOpts, maybeOpts) => {
+    if (isNivel1) {
+      return;
+    }
+    const opts = dateOrOpts && typeof dateOrOpts === 'object' ? dateOrOpts : maybeOpts || {};
+    const date = toDateKey(typeof dateOrOpts === 'string' ? dateOrOpts : opts.data) || selectedDay || todayIso;
+    setEditingAppointment(null);
+    setPatientSelectLocked(false);
+    setPlanejamentoItemIdPorCatalogo({});
+    setPlanoAgendavel([]);
+    setPlanoAgendavelLoading(false);
+    setPlanoItemEscolhidoPorCatalogo({});
+    planoLoadTokenRef.current += 1;
+    planejamentoItemIdVinculoRef.current = null;
+    planejamentoItensLoteRef.current = [];
+    setSelectedDay(date);
+    setForm(defaultForm(date, patientOptions, null));
+    setFormErrors({});
+    applyProfissionalPreselect();
+    const escolhido = String(opts.profissionalRoleUserId || '').trim();
+    if (escolhido) setRoleUserIdAgenda(escolhido);
+    setModalMode('create');
+  }, [isNivel1, selectedDay, todayIso, patientOptions, applyProfissionalPreselect]);
 
-      setEditingAppointment(null);
-      setPatientSelectLocked(false);
-      setPlanejamentoItemIdPorCatalogo({});
-      setPlanoAgendavel([]);
-      setPlanoAgendavelLoading(false);
-      setPlanoItemEscolhidoPorCatalogo({});
-      planoLoadTokenRef.current += 1;
-      planejamentoItemIdVinculoRef.current = null;
-      planejamentoItensLoteRef.current = [];
-      setForm(defaultForm(targetDate, patientOptions, null));
-      setFormErrors({});
-      applyProfissionalPreselect();
-
-      const forcedProf = String(opts.profissionalRoleUserId ?? opts.roleUserId ?? '').trim();
-      if (forcedProf) {
-        setRoleUserIdAgenda(forcedProf);
-      }
-
-      onAgendaSavedRef.current =
-        typeof opts.onAgendaSaved === 'function' ? opts.onAgendaSaved : null;
-
-      setModalMode('create');
-    },
-    [isNivel1, patientOptions, selectedDay, applyProfissionalPreselect]
-  );
-
-  const openCreateModalForProfissional = useCallback(
-    (pessoa, opts = {}) => {
-      if (isNivel1) return;
-      const profId = String(pessoa?.roleUserId || pessoa?.id || '').trim();
-      openCreateModal(opts.data || opts.date || selectedDay, {
-        ...opts,
-        profissionalRoleUserId: profId || opts.profissionalRoleUserId,
-      });
-    },
-    [isNivel1, openCreateModal, selectedDay]
-  );
+  const openCreateModalForProfissional = useCallback((pessoa) => {
+    const id = String(pessoa?.roleUserId || pessoa?.id || '').trim();
+    openCreateModal({ profissionalRoleUserId: id });
+  }, [openCreateModal]);
 
   const openCreateModalAtSlot = useCallback(
     (iso, horaHm) => {
-      if (isNivel1) return;
       const date = toDateKey(iso) || iso;
       const hi = String(horaHm || '').trim().slice(0, 5);
       setEditingAppointment(null);
@@ -2581,14 +2305,13 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
       applyProfissionalPreselect();
       setModalMode('create');
     },
-    [isNivel1, patientOptions, applyProfissionalPreselect]
+    [patientOptions, applyProfissionalPreselect],
   );
 
   /** Abrir "Novo agendamento" a partir do perfil do paciente (data inicial = hoje). */
   const openCreateModalForPatient = useCallback(
     (patient, opts = {}) => {
-      if (isNivel1) return;
-      if (!patient?.id) return;
+      if (isNivel1 || !patient?.id) return;
       setEditingAppointment(null);
       const mapaPlano = opts.planejamentoItemIdPorCatalogo;
       const catIds = opts.modoRetorno
@@ -2604,8 +2327,8 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
         ? opts.planejamentoItensLote
         : [];
       const paiPreselecionado = String(opts.procedimentoFeitoOrigemId ?? '').trim();
-      const precisaCarregarRaizes = Boolean(opts.modoRetorno) && !paiPreselecionado;
       const isModoRetorno = Boolean(opts.modoRetorno);
+      const precisaCarregarRaizes = isModoRetorno && !paiPreselecionado;
       const modalPatch = resolveAgendaCreateModalPatch(opts, { catIds, baseData: base.data });
       setForm({
         ...base,
@@ -2614,7 +2337,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
         telefone: patient.telefone || '',
         procedimentoNome: '',
         ...modalPatch,
-        retornoPaiLocked: isModoRetorno && Boolean(paiPreselecionado),
         procedimentoFeitoOrigemId: paiPreselecionado,
         procedimentosFeitosRaiz: [],
         procedimentosRaizLoading: precisaCarregarRaizes,
@@ -2906,7 +2628,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
   }, [form, todayIso, modalMode, roleUserIdAgenda, retornosVinculadosReagendar, nowMinutes]);
 
   const saveAppointment = useCallback(async ({ onConflictResult } = {}) => {
-    if (isNivel1) return false;
     if (!validateForm()) return false;
     const agendaRole = String(roleUserIdAgenda || '').trim();
     if (!agendaRole) {
@@ -2957,7 +2678,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
           () => agendasApi.create(createBody),
           () => agendasApi.create(createBody, { forcar: true }),
           abrirConfirmacaoForaDisp,
-          canEncaixarForaDisp,
         );
         if (created === null) return false;
         if (created?.id == null) throw new Error('Resposta da API sem id da agenda.');
@@ -3001,7 +2721,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
           () => agendasApi.create(createBody),
           () => agendasApi.create(createBody, { forcar: true }),
           abrirConfirmacaoForaDisp,
-          canEncaixarForaDisp,
         );
         if (created === null) return false;
         if (created?.id == null) throw new Error('Resposta da API sem id da agenda.');
@@ -3022,23 +2741,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
         const procIds = (Array.isArray(form.catalogoProcedimentoSaudeIds) ? form.catalogoProcedimentoSaudeIds : [])
           .map((id) => String(id).trim())
           .filter(Boolean);
-
-        try {
-          for (let i = 0; i < procIds.length; i++) {
-            const id = procIds[i];
-            if (id.startsWith('new:')) {
-              const nome = id.substring(4);
-              const novoProcedimento = await catalogosApi.criar({ nomeProcedimento: nome });
-              const novoId = String(novoProcedimento.catalogoProcedimentoId || novoProcedimento.id || '').trim();
-              procIds[i] = novoId;
-            }
-          }
-        } catch (err) {
-          console.error('Erro ao cadastrar procedimento no catálogo:', err);
-          setError('Erro ao cadastrar novo procedimento no catálogo.');
-          return false;
-        }
-
         let startHh = String(form.horaInicio || '09:00').slice(0, 5);
         const resultados = [];
         const duracaoTotal = deriveDuracaoFromRange(form.horaInicio, form.horaFimSlot);
@@ -3094,8 +2796,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
             const created = await executarComBypassDisp(
               () => agendasApi.create(createBody),
               () => agendasApi.create(createBody, { forcar: true }),
-              abrirConfirmacaoForaDisp,
-              canEncaixarForaDisp,
             );
             if (created === null) {
               resultados.push({ id: catalogoProcedimentoSaudeId, status: 'cancelado' });
@@ -3192,12 +2892,10 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     }
   }, [
     abrirConfirmacaoForaDisp,
-    canEncaixarForaDisp,
     closeModal,
     editingAppointment,
     form,
     grupoReagendarMap,
-    isNivel1,
     loadMonth,
     modalMode,
     monthDate,
@@ -3265,7 +2963,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
   }, [todayIso]);
 
   return {
-    isNivel1,
     appointments,
     appointmentsByDate,
     appointmentsByDateRaw,
@@ -3309,8 +3006,6 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     handleRemoverBloqueio,
     handleEnviarWhatsApp,
     handleReagendar,
-    handleTrocarProfissional,
-    submittingTrocarProfissional,
     horarioConflita,
     horarioConflitoCom,
     isHorarioOcupado,
@@ -3378,16 +3073,13 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     setViewMode,
     slotsOcupados,
     slotsOcupadosLoading,
-    roleUserId,
     roleUserIdAgenda,
-    canSeeAgendaMulti,
+    setRoleUserIdAgenda: setRoleUserIdAgendaPublic,
+    ensureEquipeLoaded,
     canSeeAgendaPropria,
     canEncaixarForaDisp,
     canDeleteAgenda,
-    canCancelarAgendamento: canDeleteAgenda,
-    setRoleUserIdAgenda: setRoleUserIdAgendaPublic,
-    refreshEquipe,
-    ensureEquipeLoaded,
+    canAparecerNaAgenda,
     equipeList,
     equipeLoading,
     equipeError,

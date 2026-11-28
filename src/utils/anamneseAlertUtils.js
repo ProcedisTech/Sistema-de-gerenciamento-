@@ -1,62 +1,110 @@
-/** Extrai o valor legível de uma resposta de anamnese, independente do tipo de pergunta. */
-export function renderRespostaValue(resp) {
-  if (resp.opcaoSelecionada) return resp.opcaoSelecionada;
-  if (Array.isArray(resp.opcoesSelecionadasLabels) && resp.opcoesSelecionadasLabels.length > 0) {
-    return resp.opcoesSelecionadasLabels.join(', ');
-  }
-  if (resp.respostaTexto) return resp.respostaTexto;
-  if (resp.respostaNumero !== null && resp.respostaNumero !== undefined) return String(resp.respostaNumero);
-  if (resp.respostaBoolean === true) return 'Sim';
-  if (resp.respostaBoolean === false) return 'Não';
-  return '-';
+function texto(valor) {
+  if (valor == null) return "";
+  return String(valor);
 }
-
-/** Resposta cuja pergunta foi marcada como alerta na ficha (ALERTA / alert). */
-export function isRespostaPrioridadeAlerta(resp) {
-  const p = resp?.pergunta;
-  const pr = p?.prioridade ?? resp?.prioridade ?? resp?.priority ?? p?.priority;
-  if (pr == null || pr === '') return false;
-  const s = String(pr).trim().toLowerCase();
-  return pr === 'ALERTA' || s === 'alerta' || s === 'alert';
+function rotuloDeOpcao(resp) {
+  if (resp.opcaoSelecionada) return texto(resp.opcaoSelecionada);
+  const etiquetas = resp.opcoesSelecionadasLabels;
+  if (Array.isArray(etiquetas) && etiquetas.length > 0)
+    return etiquetas.join(", ");
+  return "";
 }
-
-/** Pergunta em ALERTA só entra no painel se o paciente de fato respondeu algo relevante. */
-export function isRespostaPreocupante(resp) {
-  if (resp.respostaBoolean === true) return true;
-  if (resp.respostaBoolean === false) return false;
-  if (resp.respostaTexto != null && String(resp.respostaTexto).trim() !== '') return true;
-  if (resp.perguntaOpcaoId != null && resp.perguntaOpcaoId !== '') return true;
-  if (Array.isArray(resp.opcoesSelecionadas) && resp.opcoesSelecionadas.length > 0) return true;
-  if (Array.isArray(resp.opcoes_selecionadas) && resp.opcoes_selecionadas.length > 0) return true;
-  if (resp.respostaNumero != null && resp.respostaNumero !== '') return true;
-  return false;
-}
-
-export function textoPerguntaResposta(resp) {
-  return (resp?.perguntaDescricao || resp?.pergunta?.descricao || 'Pergunta').trim() || 'Pergunta';
-}
-
-export function isRespostaCategoria(resp, nomeCategoria) {
-  const cat = (
-    resp?.pergunta?.categoria?.nome ||
-    resp?.pergunta?.categoriaNome ||
-    resp?.categoriaName ||
-    resp?.categoria?.nome ||
-    ''
-  ).trim().toLowerCase();
-  return cat === nomeCategoria.toLowerCase();
-}
-
-export function isRespostaPositiva(resp) {
-  if (resp.respostaBoolean === false) return false;
-  if (resp.respostaBoolean === true) return true;
-  if (resp.respostaTexto && resp.respostaTexto.trim() !== '') return true;
-  if (resp.perguntaOpcaoId) return true;
-  if (Array.isArray(resp.opcoesSelecionadas) && resp.opcoesSelecionadas.length > 0) return true;
-  if (Array.isArray(resp.opcoes_selecionadas) && resp.opcoes_selecionadas.length > 0) return true;
-  return false;
-}
-
 export function getPerguntaIdFromResp(resp) {
-  return resp.perguntaId ?? resp.pergunta?.id ?? null;
+  if (resp == null || typeof resp !== "object") {
+    if (resp == null) throw new TypeError("resposta ausente");
+    return null;
+  }
+  if (resp.perguntaId != null && resp.perguntaId !== "") return resp.perguntaId;
+  const aninhado = resp.pergunta;
+  if (
+    aninhado &&
+    typeof aninhado === "object" &&
+    aninhado.id != null &&
+    aninhado.id !== ""
+  ) {
+    return aninhado.id;
+  }
+  return null;
+}
+export function isRespostaCategoria(resp, nomeCategoria) {
+  if (resp == null || typeof resp !== "object") return false;
+  const alvo = texto(nomeCategoria).trim().toLowerCase();
+  if (!alvo) return false;
+  const nomes = [
+    resp.pergunta?.categoriaNome,
+    resp.categoria?.nome,
+    typeof resp.pergunta?.categoria === "object"
+      ? resp.pergunta.categoria?.nome
+      : null,
+  ];
+  return nomes.some(
+    (nome) => typeof nome === "string" && nome.trim().toLowerCase() === alvo,
+  );
+}
+function escolheuOpcoes(resp) {
+  const escolhas = resp.opcoesSelecionadas;
+  return Array.isArray(escolhas) && escolhas.length > 0;
+}
+function marcouOpcao(resp) {
+  return Boolean(resp.perguntaOpcaoId);
+}
+export function isRespostaPositiva(resp) {
+  if (resp == null) throw new TypeError("resposta ausente");
+  if (typeof resp !== "object") return false;
+  const marcada = resp.respostaBoolean;
+  if (marcada === false) return false;
+  if (marcada === true) return true;
+  if (typeof resp.respostaTexto === "string" && resp.respostaTexto !== "")
+    return true;
+  if (escolheuOpcoes(resp)) return true;
+  if (marcouOpcao(resp)) return true;
+  const semSinal = false;
+  return semSinal;
+}
+export function isRespostaPreocupante(resp) {
+  if (resp == null) throw new TypeError("resposta ausente");
+  if (typeof resp !== "object") return false;
+  if (typeof resp.respostaTexto === "string" && resp.respostaTexto !== "")
+    return true;
+  if (typeof resp.respostaNumero === "number") return true;
+  const marcada = resp.respostaBoolean;
+  if (marcada === true) return true;
+  if (escolheuOpcoes(resp)) return true;
+  if (marcouOpcao(resp)) return true;
+  const semSinal = false;
+  return semSinal;
+}
+export function isRespostaPrioridadeAlerta(resp) {
+  if (resp == null || typeof resp !== "object") return false;
+  const candidatos = [
+    resp.prioridade,
+    resp.priority,
+    resp.pergunta?.prioridade,
+  ];
+  return candidatos.some((valor) => {
+    const normalizado = texto(valor).trim().toLowerCase();
+    return normalizado === "alerta" || normalizado === "alert";
+  });
+}
+export function renderRespostaValue(resp) {
+  if (resp == null) throw new TypeError("resposta ausente");
+  if (typeof resp !== "object") return "-";
+  const opcao = rotuloDeOpcao(resp);
+  if (opcao) return opcao;
+  if (resp.respostaBoolean === true) return "Sim";
+  if (resp.respostaBoolean === false) return "Não";
+  if (
+    resp.respostaNumero !== undefined &&
+    resp.respostaNumero !== null &&
+    resp.respostaNumero !== ""
+  ) {
+    return texto(resp.respostaNumero);
+  }
+  if (resp.respostaTexto) return texto(resp.respostaTexto);
+  return "-";
+}
+export function textoPerguntaResposta(resp) {
+  const descricao = resp?.pergunta?.descricao;
+  if (typeof descricao === "string" && descricao !== "") return descricao;
+  return "Pergunta";
 }

@@ -1,6 +1,4 @@
-// Funções de formatação de dados
-
-import { resolveApiUrl } from '../../config/apiEnv.js';
+import { resolveApiUrl } from "../../config/apiEnv.js";
 import {
   FUSO_PADRAO,
   aniversarioNoAno,
@@ -8,31 +6,27 @@ import {
   idadeEm,
   isoDeParts,
   parseDataCalendario,
-} from '../../utils/datasClinica.js';
+} from "../../utils/datasClinica.js";
 
-export const maskCPF = (value) => {
-  return value
-    .replace(/\D/g, '')
-    .replace(/(\d{3})(\d)/, '$1.$2')
-    .replace(/(\d{3})(\d)/, '$1.$2')
-    .replace(/(\d{3})(\d{1,2})/, '$1-$2')
-    .replace(/(-\d{2})\d+?$/, '$1');
-};
-
-export const maskRG = (value) => {
-  return value
-    .replace(/\D/g, '')
-    .replace(/(\d{2})(\d)/, '$1.$2')
-    .replace(/(\d{3})(\d)/, '$1.$2')
-    .replace(/(\d{3})(\d{1,2})/, '$1-$2')
-    .replace(/(-\d{1})\d+?$/, '$1');
-};
-
-
-export const normalizeCpf = (cpf) => {
-  return (cpf || '').replace(/\D/g, '');
-};
-
+export function maskCPF(value) {
+  const digitos = value.replace(/\D/g, "").slice(0, 11);
+  if (digitos.length <= 3) return digitos;
+  if (digitos.length <= 6) return `${digitos.slice(0, 3)}.${digitos.slice(3)}`;
+  if (digitos.length <= 9)
+    return `${digitos.slice(0, 3)}.${digitos.slice(3, 6)}.${digitos.slice(6)}`;
+  return `${digitos.slice(0, 3)}.${digitos.slice(3, 6)}.${digitos.slice(6, 9)}-${digitos.slice(9)}`;
+}
+export function maskRG(value) {
+  const digitos = value.replace(/\D/g, "").slice(0, 9);
+  if (digitos.length <= 2) return digitos;
+  if (digitos.length <= 5) return `${digitos.slice(0, 2)}.${digitos.slice(2)}`;
+  if (digitos.length <= 8)
+    return `${digitos.slice(0, 2)}.${digitos.slice(2, 5)}.${digitos.slice(5)}`;
+  return `${digitos.slice(0, 2)}.${digitos.slice(2, 5)}.${digitos.slice(5, 8)}-${digitos.slice(8)}`;
+}
+export function normalizeCpf(value) {
+  return String(value ?? "").replace(/\D/g, "");
+}
 /** CPF parcial para exibição em listas: 123.***.***-12 */
 export function maskCpfPartial(cpf) {
   const d = normalizeCpf(cpf);
@@ -78,10 +72,9 @@ export function isCpfValidCheckDigits(digits) {
   return d2 === parseInt(s[10], 10);
 }
 
-export const normalizeTelefone = (tel) => {
-  return (tel || '').replace(/\D/g, '');
-};
-
+export function normalizeTelefone(value) {
+  return String(value ?? "").replace(/\D/g, "");
+}
 /** Hoje da clínica para chamadores que ainda não passam `hojeIso` (cai no fuso padrão). */
 function hojeIsoOuPadrao(hojeIso) {
   return parseDataCalendario(hojeIso) ? hojeIso : hojeDaClinica(FUSO_PADRAO);
@@ -93,29 +86,33 @@ function hojeIsoOuPadrao(hojeIso) {
  * @param {string} [hojeIso] hoje no calendário da clínica (useAgoraDaClinica().hojeIso)
  */
 export const calculateAgeFromISODate = (iso, hojeIso) => {
-  if (!iso) return '';
+  if (!iso) return "";
   const idade = idadeEm(iso, hojeIsoOuPadrao(hojeIso));
-  return idade == null ? '' : idade;
+  return idade == null ? "" : idade;
 };
-
-export const getPatientInitials = (name) => {
-  const parts = (name || '')
-    .split(' ')
-    .map((p) => p.trim())
-    .filter(Boolean);
-  const initials = parts.slice(0, 2).map((p) => p[0]?.toUpperCase()).join('');
-  return initials || 'P';
-};
-
-export const generateJourneyId = () => {
+export function getPatientInitials(nome) {
+  const partes = String(nome ?? "")
+    .trim()
+    .split(/\s+/)
+    .filter((pedaco) => pedaco.length > 0);
+  if (partes.length === 0) return "P";
+  return partes
+    .slice(0, 2)
+    .map((parte) => parte[0].toUpperCase())
+    .join("");
+}
+export function generateJourneyId() {
+  const criar = globalThis.crypto && globalThis.crypto.randomUUID;
+  if (typeof criar !== "function") return `journey_${Date.now()}`;
+  let id = null;
   try {
-    if (globalThis?.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+    id = criar.call(globalThis.crypto);
   } catch {
-    // ignore and fallback
+    return `journey_${Date.now()}`;
   }
-  return `journey_${Date.now()}_${Math.random().toString(16).slice(2)}`;
-};
-
+  if (id != null) return id;
+  return `journey_${Date.now()}`;
+}
 /** Idade máxima aceita no cadastro (anos). */
 export const MAX_BIRTH_AGE_YEARS = 130;
 
@@ -124,8 +121,8 @@ export const MIN_BIRTH_YEAR = 1900;
 
 /** Apenas dígitos, no máximo 8 (DDMMYYYY). Não altera valores digitados. */
 export function sanitizeBirthDateDigits(raw) {
-  return String(raw || '')
-    .replace(/\D/g, '')
+  return String(raw || "")
+    .replace(/\D/g, "")
     .slice(0, 8);
 }
 
@@ -142,16 +139,16 @@ function birthDateRulesCheck(iso, hojeIso) {
   const h = parseDataCalendario(hoje);
   const y = parseDataCalendario(iso).ano;
   if (y < MIN_BIRTH_YEAR || y > h.ano) {
-    return { ok: false, reason: /** @type {const} */ ('year_range') };
+    return { ok: false, reason: /** @type {const} */ ("year_range") };
   }
   if (iso > hoje) {
-    return { ok: false, reason: /** @type {const} */ ('future') };
+    return { ok: false, reason: /** @type {const} */ ("future") };
   }
   const minByAge = aniversarioNoAno(h.mes, h.dia, h.ano - MAX_BIRTH_AGE_YEARS);
   const minByYear = isoDeParts(MIN_BIRTH_YEAR, 1, 1);
   const minDate = minByAge > minByYear ? minByAge : minByYear;
   if (iso < minDate) {
-    return { ok: false, reason: /** @type {const} */ ('max_age') };
+    return { ok: false, reason: /** @type {const} */ ("max_age") };
   }
   return { ok: true };
 }
@@ -176,48 +173,51 @@ export function validateBirthDateDigits8(digits, hojeIso) {
  */
 export function validateCalendarDateDigits8(digits) {
   if (digits.length !== 8) {
-    return { ok: false, reason: 'incomplete' };
+    return { ok: false, reason: "incomplete" };
   }
   const d = Number(digits.slice(0, 2));
   const m = Number(digits.slice(2, 4));
   const y = Number(digits.slice(4, 8));
   if (!Number.isFinite(d) || !Number.isFinite(m) || !Number.isFinite(y)) {
-    return { ok: false, reason: 'invalid_calendar' };
+    return { ok: false, reason: "invalid_calendar" };
   }
   if (!parseDataCalendario(isoDeParts(y, m, d))) {
-    return { ok: false, reason: 'invalid_calendar' };
+    return { ok: false, reason: "invalid_calendar" };
   }
   const iso = birthDigitsToISO(digits);
-  return { ok: true, iso: iso || '' };
+  return { ok: true, iso: iso || "" };
 }
 
 /** Mensagens para campo de data genérico (ex.: retorno) — mesmo texto base do nascimento onde aplicável. */
 export function calendarDateValidationUserMessage(reason) {
   switch (reason) {
-    case 'incomplete':
-      return 'Informe a data completa no formato DD/MM/AAAA.';
-    case 'invalid_calendar':
-      return 'Esta data não existe no calendário (ex.: 31/02 ou 29/02 em ano que não é bissexto).';
+    case "incomplete":
+      return "Informe a data completa no formato DD/MM/AAAA.";
+    case "invalid_calendar":
+      return "Esta data não existe no calendário (ex.: 31/02 ou 29/02 em ano que não é bissexto).";
     default:
-      return 'Data inválida.';
+      return "Data inválida.";
   }
 }
 
 /** Mensagem em português para exibição abaixo do campo ou no submit. */
-export function birthDateValidationUserMessage(reason, currentYear = parseDataCalendario(hojeIsoOuPadrao()).ano) {
+export function birthDateValidationUserMessage(
+  reason,
+  currentYear = parseDataCalendario(hojeIsoOuPadrao()).ano,
+) {
   switch (reason) {
-    case 'incomplete':
-      return 'Informe a data completa no formato DD/MM/AAAA.';
-    case 'invalid_calendar':
-      return 'Esta data não existe no calendário (ex.: 31/02 ou 29/02 em ano que não é bissexto).';
-    case 'year_range':
+    case "incomplete":
+      return "Informe a data completa no formato DD/MM/AAAA.";
+    case "invalid_calendar":
+      return "Esta data não existe no calendário (ex.: 31/02 ou 29/02 em ano que não é bissexto).";
+    case "year_range":
       return `O ano deve estar entre ${MIN_BIRTH_YEAR} e ${currentYear}.`;
-    case 'future':
-      return 'A data de nascimento não pode ser futura.';
-    case 'max_age':
+    case "future":
+      return "A data de nascimento não pode ser futura.";
+    case "max_age":
       return `Data muito antiga: idade máxima permitida é ${MAX_BIRTH_AGE_YEARS} anos.`;
     default:
-      return 'Data de nascimento inválida.';
+      return "Data de nascimento inválida.";
   }
 }
 
@@ -248,4 +248,3 @@ export function isPlausibleBirthISODate(iso, hojeIso) {
 }
 
 export const api = (path) => resolveApiUrl(path);
-
