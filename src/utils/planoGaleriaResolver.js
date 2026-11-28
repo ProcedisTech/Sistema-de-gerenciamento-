@@ -22,7 +22,7 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
     const legInfo = parseGaleriaLegenda(f.legenda || f.descricaoLegenda);
     let cat = f.categoria || legInfo.categoria;
     const isAvulso = Boolean(f.isAvulso || legInfo.isAvulso || /\[avulso\]/i.test(f.legenda || ''));
-    if (!cat || cat === 'outro') {
+    if (!cat || (cat === 'outro' && !legInfo.hasExplicitTag)) {
       const code = String(f.tipoFotoCodigo || f.tipo_foto_codigo || '').toUpperCase();
       if (code === 'ANTES') cat = 'antes';
       else if (code === 'POS_IMEDIATO') cat = 'pos_imediato';
@@ -31,6 +31,7 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
       else if (code === 'AVALIACAO') cat = 'avaliacao';
       else if (code === 'PLANEJAMENTO') cat = 'planejamento';
       else if (code === 'MODELO') cat = 'modelo';
+      else if (code === 'PRODUTO_ETIQUETA') cat = 'produto_etiqueta';
       else cat = 'outro';
     }
 

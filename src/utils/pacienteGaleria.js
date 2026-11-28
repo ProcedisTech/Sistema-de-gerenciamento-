@@ -11,28 +11,31 @@ export const GALERIA_CATEGORIA = {
   MAPA: 'mapa',
   AVALIACAO: 'avaliacao',
   MODELO: 'modelo',
+  PRODUTO_ETIQUETA: 'produto_etiqueta',
   OUTRO: 'outro',
 };
 
 export const GALERIA_CATEGORIA_LABELS = {
   antes: 'Antes',
   planejamento: 'Planejamento',
-  depois: 'Pós imediato',
+  depois: 'Depois',
   pos_imediato: 'Pós-Imediato',
   mapa: 'Mapa de Aplicação',
   avaliacao: 'Avaliação',
   modelo: 'Modelo',
+  produto_etiqueta: 'Produto / Etiqueta',
   outro: 'Outros',
 };
 
-const LEGENDA_TAG_RE = /^\[(antes|depois|pos[-_ ]?imediato|planejamento|avaliac[aã]o|modelo|mapa)\]\s*(.*)$/i;
+const LEGENDA_TAG_RE =
+  /^\[(antes|depois|p[oó]s[-_ ]?imediato|produto[-_ ]?etiqueta|planejamento|avaliac[aã]o|modelo|mapa|outro)\]\s*(.*)$/i;
 
 /**
  * Lê categoria, flag de avulso e texto livre da legenda enviada/recuperada da API.
  */
 export function parseGaleriaLegenda(legenda) {
   const s = typeof legenda === 'string' ? legenda.trim() : '';
-  if (!s) return { categoria: GALERIA_CATEGORIA.OUTRO, descricao: null, isAvulso: false };
+  if (!s) return { categoria: GALERIA_CATEGORIA.OUTRO, descricao: null, isAvulso: false, hasExplicitTag: false };
   const isAvulso = /\[avulso\]/i.test(s);
   const m = s.match(LEGENDA_TAG_RE);
   if (m) {
@@ -47,12 +50,17 @@ export function parseGaleriaLegenda(legenda) {
           ? GALERIA_CATEGORIA.MODELO
           : /pos[-_ ]?imediato/.test(catRaw)
             ? GALERIA_CATEGORIA.POS_IMEDIATO
-            : catRaw;
+            : /produto[-_ ]?etiqueta/.test(catRaw)
+              ? GALERIA_CATEGORIA.PRODUTO_ETIQUETA
+              : catRaw === 'outro'
+                ? GALERIA_CATEGORIA.OUTRO
+                : catRaw;
     const descLimpa = m[2].replace(/\[avulso\]/gi, '').trim() || null;
     return {
       categoria: catNorm,
       descricao: descLimpa,
       isAvulso,
+      hasExplicitTag: true,
     };
   }
   if (/mapeamento|avalia(ç|c)(ã|a)o/i.test(s)) {
@@ -60,12 +68,14 @@ export function parseGaleriaLegenda(legenda) {
       categoria: GALERIA_CATEGORIA.PLANEJAMENTO,
       descricao: s.replace(/\[avulso\]/gi, '').trim() || null,
       isAvulso,
+      hasExplicitTag: false,
     };
   }
   return {
     categoria: GALERIA_CATEGORIA.OUTRO,
     descricao: s.replace(/\[avulso\]/gi, '').trim() || null,
     isAvulso,
+    hasExplicitTag: false,
   };
 }
 
@@ -77,6 +87,9 @@ export function formatGaleriaLegendaForUpload(categoria, descricaoLivre = '', { 
   const allowed = new Set(Object.values(GALERIA_CATEGORIA));
   let cat = String(categoria || '').toLowerCase().trim();
   if (cat === 'pos-imediato' || cat === 'posimediato') cat = GALERIA_CATEGORIA.POS_IMEDIATO;
+  if (cat === 'produto-etiqueta' || cat === 'produto etiqueta' || cat === 'produtoetiqueta') {
+    cat = GALERIA_CATEGORIA.PRODUTO_ETIQUETA;
+  }
   if (!allowed.has(cat)) cat = GALERIA_CATEGORIA.ANTES;
   const d = String(descricaoLivre || '').replace(/\[avulso\]/gi, '').trim();
   const avulsoTag = isAvulso ? ' [avulso]' : '';
@@ -349,7 +362,16 @@ export function normalizePacienteGaleriaItem(raw) {
     legenda: legenda || null,
     dataReferencia: raw.dataReferencia || null,
     createdAt: raw.registradoEm || raw.criadoEm || raw.dataUpload || raw.createdAt || null,
-    categoria: tipoFotoCodigo === 'POS_IMEDIATO' ? GALERIA_CATEGORIA.POS_IMEDIATO : parsed.categoria,
+    categoria:
+      tipoFotoCodigo === 'PRODUTO_ETIQUETA'
+        ? GALERIA_CATEGORIA.PRODUTO_ETIQUETA
+        : tipoFotoCodigo === 'POS_IMEDIATO'
+          ? (parsed.hasExplicitTag &&
+              (parsed.categoria === GALERIA_CATEGORIA.OUTRO ||
+                parsed.categoria === GALERIA_CATEGORIA.PRODUTO_ETIQUETA)
+              ? parsed.categoria
+              : GALERIA_CATEGORIA.POS_IMEDIATO)
+          : parsed.categoria,
     descricaoLegenda: parsed.descricao,
     isAvulso: Boolean(raw.isAvulso || parsed.isAvulso),
     nomeProcedimento,

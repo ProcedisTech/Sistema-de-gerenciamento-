@@ -18,9 +18,9 @@ vi.mock('../../contexts/AvisosProvider.jsx', async () => (await import('./canalA
 const GALERIA = /^\/api\/v1\/pacientes\/[^/]+\/galeria$/;
 const FAIXA = {
   antes: 'Antes',
-  depois: 'Pós imediato',
+  pos_imediato: 'Pós-Imediato',
   mapa: 'Mapa de Aplicação (Legado)',
-  outras: 'Outras Fotos (Durante / Produtos)',
+  produto_etiqueta: 'Produto / Etiqueta',
 };
 
 /** AtendimentoItemDTO só com nome (sem catálogo, sem termo). */
@@ -79,9 +79,9 @@ function servirFotosPeloNome() {
 function faixasNaTela() {
   return {
     antes: fotosDaFaixa(FAIXA.antes),
-    depois: fotosDaFaixa(FAIXA.depois),
+    pos_imediato: fotosDaFaixa(FAIXA.pos_imediato),
     mapa: fotosDaFaixa(FAIXA.mapa),
-    outras: fotosDaFaixa(FAIXA.outras),
+    produto_etiqueta: fotosDaFaixa(FAIXA.produto_etiqueta),
   };
 }
 
@@ -141,18 +141,25 @@ describe('F5: cada foto volta para o seu item e para a sua faixa (Y11)', () => {
     await assentarMuito();
 
     await adicionarFoto(FAIXA.antes, 'a-antes.png');
-    await adicionarFoto(FAIXA.depois, 'a-depois.png');
-    expect(faixasNaTela()).toEqual({ antes: ['blob:foto-1'], depois: ['blob:foto-2'], mapa: null, outras: null });
+    await adicionarFoto(FAIXA.pos_imediato, 'a-pos.png');
+    await adicionarFoto(FAIXA.produto_etiqueta, 'a-produto.png');
+    expect(faixasNaTela()).toEqual({
+      antes: ['blob:foto-1'],
+      pos_imediato: ['blob:foto-2'],
+      mapa: null,
+      produto_etiqueta: ['blob:foto-3'],
+    });
 
     const porNome = Object.fromEntries(enviadas.map((e) => [e.nome, e]));
     expect(porNome['a-antes.png']).toMatchObject({ tipoFotoCodigo: 'ANTES', legenda: '[antes]' });
-    expect(porNome['a-depois.png']).toMatchObject({ tipoFotoCodigo: 'POS_IMEDIATO', legenda: '[depois]' });
+    expect(porNome['a-pos.png']).toMatchObject({ tipoFotoCodigo: 'POS_IMEDIATO', legenda: '[pos_imediato]' });
+    expect(porNome['a-produto.png']).toMatchObject({ tipoFotoCodigo: 'PRODUTO_ETIQUETA', legenda: '[produto_etiqueta]' });
 
     // 2) F5: a tela some e volta com o que o servidor tem. Além das fotos, o servidor tem fotos de outro aparelho
-    // (pós-imediato, outros e mapa), com o tipo e a legenda que o envio de hoje dá a essas categorias, e tem a
+    // (pós-imediato, produto/etiqueta, outro legado e mapa), com o tipo e a legenda que o envio de hoje dá a essas categorias, e tem a
     // foto da vista do rascunho do mapa (`[mapa] <vista>`), que antes do F5 não está em faixa nenhuma.
     cleanup();
-    const deOutroAparelho = ['pos_imediato', 'outro', 'mapa'].map((categoria, i) => ({
+    const deOutroAparelho = ['pos_imediato', 'produto_etiqueta', 'outro', 'mapa'].map((categoria, i) => ({
       id: `f-outro-aparelho-${i + 1}`,
       nome: `b-${categoria}.png`,
       atendimentoItemId: 'i-b',
@@ -200,9 +207,9 @@ describe('F5: cada foto volta para o seu item e para a sua faixa (Y11)', () => {
     expect(srvF5.leituras.some((l) => GALERIA.test(l.path))).toBe(true);
     expect(faixasNaTela()).toEqual({
       antes: ['a-antes.png'],
-      depois: ['a-depois.png'],
+      pos_imediato: ['a-pos.png'],
       mapa: null,
-      outras: null,
+      produto_etiqueta: ['a-produto.png'],
     });
     // A foto da vista do mapa continua fora das faixas, como antes do F5.
     expect(document.querySelector('img[src$="a-vista-frontal.png"]')).toBeNull();

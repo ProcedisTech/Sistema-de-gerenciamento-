@@ -9,14 +9,15 @@ import {
 
 const STEP4_FOTO_CATEGORIAS = new Set([
   GALERIA_CATEGORIA.ANTES,
-  'pos_imediato',
+  GALERIA_CATEGORIA.POS_IMEDIATO,
   GALERIA_CATEGORIA.DEPOIS,
   GALERIA_CATEGORIA.MAPA,
+  GALERIA_CATEGORIA.PRODUTO_ETIQUETA,
   GALERIA_CATEGORIA.OUTRO,
 ]);
 
 function normalizeStep4FotoCategoria(categoria) {
-  const norm = String(categoria || '').trim().toLowerCase();
+  const norm = String(categoria || '').trim().toLowerCase().replace(/[-\s]+/g, '_');
   return STEP4_FOTO_CATEGORIAS.has(norm) ? norm : GALERIA_CATEGORIA.ANTES;
 }
 

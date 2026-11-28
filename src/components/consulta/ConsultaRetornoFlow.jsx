@@ -4,7 +4,7 @@ import { isRealUuid } from '../../utils/planejamentoDraftUtils.js';
 import { Camera, Copy, ImageIcon, Loader2, Lock, RotateCcw, Trash2, ZoomIn, X } from 'lucide-react';
 import { useToast } from '../../contexts/useToast.js';
 import { mapasApi, pacientesGaleriaApi, procedimentosApi } from '../../services/api.js';
-import { normalizePacienteGaleriaResponse } from '../../utils/pacienteGaleria.js';
+import { GALERIA_CATEGORIA, normalizePacienteGaleriaResponse } from '../../utils/pacienteGaleria.js';
 import { buildGrupoPontosVista, hydrateMapaFromGet } from '../../utils/procedimentoMapaPayload.js';
 import { VISTA_MAPA_APLICACAO_PADRAO } from '../../constants/vistasMapaAplicacao.js';
 import { FotoVistaCanvas, FotoVistaCanvasCore } from '../journey/mapeamento/FotoVistaCanvas.jsx';
@@ -445,6 +445,12 @@ export function ConsultaRetornoFlow({
         const grouped = { ANTES: [], POS_IMEDIATO: [], DEPOIS: [] };
         await Promise.all(
           galeriaItems.map(async (item) => {
+            if (
+              item.categoria === GALERIA_CATEGORIA.OUTRO ||
+              item.categoria === GALERIA_CATEGORIA.PRODUTO_ETIQUETA
+            ) {
+              return;
+            }
             const codigo = String(item.tipoFotoCodigo || '').trim().toUpperCase();
             if (!grouped[codigo]) return;
             try {

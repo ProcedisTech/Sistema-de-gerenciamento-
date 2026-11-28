@@ -119,6 +119,7 @@ describe('useEnvioFotosConsulta (C3, B5, P5)', () => {
     ['mapa', '[mapa]'],
     ['outro', '[outro]'],
     ['pos_imediato', '[pos_imediato]'],
+    ['produto_etiqueta', '[produto_etiqueta]'],
     [undefined, '[depois]'],
   ])('P2: a foto do procedimento com categoria %s sobe só com o prefixo %s', async (categoria, legenda) => {
     pacientesGaleriaApi.upload.mockResolvedValue({ id: 'f-l2' });
@@ -528,21 +529,27 @@ describe('categoriaDaFotoDoServidor (inverso da P2)', () => {
     ['POS_IMEDIATO', '[depois]', 'depois'],
     ['POS_IMEDIATO', '[depois] Toxina botulínica', 'depois'],
     ['POS_IMEDIATO', '[pos_imediato]', 'pos_imediato'],
+    ['POS_IMEDIATO', '[produto_etiqueta]', 'produto_etiqueta'],
     ['POS_IMEDIATO', '[outro]', 'outro'],
     ['POS_IMEDIATO', '[outro] Foto do procedimento', 'outro'],
+    ['PRODUTO_ETIQUETA', '[produto_etiqueta]', 'produto_etiqueta'],
+    ['PRODUTO_ETIQUETA', '[produto_etiqueta] Dysport', 'produto_etiqueta'],
+    ['PRODUTO_ETIQUETA', '[outro]', 'outro'],
+    ['PRODUTO_ETIQUETA', null, 'produto_etiqueta'],
+    ['PRODUTO_ETIQUETA', '', 'produto_etiqueta'],
     ['POS_IMEDIATO', '[antes]', 'pos_imediato'],
     ['POS_IMEDIATO', '[antes] Toxina botulínica', 'pos_imediato'],
     ['pos_imediato', '[DEPOIS]', 'depois'],
-    ['POS_IMEDIATO', null, 'depois'],
-    ['POS_IMEDIATO', '', 'depois'],
-    ['POS_IMEDIATO', 'Sem prefixo', 'depois'],
-    ['POS_IMEDIATO', '[avaliacao]', 'depois'],
+    ['POS_IMEDIATO', null, 'pos_imediato'],
+    ['POS_IMEDIATO', '', 'pos_imediato'],
+    ['POS_IMEDIATO', 'Sem prefixo', 'pos_imediato'],
+    ['POS_IMEDIATO', '[avaliacao]', 'pos_imediato'],
     [null, null, 'depois'],
   ])('tipo %s com legenda %s volta como %s', (tipo, legenda, categoria) => {
     expect(categoriaDaFotoDoServidor(tipo, legenda)).toBe(categoria);
   });
 
-  it.each(['antes', 'depois', 'pos_imediato', 'outro', 'mapa', undefined])(
+  it.each(['antes', 'depois', 'pos_imediato', 'produto_etiqueta', 'outro', 'mapa', undefined])(
     'ida e volta: a categoria %s sai pelo envio da P2 e volta igual (também com o nome que o encerrar põe)',
     (categoria) => {
       const meta = categoria ? { categoria } : {};
