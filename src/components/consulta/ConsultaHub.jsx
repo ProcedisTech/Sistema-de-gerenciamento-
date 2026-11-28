@@ -42,10 +42,12 @@ function getCardPendingDot(cardId, paciente, termosPendentes, progressoPlano, an
   if (!paciente) return null;
   if (cardId === 'termos' && (termosPendentes?.count ?? 0) > 0) {
     const n = termosPendentes.count;
+    const palavra = n > 1 ? 'termos' : 'termo';
+    const pendencia = n > 1 ? 'pendentes' : 'pendente';
     return {
       badgeClass: 'bg-status-warn-bg text-status-warn-ink',
       tooltipClass: 'border-status-warn-ink/30 bg-status-warn-bg text-status-warn-ink',
-      tooltip: `${n} termo${n > 1 ? 's' : ''} pendente${n > 1 ? 's' : ''} de assinatura`,
+      tooltip: `${n} ${palavra} ${pendencia} de assinatura`,
     };
   }
   if (cardId === 'anamnese' && anamneseStatus?.pendente === true) {

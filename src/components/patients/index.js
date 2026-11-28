@@ -1,5 +1,10 @@
 export { PatientForm } from './PatientForm.jsx';
-export { PatientsView } from './PatientsView';
-export { PatientsListView } from './PatientsListView';
-export { PatientProfileView } from './PatientProfileView';
+import { PatientsView as VisaoDePacientes } from './PatientsView';
+import { PatientsListView as ListaDePacientes } from './PatientsListView';
+import { PatientProfileView as FichaDoPaciente } from './PatientProfileView';
+export {
+  VisaoDePacientes as PatientsView,
+  ListaDePacientes as PatientsListView,
+  FichaDoPaciente as PatientProfileView,
+};
 export { PatientCreateView } from './PatientCreateView';

@@ -78,50 +78,52 @@ function capGroups(groups, max) {
  * Grade de cards por campo — um bloco por categoria com borda superior colorida, contagem
  * e itens em lista com marcador. Usado no modal "Ver todos" do perfil do paciente.
  */
-export function AlertasGroupCards({ groups, columns = 'grid-cols-2 sm:grid-cols-4' }) {
+const COLUNAS_DOS_CARTOES = 'grid-cols-2 sm:grid-cols-4';
+
+function CartaoDoGrupo({ group }) {
+  const GroupIcon = group.Icon;
+  const borda = CARD_BORDER_CLASSES[group.color];
+  const rotulo = CARD_LABEL_CLASSES[group.color];
+  const ponto = CARD_DOT_CLASSES[group.color];
   return (
-    <div className={`grid gap-2 ${columns}`}>
-      {groups.map((group) => {
-        const GroupIcon = group.Icon;
-        return (
-          <div
-            key={group.secao}
-            className={`rounded-lg border-t-[3px] bg-white p-2.5 shadow-sm ${CARD_BORDER_CLASSES[group.color]}`}
-          >
-            <div className="mb-1.5 flex items-center justify-between gap-1.5">
-              <span
-                className={`flex min-w-0 items-center gap-1 text-[10px] font-bold uppercase tracking-wide ${CARD_LABEL_CLASSES[group.color]}`}
-              >
-                <GroupIcon className="h-3 w-3 shrink-0" strokeWidth={2.5} aria-hidden />
-                <span className="truncate">{group.label}</span>
-              </span>
-              <span className="shrink-0 rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-[#64748b]">
-                {group.items.length}
-              </span>
-            </div>
-            <ul className="flex flex-col gap-1">
-              {group.items.map((item) => (
-                <li key={item.key} className="flex items-start gap-1.5">
-                  <span
-                    className={`mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full ${CARD_DOT_CLASSES[group.color]}`}
-                    aria-hidden
-                  />
-                  <span
-                    title={item.label}
-                    className="min-w-0 break-words text-[11.5px] font-semibold leading-snug text-[#0f172a]"
-                  >
-                    {item.label}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
+    <div className={`rounded-lg border-t-[3px] bg-white p-2.5 shadow-sm ${borda}`}>
+      <div className="mb-1.5 flex items-center justify-between gap-1.5">
+        <span
+          className={`flex min-w-0 items-center gap-1 text-[10px] font-bold uppercase tracking-wide ${rotulo}`}
+        >
+          <GroupIcon className="h-3 w-3 shrink-0" strokeWidth={2.5} aria-hidden />
+          <span className="truncate">{group.label}</span>
+        </span>
+        <span className="shrink-0 rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-[#64748b]">
+          {group.items.length}
+        </span>
+      </div>
+      <ul className="flex flex-col gap-1">
+        {group.items.map((item) => (
+          <li key={item.key} className="flex items-start gap-1.5">
+            <span className={`mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full ${ponto}`} aria-hidden />
+            <span
+              title={item.label}
+              className="min-w-0 break-words text-[11.5px] font-semibold leading-snug text-[#0f172a]"
+            >
+              {item.label}
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
 
+export function AlertasGroupCards({ groups, columns = COLUNAS_DOS_CARTOES }) {
+  return (
+    <div className={`grid gap-2 ${columns}`}>
+      {groups.map((group) => (
+        <CartaoDoGrupo key={group.secao} group={group} />
+      ))}
+    </div>
+  );
+}
 function ItemList({ items, risco = false }) {
   return (
     <ul

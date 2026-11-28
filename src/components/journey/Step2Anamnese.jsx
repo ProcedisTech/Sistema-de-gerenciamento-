@@ -1438,7 +1438,7 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
                     ? 'border-red-500 bg-red-50 focus:border-red-600'
                     : 'border-[#e2e8f0] focus:border-[#00a88e]'
                 }`}
-                placeholder="Descreva o motivo da consulta..."
+                placeholder={'Descreva o motivo da consulta...'}
               />
             </div>
           </div>
@@ -1474,7 +1474,7 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
                   ? 'border-red-500 bg-red-50 focus:border-red-600'
                   : 'border-[#e2e8f0] focus:border-[#00a88e]'
               }`}
-              placeholder="O que o paciente espera do procedimento..."
+              placeholder={'O que o paciente espera do procedimento...'}
             />
           </div>
         </form>

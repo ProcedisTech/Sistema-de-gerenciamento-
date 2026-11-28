@@ -312,7 +312,7 @@ export function FichaBuilder() {
                       key={item.perguntaId}
                       className={`flex flex-col gap-2 p-3 rounded-xl border cursor-pointer transition-all ${
                         itemAlerta
-                          ? 'border-red-300 border-l-[4px] border-l-red-500 bg-[#fff5f5] hover:border-red-400'
+                          ? ['border-red-300', 'border-l-[4px]', 'border-l-red-500', 'bg-[#fff5f5]', 'hover:border-red-400'].join(' ')
                           : 'border-[#00a88e]/15 bg-white hover:border-[#00a88e]/30'
                       }`}
                       onClick={() => {
@@ -435,7 +435,7 @@ export function FichaBuilder() {
                       onClick={() => adicionarPergunta(p)}
                       className={`w-full text-left p-3 rounded-xl border-[2px] transition-all ${
                         bankAlerta
-                          ? 'border-red-300 border-l-[4px] border-l-red-500 bg-[#fff5f5] hover:border-red-400'
+                          ? ['border-red-300', 'border-l-[4px]', 'border-l-red-500', 'bg-[#fff5f5]', 'hover:border-red-400'].join(' ')
                           : 'border-[#e2e8f0] bg-white hover:border-[#00a88e]/30 hover:bg-[#f0fdfa]'
                       }`}
                     >

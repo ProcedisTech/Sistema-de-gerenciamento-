@@ -304,9 +304,15 @@ export function ProfileHero({
           {canStartAnamnese && (
             <button
               type="button"
-              onClick={() => isPerfilAtivo && onStartAttendance?.(patient)}
+              onClick={() => {
+                if (isPerfilAtivo) onStartAttendance?.(patient);
+              }}
               disabled={!isPerfilAtivo}
-              title={!isPerfilAtivo ? 'Paciente inativado. Reative para iniciar atendimentos.' : 'Iniciar atendimento'}
+              title={
+                isPerfilAtivo
+                  ? 'Iniciar atendimento'
+                  : 'Paciente inativado. Reative para iniciar atendimentos.'
+              }
               className="inline-flex h-11 min-w-[min(100%,12rem)] flex-1 items-center justify-center gap-2 rounded-xl border-0 bg-white px-3 text-[13px] font-semibold text-vivid-teal-800 shadow-md transition-colors hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[9.5rem] sm:flex-none sm:px-4 sm:text-[14px]"
             >
               <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-vivid-teal-100">
@@ -319,7 +325,7 @@ export function ProfileHero({
             type="button"
             onClick={onAgendar}
             disabled={!isPerfilAtivo || !patient?.id}
-            title={!isPerfilAtivo ? 'Paciente inativado. Reative para agendar.' : 'Agendar'}
+            title={isPerfilAtivo ? 'Agendar' : 'Paciente inativado. Reative para agendar.'}
             className={secondaryActionBtn}
           >
             <Calendar className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden />
@@ -343,7 +349,9 @@ export function ProfileHero({
             ) : (
               <Download className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden />
             )}
-            <span className="truncate">{gerarPdfBusy ? 'Gerando...' : 'Gerar PDF'}</span>
+            <span className="truncate">
+              {gerarPdfBusy ? 'Gerando...' : 'Gerar PDF'}
+            </span>
           </button>
         </div>
       </div>

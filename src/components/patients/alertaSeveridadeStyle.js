@@ -1,21 +1,29 @@
 import { AlertTriangle, FlaskConical, HeartPulse, Pill, UtensilsCrossed } from 'lucide-react';
 
+function montarEstilo(cor, Icone) {
+  return { color: cor, Icon: Icone };
+}
+
+function juntarClasses(...partes) {
+  return partes.join(' ');
+}
+
 /**
  * Cor/ícone por categoria de alerta clínico — compartilhado entre a sidebar do perfil
  * e o modal "Ver todos".
  */
 export const SECAO_STYLE = {
-  alergiasPrincipioAtivo: { color: 'purple', Icon: FlaskConical },
-  antecedentes: { color: 'red', Icon: HeartPulse },
-  alergias: { color: 'amber', Icon: UtensilsCrossed },
-  medicamentos: { color: 'blue', Icon: Pill },
+  alergiasPrincipioAtivo: montarEstilo('purple', FlaskConical),
+  antecedentes: montarEstilo('red', HeartPulse),
+  alergias: montarEstilo('amber', UtensilsCrossed),
+  medicamentos: montarEstilo('blue', Pill),
 };
 
 export const COLOR_CLASSES = {
-  red: 'border-red-200 bg-red-50 text-red-700',
-  amber: 'border-amber-200 bg-amber-50 text-amber-800',
-  blue: 'border-blue-200 bg-blue-50 text-blue-700',
-  purple: 'border-purple-200 bg-purple-50 text-purple-700',
+  red: juntarClasses('border-red-200', 'bg-red-50', 'text-red-700'),
+  amber: juntarClasses('border-amber-200', 'bg-amber-50', 'text-amber-800'),
+  blue: juntarClasses('border-blue-200', 'bg-blue-50', 'text-blue-700'),
+  purple: juntarClasses('border-purple-200', 'bg-purple-50', 'text-purple-700'),
 };
 
 /** Borda superior por categoria — cards agrupados da sidebar/modal. */
@@ -40,7 +48,7 @@ export const CARD_DOT_CLASSES = {
   purple: 'bg-purple-500',
 };
 
-export const ANAMNESE_STYLE = { color: 'red', Icon: AlertTriangle };
+export const ANAMNESE_STYLE = montarEstilo('red', AlertTriangle);
 
 /** Paleta canônica da faixa (protótipo v4). Transição 180ms, desliga em prefers-reduced-motion. */
 export const FAIXA_EASE = 'ease-[cubic-bezier(.4,0,.2,1)]';

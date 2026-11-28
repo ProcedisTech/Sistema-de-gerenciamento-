@@ -77,11 +77,11 @@ function SortableAlt({ alt, onRemove, isDuplicate, isShaking }) {
         {alt.ordem}
       </span>
       <span className="flex-1 text-[13px] font-medium text-[#0f172a]">{alt.alternativa}</span>
-      {isDuplicate && (
-        <span title="Alternativa duplicada" className="flex-shrink-0 text-red-500">
+      {isDuplicate ? (
+        <span title="Alternativa duplicada" className={['flex-shrink-0', 'text-red-500'].join(' ')}>
           <AlertTriangle className="w-3.5 h-3.5" strokeWidth={2.5} />
         </span>
-      )}
+      ) : null}
       {onRemove && (
         <button
           type="button"
@@ -182,7 +182,8 @@ export function EditModal({ pergunta, categorias, tiposResposta, tipoLabel, onCl
     if (!texto) return;
     const { isDuplicate, duplicateId } = hasDuplicateAlt(texto, alternativas);
     if (isDuplicate) {
-      setDupWarning('Essa alternativa já existe.');
+      const aviso = 'Essa alternativa já existe.';
+      setDupWarning(aviso);
       if (duplicateId != null) {
         setShakingAltId(duplicateId);
         setTimeout(() => setShakingAltId(null), 450);
@@ -581,8 +582,9 @@ export function QuestionManager({
     }
     if (precisaAlternativas && alternativas.length > 0) {
       const textosNorm = alternativas.map((a) => (a.alternativa || '').trim().toLowerCase());
+      const avisoDeDuplicada = 'Remova alternativas duplicadas antes de salvar.';
       if (new Set(textosNorm).size !== textosNorm.length) {
-        setErro('Remova alternativas duplicadas antes de salvar.');
+        setErro(avisoDeDuplicada);
         return;
       }
     }
@@ -1024,7 +1026,7 @@ export function QuestionManager({
                 onClick={() => { if (!isDeleting) setEditingPergunta(p); }}
                 className={`p-4 rounded-xl border transition-all flex flex-col shadow-sm cursor-pointer ${
                   prioridadePergunta === 'ALERTA'
-                    ? 'border-red-300 border-l-[4px] border-l-red-500 bg-[#fff5f5] hover:border-red-400'
+                    ? ['border-red-300', 'border-l-[4px]', 'border-l-red-500', 'bg-[#fff5f5]', 'hover:border-red-400'].join(' ')
                     : 'border-[#00a88e]/15 bg-white hover:border-[#00a88e]/30'
                 }`}
               >

@@ -63,7 +63,8 @@ export function CadastrarClinica({ onComplete }) {
 
   const [responsavelTecnicoNome, setResponsavelTecnicoNome] = useState('');
   const [responsavelTecnicoRegistro, setResponsavelTecnicoRegistro] = useState('');
-  const [cargo, setCargo] = useState('esteticista');
+  const cargoInicial = 'esteticista';
+  const [cargo, setCargo] = useState(cargoInicial);
 
   const inputClass =
     'w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-[14px] font-medium text-[#0f172a] outline-none transition focus:border-[#00a88e]/35';
@@ -142,7 +143,7 @@ export function CadastrarClinica({ onComplete }) {
       razaoSocial: rs,
       nome: nf,
       cnpj: cnpjDigits,
-      cargo: cargo || 'esteticista',
+      cargo: cargo ? cargo : 'esteticista',
       inscricaoEstadual: strOrNull(inscricaoEstadual),
       inscricaoMunicipal: strOrNull(inscricaoMunicipal),
       telefonePrincipal: strOrNull(telefonePrincipal),
@@ -505,16 +506,21 @@ export function CadastrarClinica({ onComplete }) {
                 onChange={(ev) => setCargo(ev.target.value)}
                 className={inputClass}
               >
-                <option value="esteticista">Esteticista</option>
-                <option value="biomedico">Biomédico(a)</option>
-                <option value="medico">Médico(a)</option>
-                <option value="dentista">Cirurgião(ã)-Dentista</option>
-                <option value="enfermeiro">Enfermeiro(a)</option>
-                <option value="administrador">Apenas Administrador / Gestor (Não atende pacientes)</option>
+                {[
+                  ['esteticista', 'Esteticista'],
+                  ['biomedico', 'Biomédico(a)'],
+                  ['medico', 'Médico(a)'],
+                  ['dentista', 'Cirurgião(ã)-Dentista'],
+                  ['enfermeiro', 'Enfermeiro(a)'],
+                  ['administrador', 'Apenas Administrador / Gestor (Não atende pacientes)'],
+                ].map(([valor, rotulo]) => (
+                  <option key={valor} value={valor}>
+                    {rotulo}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
-
           <div className={cardClass}>
             <p className={optionalBannerClass} role="note">
               Você pode preencher agora ou depois em Configurações.

@@ -12,7 +12,7 @@ import { useCepLookup } from '../hooks/useCepLookup.js';
 export function EnderecoFields({
   variant = 'page',
   readOnly = false,
-  lookupOnMount = true,
+  lookupOnMount = Boolean(true),
   cep = '',
   onCepChange,
   rua = '',
@@ -31,7 +31,8 @@ export function EnderecoFields({
   errors = {},
   clearError,
 }) {
-  const initialCep = useRef(cep);
+  const cepDaPrimeiraRenderizacao = cep;
+  const initialCep = useRef(cepDaPrimeiraRenderizacao);
   const isDense = variant === 'modal' || variant === 'profile';
   const gridGapClass = isDense ? 'gap-x-5 gap-y-4' : 'gap-x-6 gap-y-5';
 
@@ -70,7 +71,9 @@ export function EnderecoFields({
   }, [onRuaChange, onBairroChange, onCidadeChange, onEstadoChange]);
 
   useEffect(() => {
-    if (readOnly || (!lookupOnMount && cep === initialCep.current)) return undefined;
+    const semConsultaAoMontar = !lookupOnMount;
+    const cepSegueOInicial = cep === initialCep.current;
+    if (readOnly || (semConsultaAoMontar && cepSegueOInicial)) return undefined;
     const d = onlyDigitsCep(cep);
     if (d.length < 8) {
       reset();
@@ -100,7 +103,13 @@ export function EnderecoFields({
       cancelled = true;
       clearTimeout(t);
     };
-  }, [cep, lookup, reset, readOnly, lookupOnMount]);
+  }, [
+    cep,
+    lookup,
+    reset,
+    readOnly,
+    lookupOnMount,
+  ]);
 
   const showCepFallbackMsg =
     (status === 'not_found' || status === 'error') && onlyDigitsCep(cep).length === 8;

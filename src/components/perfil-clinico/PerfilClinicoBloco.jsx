@@ -189,11 +189,11 @@ export function PerfilClinicoBloco({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        <section className="rounded-lg border-l-[3px] border-l-amber-400 bg-amber-50/40 py-1 pl-3 pr-1">
+      <div className={['grid', 'grid-cols-1', 'gap-5', 'md:grid-cols-2'].join(' ')}>
+        <section className={['rounded-lg', 'border-l-[3px]', 'border-l-amber-400', 'bg-amber-50/40', 'py-1', 'pl-3', 'pr-1'].join(' ')}>
           <div className="mb-3 flex items-center gap-1.5">
-            <UtensilsCrossed className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden />
-            <h4 className="text-[11px] font-bold uppercase tracking-wide text-amber-800/80">Alergias alimentares</h4>
+            <UtensilsCrossed className={['h-3.5', 'w-3.5', 'shrink-0', 'text-amber-600'].join(' ')} aria-hidden />
+            <h4 className={['text-[11px]', 'font-bold', 'uppercase', 'tracking-wide', 'text-amber-800/80'].join(' ')}>Alergias alimentares</h4>
           </div>
           <CatalogoChipSection
             titulo="Alergias alimentares"
@@ -207,10 +207,10 @@ export function PerfilClinicoBloco({
           />
         </section>
 
-        <section className="rounded-lg border-l-[3px] border-l-purple-400 bg-purple-50/40 py-1 pl-3 pr-1">
+        <section className={['rounded-lg', 'border-l-[3px]', 'border-l-purple-400', 'bg-purple-50/40', 'py-1', 'pl-3', 'pr-1'].join(' ')}>
           <div className="mb-3 flex items-center gap-1.5">
-            <FlaskConical className="h-3.5 w-3.5 shrink-0 text-purple-500" aria-hidden />
-            <h4 className="text-[11px] font-bold uppercase tracking-wide text-purple-700/80">
+            <FlaskConical className={['h-3.5', 'w-3.5', 'shrink-0', 'text-purple-500'].join(' ')} aria-hidden />
+            <h4 className={['text-[11px]', 'font-bold', 'uppercase', 'tracking-wide', 'text-purple-700/80'].join(' ')}>
               Alergias a princípios ativos
             </h4>
           </div>
@@ -241,10 +241,10 @@ export function PerfilClinicoBloco({
           />
         </section>
 
-        <section className="rounded-lg border-l-[3px] border-l-blue-400 bg-blue-50/40 py-1 pl-3 pr-1">
+        <section className={['rounded-lg', 'border-l-[3px]', 'border-l-blue-400', 'bg-blue-50/40', 'py-1', 'pl-3', 'pr-1'].join(' ')}>
           <div className="mb-3 flex items-center gap-1.5">
-            <Pill className="h-3.5 w-3.5 shrink-0 text-blue-500" aria-hidden />
-            <h4 className="text-[11px] font-bold uppercase tracking-wide text-blue-700/80">Medicamentos em uso</h4>
+            <Pill className={['h-3.5', 'w-3.5', 'shrink-0', 'text-blue-500'].join(' ')} aria-hidden />
+            <h4 className={['text-[11px]', 'font-bold', 'uppercase', 'tracking-wide', 'text-blue-700/80'].join(' ')}>Medicamentos em uso</h4>
           </div>
           <CatalogoChipSection
             titulo="Medicamentos em uso"
@@ -265,10 +265,10 @@ export function PerfilClinicoBloco({
           />
         </section>
 
-        <section className="rounded-lg border-l-[3px] border-l-red-400 bg-red-50/40 py-1 pl-3 pr-1">
+        <section className={['rounded-lg', 'border-l-[3px]', 'border-l-red-400', 'bg-red-50/40', 'py-1', 'pl-3', 'pr-1'].join(' ')}>
           <div className="mb-3 flex items-center gap-1.5">
-            <HeartPulse className="h-3.5 w-3.5 shrink-0 text-red-500" aria-hidden />
-            <h4 className="text-[11px] font-bold uppercase tracking-wide text-red-700/80">Antecedentes</h4>
+            <HeartPulse className={['h-3.5', 'w-3.5', 'shrink-0', 'text-red-500'].join(' ')} aria-hidden />
+            <h4 className={['text-[11px]', 'font-bold', 'uppercase', 'tracking-wide', 'text-red-700/80'].join(' ')}>Antecedentes</h4>
           </div>
           <CatalogoChipSection
             titulo="Antecedentes pessoais"

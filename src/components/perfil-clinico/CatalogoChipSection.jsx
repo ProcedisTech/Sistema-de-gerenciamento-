@@ -272,12 +272,10 @@ export function CatalogoChipSection({
                 {/* Painel expandido */}
                 {isExpanded && (
                   <div
-                    className="border-t border-slate-200 bg-white px-2.5 pb-2.5 pt-2 flex flex-col gap-2"
+                    className={['border-t', 'border-slate-200', 'bg-white', 'px-2.5', 'pb-2.5', 'pt-2', 'flex', 'flex-col', 'gap-2'].join(' ')}
                     onBlur={(e) => {
-                      // fecha quando o foco sai completamente do painel
-                      if (!e.currentTarget.contains(e.relatedTarget)) {
-                        setExpandedChip(null);
-                      }
+                      const focoAindaNoPainel = e.currentTarget.contains(e.relatedTarget);
+                      if (!focoAindaNoPainel) setExpandedChip(null);
                     }}
                   >
                     {renderChipTop && renderChipTop(item)}

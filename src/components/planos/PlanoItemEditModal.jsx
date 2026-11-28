@@ -116,7 +116,7 @@ export function PlanoItemEditModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-app-border bg-white p-6 shadow-xl"
+        className={['w-full', 'max-w-md', 'rounded-2xl', 'border', 'border-app-border', 'bg-white', 'p-6', 'shadow-xl'].join(' ')}
         onClick={(e) => e.stopPropagation()}
       >
         <PlanoItemEditForm

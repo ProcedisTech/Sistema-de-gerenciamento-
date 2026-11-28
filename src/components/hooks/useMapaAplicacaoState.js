@@ -657,12 +657,15 @@ export function useMapaAplicacaoState() {
       resetMapa();
       return;
     }
-    setFotosPorVista(snapshot.fotosPorVista || {});
-    setPontosPorVista(snapshot.pontosPorVista || {});
-    setFotoGaleriaIdPorVista(snapshot.fotoGaleriaIdPorVista || {});
-    setDirtyVistas(new Set(snapshot.dirtyVistas || []));
+    const fotos = snapshot.fotosPorVista || {};
+    const pontos = snapshot.pontosPorVista || {};
+    const galeria = snapshot.fotoGaleriaIdPorVista || {};
+    const sujas = snapshot.dirtyVistas || [];
+    setFotosPorVista(fotos);
+    setPontosPorVista(pontos);
+    setFotoGaleriaIdPorVista(galeria);
+    setDirtyVistas(new Set(sujas));
   }, [resetMapa]);
-
   return {
     vistaAtual,
     setVistaAtual,

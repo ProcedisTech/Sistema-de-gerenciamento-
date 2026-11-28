@@ -51,12 +51,21 @@ function isAtivo(row) {
 const CAMPOS_AUTOMATICOS = [
   { token: '[NOME DO PACIENTE]', desc: 'Nome completo' },
   { token: '[CPF DO PACIENTE]', desc: 'CPF formatado' },
-  { token: '[DATA DE NASCIMENTO DO PACIENTE]', desc: 'Data de nascimento (DD/MM/AAAA)' },
-  { token: '[TELEFONE DO PACIENTE]', desc: 'Telefone / WhatsApp' },
+  {
+    token: '[DATA DE NASCIMENTO DO PACIENTE]',
+    desc: 'Data de nascimento (DD/MM/AAAA)',
+  },
+  {
+    token: '[TELEFONE DO PACIENTE]',
+    desc: 'Telefone / WhatsApp',
+  },
   { token: '[NOME DA CLÍNICA]', desc: 'Razão social ou nome' },
   { token: '[CNPJ DA CLÍNICA]', desc: 'CNPJ formatado' },
   { token: '[NOME DO PROFISSIONAL]', desc: 'Nome do atendente' },
-  { token: '[NOME DO PROCEDIMENTO]', desc: 'Nome do procedimento' },
+  {
+    token: '[NOME DO PROCEDIMENTO]',
+    desc: 'Nome do procedimento',
+  },
 ];
 
 const INTRO_BASICA =
@@ -349,7 +358,8 @@ export function TermosManager() {
 
   const openNewWithLgpdTemplate = () => {
     if (!rota.termoNovo) modeloRef.current = true;
-    setTitulo('Termo de Consentimento LGPD');
+    const tituloDoModelo = 'Termo de Consentimento LGPD';
+    setTitulo(tituloDoModelo);
     setConteudo(paragraphizeTemplate(LGPD_TEMPLATE_BRUTO));
     setAutoAssinarProfissional(true);
     setNaturezaCodigo(NATUREZA_INSTITUCIONAL);
@@ -362,7 +372,8 @@ export function TermosManager() {
   const openNewWithTcleToxinaTemplate = () => {
     if (!rota.termoNovo) modeloRef.current = true;
     const matchingIds = findMatchingProcedimentoIds('TOXINA', procedimentoOptions);
-    setTitulo('TCLE - Toxina Botulínica');
+    const tituloDaToxina = 'TCLE - Toxina Botulínica';
+    setTitulo(tituloDaToxina);
     setConteudo(paragraphizeTemplate(TCLE_TOXINA_TEMPLATE_BRUTO));
     setAutoAssinarProfissional(true);
     setNaturezaCodigo(NATUREZA_PROCEDIMENTO);

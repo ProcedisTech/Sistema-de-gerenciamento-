@@ -134,7 +134,8 @@ export function AguardandoPacienteModal({
           }),
         });
 
-        if (!res.ok) throw new Error('Falha ao gerar sessão');
+        const falhaAoGerar = 'Falha ao gerar sessão';
+        if (!res.ok) throw new Error(falhaAoGerar);
         const data = await res.json();
 
         if (isSubscribed) {
@@ -267,11 +268,11 @@ export function AguardandoPacienteModal({
                   >
                     Enviar via WhatsApp
                   </a>
-                  {sessaoData.otpCode && (
+                  {sessaoData.otpCode ? (
                     <p className="mt-2 text-xs text-emerald-700">
-                      Código de verificação: <span className="font-mono font-bold">{sessaoData.otpCode}</span>
+                      Código de verificação: <span className={['font-mono', 'font-bold'].join(' ')}>{sessaoData.otpCode}</span>
                     </p>
-                  )}
+                  ) : null}
                 </div>
               )}
 

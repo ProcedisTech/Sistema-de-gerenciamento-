@@ -69,43 +69,36 @@ export default function ProfissaoSelect({
     setCategoriaFilter(null);
   }, []);
 
-  // Posiciona o painel via portal (fixed no viewport), recalculando ao abrir/rolar/redimensionar.
-  // Evita o painel ficar preso/cortado dentro de containers com overflow (ex.: modal com scroll)
-  // e inverte pra abrir pra cima quando não há espaço suficiente embaixo.
   useLayoutEffect(() => {
     if (!open) return undefined;
 
-    const update = () => {
+    const medir = () => {
       const el = rootRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom - PANEL_MARGIN;
-      const spaceAbove = rect.top - PANEL_MARGIN;
-      const openUp = spaceBelow < PANEL_FLIP_THRESHOLD && spaceAbove > spaceBelow;
-      const available = openUp ? spaceAbove : spaceBelow;
-      // Nunca deixa a altura passar do espaço real disponível — do contrário o painel
-      // vaza pra fora da tela quando o campo está perto do topo/rodapé do viewport.
-      const maxHeight = Math.max(40, Math.min(PANEL_PREFERRED_HEIGHT, available));
-
+      const abaixo = window.innerHeight - rect.bottom - PANEL_MARGIN;
+      const acima = rect.top - PANEL_MARGIN;
+      const abrirParaCima = abaixo < PANEL_FLIP_THRESHOLD && acima > abaixo;
+      const espaco = abrirParaCima ? acima : abaixo;
+      const maxHeight = Math.max(40, Math.min(PANEL_PREFERRED_HEIGHT, espaco));
       setPlacement({
         left: rect.left,
         width: rect.width,
-        openUp,
+        openUp: abrirParaCima,
         maxHeight,
-        top: openUp ? undefined : rect.bottom + 4,
-        bottom: openUp ? window.innerHeight - rect.top + 4 : undefined,
+        top: abrirParaCima ? undefined : rect.bottom + 4,
+        bottom: abrirParaCima ? window.innerHeight - rect.top + 4 : undefined,
       });
     };
 
-    update();
-    window.addEventListener('scroll', update, true);
-    window.addEventListener('resize', update);
+    medir();
+    window.addEventListener('scroll', medir, true);
+    window.addEventListener('resize', medir);
     return () => {
-      window.removeEventListener('scroll', update, true);
-      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', medir, true);
+      window.removeEventListener('resize', medir);
     };
   }, [open]);
-
   useEffect(() => {
     if (!open) return undefined;
     const onDoc = (e) => {
@@ -176,8 +169,8 @@ export default function ProfissaoSelect({
   };
 
   const listPanelClass = isModalVariant
-    ? 'flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl'
-    : 'flex flex-col overflow-hidden rounded-xl border-[2px] border-[#00a88e]/30 bg-white shadow-xl';
+    ? ['flex', 'flex-col', 'overflow-hidden', 'rounded-lg', 'border', 'border-slate-200', 'bg-white', 'shadow-xl'].join(' ')
+    : ['flex', 'flex-col', 'overflow-hidden', 'rounded-xl', 'border-[2px]', 'border-[#00a88e]/30', 'bg-white', 'shadow-xl'].join(' ');
 
   return (
     <div ref={rootRef} className="relative">
@@ -277,7 +270,7 @@ export default function ProfissaoSelect({
                 </div>
               ) : null}
 
-              <div className="min-h-0 flex-1 overflow-y-auto p-1">
+              <div className={['min-h-0', 'flex-1', 'overflow-y-auto', 'p-1'].join(' ')}>
                 {loading ? (
                   <div className="px-3 py-6 text-center text-[13px] text-slate-500">Carregando profissoes...</div>
                 ) : loadError ? (

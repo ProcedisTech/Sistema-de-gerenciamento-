@@ -254,7 +254,8 @@ export function ConsultaProcedimentoFlow({
         await encerrarAtendimento();
       }
     } catch (e) {
-      toast.error('Erro ao finalizar atendimento. Verifique os dados.');
+      const aviso = 'Erro ao finalizar atendimento. Verifique os dados.';
+      toast.error(aviso);
       console.error(e);
     }
   };
