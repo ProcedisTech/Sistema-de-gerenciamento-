@@ -62,33 +62,96 @@ export function MobileNavigation({ activeView, irParaTela, onLogout, pendenciasE
 
   const temPendencia = pendenciasEquipe > 0;
 
+  // Uma aba da barra de baixo; `children` e o miolo (icone + rotulo).
+  const aba = (view, children, extra) => (
+    <button
+      key={view}
+      type="button"
+      onClick={() => irParaTela(view)}
+      className={tabClass(activeView === view)}
+      aria-current={activeView === view ? 'page' : undefined}
+      {...extra}
+    >
+      {children}
+    </button>
+  );
+  const rotuloAba = (texto) => <span className="text-[10px] font-bold leading-tight">{texto}</span>;
+
+  const item = ({ view, label, icon: Icon }) => {
+    const ativo = activeView === view;
+    const pend = view === VIEW_EQUIPE && temPendencia;
+    return (
+      <button
+        type="button"
+        key={view}
+        onClick={() => escolher(view)}
+        aria-current={ativo ? 'page' : undefined}
+        aria-label={pend ? nomePendencia(label, pendenciasEquipe) : undefined}
+        className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-2 text-left text-sm font-semibold ${FOCO} ${ativo ? 'bg-app-nav-active text-app-accent-deep' : 'text-[#334155] hover:bg-app-nav-hover'}`}
+      >
+        {Icon && <Icon className="h-5 w-5 shrink-0" strokeWidth={2.5} />}
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {pend && <Ponto />}
+      </button>
+    );
+  };
+
+  const painel = (
+    <div className="fixed inset-0 z-[200] md:hidden">
+      <div data-testid="menu-fundo" className="absolute inset-0 bg-black/40" onClick={fechar} />
+      <div ref={painelRef} role="dialog" aria-modal="true" aria-label="Menu" className="absolute inset-y-0 left-0 flex w-[300px] max-w-[86vw] flex-col procedi-menu-fundo shadow-xl">
+        <div className="procedi-marca justify-between">
+          <span className="flex items-center gap-3">
+            <span className="procedi-marca-simbolo"><ProcediSymbol viewBox="8.5 1.5 15 29" className="h-[42px] w-[21.7px] shrink-0" /></span>
+            <span className="procedi-marca-nome font-brand">Procedi</span>
+          </span>
+          <button ref={fecharRef} type="button" onClick={fechar} aria-label="Fechar menu" className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${FOCO}`}>
+            <X className="h-5 w-5 shrink-0" />
+          </button>
+        </div>
+        <nav className="flex-1 overflow-y-auto px-3 py-3">
+          {grupos.map((g) => (
+            <div key={g.id} className="mb-3">
+              <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wide text-[#64748b]">{g.titulo}</p>
+              {g.itens.map(item)}
+            </div>
+          ))}
+        </nav>
+        <div className="border-t border-app-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+          <button
+            type="button"
+            onClick={() => {
+              setAberto(false);
+              onLogout();
+            }}
+            className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-2 text-sm font-semibold text-[#ef4444] hover:bg-red-50 ${FOCO}`}
+          >
+            <LogOut className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+            Sair do Sistema
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <>
       <div className="md:hidden fixed bottom-0 left-0 right-0 z-[130] h-[calc(4rem+env(safe-area-inset-bottom))] border-t border-app-border bg-white shadow-app-card pb-[env(safe-area-inset-bottom)]">
         <div className="flex h-full items-stretch justify-between gap-1 px-1.5 py-1 sm:px-2">
-          <button type="button" onClick={() => irParaTela('pacientes')} className={tabClass(activeView === 'pacientes')} aria-current={activeView === 'pacientes' ? 'page' : undefined}>
-            <Users className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-            <span className="text-[10px] font-bold leading-tight">Pacientes</span>
-          </button>
-          <button type="button" onClick={() => irParaTela('agenda')} className={tabClass(activeView === 'agenda')} aria-current={activeView === 'agenda' ? 'page' : undefined}>
-            <CalendarDays className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-            <span className="text-[10px] font-bold leading-tight">Agenda</span>
-          </button>
-          {temEquipe && (
-            <button
-              type="button"
-              onClick={() => irParaTela(VIEW_EQUIPE)}
-              className={tabClass(activeView === VIEW_EQUIPE)}
-              aria-current={activeView === VIEW_EQUIPE ? 'page' : undefined}
-              aria-label={temPendencia ? nomePendencia('Equipe', pendenciasEquipe) : undefined}
-            >
-              <span className="relative flex shrink-0">
-                <UserCog className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-                {temPendencia && <Ponto className="absolute -right-1 -top-0.5" />}
-              </span>
-              <span className="text-[10px] font-bold leading-tight">Equipe</span>
-            </button>
-          )}
+          {aba('pacientes', <><Users className="h-5 w-5 shrink-0" strokeWidth={2.5} />{rotuloAba('Pacientes')}</>)}
+          {aba('agenda', <><CalendarDays className="h-5 w-5 shrink-0" strokeWidth={2.5} />{rotuloAba('Agenda')}</>)}
+          {temEquipe &&
+            aba(
+              VIEW_EQUIPE,
+              <>
+                <span className="relative flex shrink-0">
+                  <UserCog className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                  {temPendencia && <Ponto className="absolute -right-1 -top-0.5" />}
+                </span>
+                {rotuloAba('Equipe')}
+              </>,
+              { 'aria-label': temPendencia ? nomePendencia('Equipe', pendenciasEquipe) : undefined },
+            )}
           <button
             ref={menuBtnRef}
             type="button"
@@ -98,66 +161,11 @@ export function MobileNavigation({ activeView, irParaTela, onLogout, pendenciasE
             aria-expanded={aberto}
           >
             <Menu className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-            <span className="text-[10px] font-bold leading-tight">Menu</span>
+            {rotuloAba('Menu')}
           </button>
         </div>
       </div>
-      {aberto &&
-        createPortal(
-          <div className="fixed inset-0 z-[200] md:hidden">
-            <div data-testid="menu-fundo" className="absolute inset-0 bg-black/40" onClick={fechar} />
-            <div ref={painelRef} role="dialog" aria-modal="true" aria-label="Menu" className="absolute inset-y-0 left-0 flex w-[300px] max-w-[86vw] flex-col procedi-menu-fundo shadow-xl">
-              <div className="procedi-marca justify-between">
-                <span className="flex items-center gap-3">
-                  <span className="procedi-marca-simbolo"><ProcediSymbol viewBox="8.5 1.5 15 29" className="h-[42px] w-[21.7px] shrink-0" /></span>
-                  <span className="procedi-marca-nome font-brand">Procedi</span>
-                </span>
-                <button ref={fecharRef} type="button" onClick={fechar} aria-label="Fechar menu" className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${FOCO}`}>
-                  <X className="h-5 w-5 shrink-0" />
-                </button>
-              </div>
-              <nav className="flex-1 overflow-y-auto px-3 py-3">
-                {grupos.map((g) => (
-                  <div key={g.id} className="mb-3">
-                    <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wide text-[#64748b]">{g.titulo}</p>
-                    {g.itens.map(({ view, label, icon: Icon }) => {
-                      const ativo = activeView === view;
-                      const pend = view === VIEW_EQUIPE && temPendencia;
-                      return (
-                        <button
-                          type="button"
-                          key={view}
-                          onClick={() => escolher(view)}
-                          aria-current={ativo ? 'page' : undefined}
-                          aria-label={pend ? nomePendencia(label, pendenciasEquipe) : undefined}
-                          className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-2 text-left text-sm font-semibold ${FOCO} ${ativo ? 'bg-app-nav-active text-app-accent-deep' : 'text-[#334155] hover:bg-app-nav-hover'}`}
-                        >
-                          {Icon && <Icon className="h-5 w-5 shrink-0" strokeWidth={2.5} />}
-                          <span className="min-w-0 flex-1 truncate">{label}</span>
-                          {pend && <Ponto />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ))}
-              </nav>
-              <div className="border-t border-app-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAberto(false);
-                    onLogout();
-                  }}
-                  className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-2 text-sm font-semibold text-[#ef4444] hover:bg-red-50 ${FOCO}`}
-                >
-                  <LogOut className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-                  Sair do Sistema
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
+      {aberto && createPortal(painel, document.body)}
     </>
   );
 }

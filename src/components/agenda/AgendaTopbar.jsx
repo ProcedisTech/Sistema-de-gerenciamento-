@@ -4,6 +4,14 @@ import { AGENDA_SELECTED_SURFACE } from './agendaSelectionStyles.js';
 import { useAgoraDaClinica } from '../hooks/useAgoraDaClinica.js';
 
 const RELOGIO_TICK_MS = 15_000;
+const CABECALHO_CLASSES = [
+  'flex', 'shrink-0', 'flex-col', 'gap-3', 'px-[22px]', 'pt-[22px]', 'lg:grid',
+  'lg:grid-cols-[1fr_auto]', 'lg:items-center', 'lg:gap-4', 'lg:pt-2',
+].join(' ');
+const TITULO_CLASSES = [
+  'font-display', 'text-[28px]', 'font-bold', 'leading-tight', 'text-ink-900',
+  'lg:sr-only',
+].join(' ');
 
 const VIEW_OPTIONS = [
   { mode: 'grid', label: 'Mês' },
@@ -73,13 +81,13 @@ export function AgendaTopbar({
 }) {
   const crumbClinica = String(clinicaNome || 'Procedi').trim() || 'Procedi';
   const crumbProf = String(profissionalNome || '').trim();
-  const crumbText = crumbProf ? `${crumbClinica} · ${crumbProf}` : crumbClinica;
+  const crumbText = [crumbClinica, crumbProf].filter(Boolean).join(' · ');
 
   return (
-    <header className="flex shrink-0 flex-col gap-3 px-[22px] pt-[22px] lg:grid lg:grid-cols-[1fr_auto] lg:items-center lg:gap-4 lg:pt-2">
+    <header className={CABECALHO_CLASSES}>
       <div className="flex min-w-0 flex-col gap-1 lg:gap-0.5">
         <h1
-          className="font-display text-[28px] font-bold leading-tight text-ink-900 lg:sr-only"
+          className={TITULO_CLASSES}
           style={{ fontVariationSettings: '"wdth" 90' }}
         >
           Agenda

@@ -1,25 +1,23 @@
-// Passeio completo pela Gestão de equipe com o servidor falso: barra de perfis, fichas, convite e auditoria.
-// Para guardar o HTML de cada etapa, rode com VITE_EQUIPE_VISUAL_DIR apontando para uma pasta.
-import fs from "node:fs";
-import path from "node:path";
-import React from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+// Telas de Gestão de equipe contra o servidor falso: nenhuma gravação pode sair daqui.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { waitFor, within } from "@testing-library/react";
-import fixtures from "../../test/fixtures/equipePrototype.json";
-import { GestaoUsuariosView } from "./GestaoUsuariosView";
 import { setOrgId } from "../../services/api";
 import { PERMISSOES } from "../../constants/permissoes";
 import { papelDe } from "../../hooks/usePapel";
 import { assentarMuito } from "../../test/consulta/appConsulta.jsx";
+import fixtures from "../../test/fixtures/equipePrototype.json";
 import {
   ORG_ID,
   ROLE_USER_ID,
   criarServidorEncerrarFalso,
 } from "../../test/encerrar/servidorEncerrarFalso.js";
 import { montarComRoteador } from "../../test/rotas/montarComRoteador.jsx";
-// O que as telas leem do contexto e do toast fica nesta bancada; o teste troca os valores no beforeEach.
-const bancada = vi.hoisted(() => ({ org: null, papel: null, toast: null }));
+import { GestaoUsuariosView } from "./GestaoUsuariosView";
+
+// Valores que as telas leem do contexto, do papel e do toast; o beforeEach troca a cada caso.
+const cena = vi.hoisted(() => ({ org: null, papel: null, toast: null }));
+
 vi.mock("../../lib/supabaseClient.js", async () =>
   (
     await import("../../test/encerrar/servidorEncerrarFalso.js")
@@ -27,29 +25,29 @@ vi.mock("../../lib/supabaseClient.js", async () =>
 );
 vi.mock("../../contexts/OrgContext", async (importOriginal) => ({
   ...(await importOriginal()),
-  useOrg: () => bancada.org,
+  useOrg: () => cena.org,
 }));
 vi.mock("../../contexts/useToast.js", () => ({
-  useToast: () => bancada.toast,
+  useToast: () => cena.toast,
 }));
 vi.mock("../../hooks/usePapel", async (importOriginal) => ({
   ...(await importOriginal()),
-  usePapel: () => bancada.papel,
+  usePapel: () => cena.papel,
 }));
 
-// A tela conta todas as funções do catálogo, menos AGENDA_APARECER.
+// O medidor conta o catálogo inteiro, exceto AGENDA_APARECER.
 const TOTAL = fixtures.catalog.filter(
-  (p) => p.codigo !== "AGENDA_APARECER",
+  (f) => f.codigo !== "AGENDA_APARECER",
 ).length;
-const PASTA_CAPTURA = import.meta.env.VITE_EQUIPE_VISUAL_DIR;
-const capturar = (etapa) => {
-  if (!PASTA_CAPTURA) return;
-  fs.mkdirSync(PASTA_CAPTURA, { recursive: true });
-  fs.writeFileSync(
-    path.join(PASTA_CAPTURA, `${etapa}.html`),
-    document.documentElement.outerHTML,
-  );
-};
+const ROTULOS_ESPERADOS = (
+  "Toda a equipe;Dono;Administrador;Sócio / Investidor;" +
+  "Profissional Clínico;Secretaria-3;Secretaria-2;Secretaria-1"
+).split(";");
+const AREAS_DO_EDITOR =
+  "Agenda;Pacientes;Atendimento;Prontuário;Documentos".split(";");
+const ABAS_DA_FICHA = "Agenda;Atendimentos;Pacientes;Acesso;Histórico".split(
+  ";",
+);
 
 const registrosAuditoria = [
   {
@@ -75,9 +73,10 @@ const registrosAuditoria = [
 ];
 
 let servidor;
+
 beforeEach(() => {
   const permissoes = Object.values(PERMISSOES);
-  bancada.org = {
+  cena.org = {
     orgId: ORG_ID,
     roleUserId: ROLE_USER_ID,
     papel: "DONO",
@@ -89,12 +88,8 @@ beforeEach(() => {
     setPermissoes() {},
     recarregarContextoOrg() {},
   };
-  bancada.papel = papelDe({
-    papel: "DONO",
-    permissoes,
-    roleUserId: ROLE_USER_ID,
-  });
-  bancada.toast = {
+  cena.papel = papelDe({ papel: "DONO", permissoes, roleUserId: ROLE_USER_ID });
+  cena.toast = {
     toast: vi.fn(),
     success: vi.fn(),
     error: vi.fn(),
@@ -112,7 +107,7 @@ beforeEach(() => {
       [
         "GET",
         /^\/api\/v1\/perfis-acesso\/[^/]+\/permissoes$/,
-        ({ path: rota }) => fixtures.permissions[rota.split("/")[4]] ?? [],
+        ({ path }) => fixtures.permissions[path.split("/")[4]] ?? [],
       ],
       [
         "GET",
@@ -127,164 +122,150 @@ beforeEach(() => {
   vi.stubGlobal("fetch", servidor.fetchFalso);
   setOrgId(ORG_ID);
 });
+
 afterEach(() => {
+  // Em todo caso: telas só leem; nada de escrita e nenhum toast de erro.
+  expect(servidor.escritas).toEqual([]);
+  expect(cena.toast.error).not.toHaveBeenCalled();
   setOrgId(null);
   cleanup();
 });
 
-const clicarAguardando = async (alvo) => {
+const trilho = () => screen.getByTestId("trilho-perfis");
+const clicar = async (alvo) => {
   fireEvent.click(alvo);
   await assentarMuito(2);
 };
+const noTrilho = (nome) => within(trilho()).getByRole("button", { name: nome });
+const voltarParaEquipe = () =>
+  clicar(screen.getByRole("button", { name: /Gestão de Equipe/ }));
 
-it("percorre barra de perfis, fichas, convite e auditoria sem gravar nada no servidor", async () => {
-  montarComRoteador(<GestaoUsuariosView />, { caminho: "/equipe" });
+async function abrirEquipe(caminho = "/equipe") {
+  montarComRoteador(<GestaoUsuariosView />, { caminho });
   await screen.findByText("Helena Barros");
+  // Contagens por perfil chegam depois da lista; o perfil personalizado tem 2 funções.
   await waitFor(() =>
-    expect(screen.getByTestId("trilho-perfis").textContent).toMatch(
-      new RegExp(`2 de ${TOTAL}`),
-    ),
+    expect(trilho().textContent).toMatch(new RegExp(`2 de ${TOTAL}`)),
   );
-  capturar("01-barra");
-  expect(
-    within(screen.getByTestId("trilho-perfis")).queryByRole("grid"),
-  ).toBeNull();
-  expect(
-    within(screen.getByTestId("trilho-perfis")).queryByRole("gridcell"),
-  ).toBeNull();
-  // Ordem de hierarquia (Dono; depois mais funções, sem AGENDA_APARECER; empate pelo nome pt-BR):
-  // Dono, Administrador e Sócio / Investidor (total do catálogo), Profissional Clínico 40,
-  // Secretaria-3 13, Secretaria-2 7, Secretaria-1 2
-  let rail = screen.getByTestId("trilho-perfis");
-  expect(
-    within(rail)
+}
+
+describe("Gestão de equipe (servidor falso)", { timeout: 60000 }, () => {
+  it("barra de perfis: ordem por hierarquia, rótulos e sem grade", async () => {
+    await abrirEquipe();
+    expect(within(trilho()).queryByRole("grid")).toBeNull();
+    expect(within(trilho()).queryByRole("gridcell")).toBeNull();
+
+    const tipos = within(trilho())
       .getAllByTestId("ponto-perfil")
-      .map((d) => d.dataset.tipo),
-  ).toEqual(["all", "dono", "tpl", "tpl", "tpl", "cli", "cli", "cli"]);
-  expect(
-    within(rail)
+      .map((p) => p.dataset.tipo);
+    expect(tipos).toEqual([
+      "all",
+      "dono",
+      "tpl",
+      "tpl",
+      "tpl",
+      "cli",
+      "cli",
+      "cli",
+    ]);
+
+    const rotulos = within(trilho())
       .getAllByTestId("item-trilho-perfil")
-      .map((i) => i.querySelector("b").textContent),
-  ).toEqual(
-    "Toda a equipe|Dono|Administrador|Sócio / Investidor|Profissional Clínico|Secretaria-3|Secretaria-2|Secretaria-1".split(
-      "|",
-    ),
-  );
-  capturar("02-rotulos");
-  fireEvent.click(
-    within(rail).getByRole("button", {
-      name: new RegExp(`Dono.*${TOTAL} de ${TOTAL}`),
-    }),
-  );
-  await assentarMuito(2);
-  capturar("03-dono");
-  expect(
-    screen
-      .getByTestId("medidor-funcoes-texto")
-      .textContent.replace(/\s+/g, " "),
-  ).toBe(`${TOTAL} de ${TOTAL} funções`);
-  fireEvent.click(
-    within(rail).getByRole("button", {
-      name: new RegExp(`Administrador.*${TOTAL} de ${TOTAL}`),
-    }),
-  );
-  await assentarMuito(2);
-  capturar("04-modelo");
-  rail = screen.getByTestId("trilho-perfis");
-  await clicarAguardando(
-    within(rail).getByRole("button", { name: /Toda a equipe/ }),
-  );
-  await clicarAguardando(
-    within(rail).getByRole("button", { name: /Secretaria-3/ }),
-  );
-  await screen.findByRole("heading", { name: "Secretaria-3" });
-  capturar("05-perfil-clinica");
-  await clicarAguardando(screen.getByRole("button", { name: "Editar perfil" }));
-  await screen.findByRole("heading", { name: "Editar perfil: Secretaria-3" });
-  for (const area of "Agenda Pacientes Atendimento Prontuário Documentos".split(
-    " ",
-  )) {
+      .map((item) => item.querySelector("b").textContent);
+    expect(rotulos).toEqual(ROTULOS_ESPERADOS);
+  });
+
+  it("Dono e Administrador aparecem com o catálogo inteiro marcado", async () => {
+    await abrirEquipe();
+    await clicar(noTrilho(new RegExp(`Dono.*${TOTAL} de ${TOTAL}`)));
     expect(
-      await screen.findByRole("radiogroup", { name: `Nível em ${area}` }),
-    ).toBeInTheDocument();
-    capturar(`06-editor-${area}`);
-  }
-  await clicarAguardando(
-    screen.getByRole("button", { name: /Gestão de Equipe/ }),
-  );
-  rail = screen.getByTestId("trilho-perfis");
-  fireEvent.click(
-    within(rail).getByRole("button", {
-      name: new RegExp(`Secretaria-1.*2 de ${TOTAL}`),
-    }),
-  );
-  await assentarMuito(2);
-  capturar("07-perfil-personalizado");
-  await clicarAguardando(
-    await screen.findByRole("button", { name: /Abrir ficha de Nádia Peixoto/ }),
-  );
-  await screen.findByRole("tablist", { name: "Informações da pessoa" });
-  for (const aba of "Agenda Atendimentos Pacientes Acesso Histórico".split(
-    " ",
-  )) {
-    await clicarAguardando(screen.getByRole("tab", { name: aba, exact: true }));
-    expect(screen.getByRole("tab", { name: aba, exact: true })).toHaveAttribute(
-      "aria-selected",
-      "true",
+      screen
+        .getByTestId("medidor-funcoes-texto")
+        .textContent.replace(/\s+/g, " "),
+    ).toBe(`${TOTAL} de ${TOTAL} funções`);
+    await clicar(noTrilho(new RegExp(`Administrador.*${TOTAL} de ${TOTAL}`)));
+  });
+
+  it("editor do perfil Secretaria-3 mostra um seletor de nível por área", async () => {
+    await abrirEquipe();
+    await clicar(noTrilho(/Toda a equipe/));
+    await clicar(noTrilho(/Secretaria-3/));
+    await screen.findByRole("heading", { name: "Secretaria-3" });
+    await clicar(screen.getByRole("button", { name: "Editar perfil" }));
+    await screen.findByRole("heading", { name: "Editar perfil: Secretaria-3" });
+    for (const area of AREAS_DO_EDITOR) {
+      expect(
+        await screen.findByRole("radiogroup", { name: `Nível em ${area}` }),
+      ).toBeInTheDocument();
+    }
+    await voltarParaEquipe();
+    await clicar(noTrilho(new RegExp(`Secretaria-1.*2 de ${TOTAL}`)));
+  });
+
+  it("ficha de Nádia Peixoto abre e cada aba fica selecionada ao ser clicada", async () => {
+    await abrirEquipe();
+    await clicar(noTrilho(new RegExp(`Secretaria-1.*2 de ${TOTAL}`)));
+    await clicar(
+      await screen.findByRole("button", {
+        name: /Abrir ficha de Nádia Peixoto/,
+      }),
     );
-    capturar(`08-pessoa-${aba}`);
-  }
-  await clicarAguardando(
-    screen.getByRole("button", { name: /Gestão de Equipe/ }),
-  );
-  await clicarAguardando(
-    await screen.findByRole("button", { name: "Convidar pessoa" }),
-  );
-  fireEvent.change(await screen.findByLabelText("Nome Completo"), {
-    target: { value: "Pessoa Rascunho" },
+    await screen.findByRole("tablist", { name: "Informações da pessoa" });
+    for (const aba of ABAS_DA_FICHA) {
+      await clicar(screen.getByRole("tab", { name: aba, exact: true }));
+      expect(
+        screen.getByRole("tab", { name: aba, exact: true }),
+      ).toHaveAttribute("aria-selected", "true");
+    }
   });
-  fireEvent.change(screen.getByLabelText("Perfil de acesso"), {
-    target: { value: "prof" },
+
+  it("convite: o rascunho sobrevive a um clique em módulo e Cancelar fecha o diálogo", async () => {
+    await abrirEquipe();
+    await clicar(
+      await screen.findByRole("button", { name: "Convidar pessoa" }),
+    );
+    fireEvent.change(await screen.findByLabelText("Nome Completo"), {
+      target: { value: "Pessoa Rascunho" },
+    });
+    fireEvent.change(screen.getByLabelText("Perfil de acesso"), {
+      target: { value: "prof" },
+    });
+    const modulos = await screen.findByRole("group", {
+      name: "Módulos do perfil",
+    });
+    await clicar(within(modulos).getByRole("button", { name: /^Agenda/ }));
+    expect(screen.getByLabelText("Nome Completo")).toHaveValue(
+      "Pessoa Rascunho",
+    );
+    expect(screen.getByLabelText("Perfil de acesso")).toHaveValue("prof");
+    await clicar(screen.getByRole("button", { name: "Cancelar" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Convidar pessoa" }),
+      ).toBeNull(),
+    );
   });
-  const modulos = await screen.findByRole("group", {
-    name: "Módulos do perfil",
+
+  it("auditoria: lista, detalhes e relatório abrem só com leitura", async () => {
+    montarComRoteador(<GestaoUsuariosView />, { caminho: "/equipe/auditoria" });
+    const linhas = await screen.findAllByRole("button", {
+      name: /Ver detalhes:/,
+    });
+    expect(linhas).toHaveLength(registrosAuditoria.length);
+
+    await clicar(linhas[0]);
+    await screen.findByRole("dialog", { name: "Detalhes do registro" });
+    await clicar(screen.getByRole("button", { name: "Fechar detalhes" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Detalhes do registro" }),
+      ).toBeNull(),
+    );
+
+    const exportar = screen.getByRole("button", { name: "Exportar / PDF" });
+    await waitFor(() => expect(exportar).toBeEnabled());
+    await clicar(exportar);
+    await screen.findByRole("dialog", { name: "Relatório de auditoria" });
+    expect(servidor.leituras.length).toBeGreaterThan(0);
   });
-  capturar("09-convite");
-  await clicarAguardando(
-    within(modulos).getByRole("button", { name: /^Agenda/ }),
-  );
-  expect(screen.getByLabelText("Nome Completo")).toHaveValue("Pessoa Rascunho");
-  expect(screen.getByLabelText("Perfil de acesso")).toHaveValue("prof");
-  await clicarAguardando(screen.getByRole("button", { name: "Cancelar" }));
-  await waitFor(() =>
-    expect(
-      screen.queryByRole("dialog", { name: "Convidar pessoa" }),
-    ).toBeNull(),
-  );
-  cleanup();
-  montarComRoteador(<GestaoUsuariosView />, { caminho: "/equipe/auditoria" });
-  const linhas = await screen.findAllByRole("button", {
-    name: /Ver detalhes:/,
-  });
-  expect(linhas).toHaveLength(registrosAuditoria.length);
-  capturar("10-auditoria");
-  await clicarAguardando(linhas[0]);
-  await screen.findByRole("dialog", { name: "Detalhes do registro" });
-  capturar("11-detalhes");
-  await clicarAguardando(
-    screen.getByRole("button", { name: "Fechar detalhes" }),
-  );
-  await waitFor(() =>
-    expect(
-      screen.queryByRole("dialog", { name: "Detalhes do registro" }),
-    ).toBeNull(),
-  );
-  const exportar = screen.getByRole("button", { name: "Exportar / PDF" });
-  await waitFor(() => expect(exportar).toBeEnabled());
-  await clicarAguardando(exportar);
-  await screen.findByRole("dialog", { name: "Relatório de auditoria" });
-  capturar("12-relatorio");
-  expect(servidor.escritas).toEqual([]);
-  expect(servidor.leituras.length).toBeGreaterThan(0);
-  expect(bancada.toast.error).not.toHaveBeenCalled();
-}, 60000);
+});

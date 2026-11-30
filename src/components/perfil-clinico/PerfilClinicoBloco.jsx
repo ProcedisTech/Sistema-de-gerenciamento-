@@ -211,7 +211,7 @@ export function PerfilClinicoBloco({
           <div className="mb-3 flex items-center gap-1.5">
             <FlaskConical className={['h-3.5', 'w-3.5', 'shrink-0', 'text-purple-500'].join(' ')} aria-hidden />
             <h4 className={['text-[11px]', 'font-bold', 'uppercase', 'tracking-wide', 'text-purple-700/80'].join(' ')}>
-              Alergias a princípios ativos
+            Alergias a princípios ativos
             </h4>
           </div>
           <CatalogoChipSection

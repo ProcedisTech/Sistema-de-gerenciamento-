@@ -1,17 +1,18 @@
 import { describe, it, expect } from "vitest";
 import { papelDe } from "./usePapel";
-
 // O resto do contrato de usePapel (capacidades por perfil, D8, D9) é provado por
 // papel/papelCaptura.test.js. Aqui ficam só os casos que a captura não cobre.
 const com = (permissoes, papel = "DONO") => papelDe({ papel, permissoes });
+// [permissões além das básicas, atende na agenda, vê a agenda de todos]
+const COMBINACOES_AGENDA = [
+  [[], false, false],
+  [["AGENDA_APARECER"], true, false],
+  [["AGENDA_MULTI_VER"], false, true],
+  [["AGENDA_APARECER", "AGENDA_MULTI_VER"], true, true],
+];
 
 describe("usePapel: decisões independentes e consultas de lista", () => {
-  it.each([
-    [[], false, false],
-    [["AGENDA_APARECER"], true, false],
-    [["AGENDA_MULTI_VER"], false, true],
-    [["AGENDA_APARECER", "AGENDA_MULTI_VER"], true, true],
-  ])(
+  it.each(COMBINACOES_AGENDA)(
     "Dono com %j: atender na agenda=%s, ver todas=%s, cada um segue sua permissão",
     (permissoes, atende, veTodas) => {
       const p = com([
@@ -60,5 +61,6 @@ describe("usePapel: Inativar depende só de PACIENTE_INATIVAR (item 10)", () => 
   it("o papel sozinho não dá Inativar, nem para o Dono com lista vazia", () => {
     expect(com([], "DONO").canInativarPacientes).toBe(false);
     expect(com([], "SECRETARIA").canInativarPacientes).toBe(false);
+    expect(com([], "PROFISSIONAL_CLINICO").canReativarPacientes).toBe(false);
   });
 });

@@ -1,8 +1,8 @@
-import React from "react";
+import * as React from "react";
 import { render, screen } from "@testing-library/react";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import UsuarioCadastroModal from "./UsuarioCadastroModal";
+import { default as UsuarioCadastroModal } from "./UsuarioCadastroModal";
 
 const dubles = vi.hoisted(() => ({
   aviso: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
@@ -34,11 +34,11 @@ vi.mock("../../contexts/useToast.js", () => ({
   useToast: () => dubles.aviso,
 }));
 
-vi.mock("../hooks/useFusoClinica.js", () => ({
+vi.mock("../hooks/useFusoClinica.js", async () => ({
   useFusoClinica: () => ({ pronto: true, fuso: "America/Sao_Paulo" }),
 }));
 
-vi.mock("../../hooks/useEstadosCivis.js", () => ({
+vi.mock("../../hooks/useEstadosCivis.js", async () => ({
   useEstadosCivis: () => ({
     loading: false,
     error: null,
@@ -48,7 +48,7 @@ vi.mock("../../hooks/useEstadosCivis.js", () => ({
 }));
 
 // Assinatura falsa: só o par de botões que o cadastro aciona.
-vi.mock("../journey/Step4LGPD.jsx", () => ({
+vi.mock("../journey/Step4LGPD.jsx", async () => ({
   SignatureFullscreenModal: (props) => {
     if (!props.open) return null;
     const comum = { type: "button", disabled: props.saving };
@@ -182,7 +182,7 @@ describe("UsuarioCadastroModal", () => {
     expect(campo("CPF")).toBeDisabled();
     expect(campo("CEP")).toHaveValue("01310000");
     await new Promise((fim) => setTimeout(fim, 300));
-    expect(fetch).not.toHaveBeenCalled();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
     expect(dubles.gravar).not.toHaveBeenCalled();
   });
 
@@ -199,9 +199,9 @@ describe("UsuarioCadastroModal", () => {
       nomeCompleto: "Maria Silva",
       cpf: "52998224725",
       telefone: "11988887777",
-      dataNascimento: "1990-05-15",
-      estadoCivilId: "civil",
       complemento: "",
+      cep: "01310000",
+      dataNascimento: "1990-05-15",
     });
     expect(enviado).not.toHaveProperty("id");
     await waitFor(() => expect(aoSalvar).toHaveBeenCalledTimes(1));
@@ -300,7 +300,10 @@ describe("UsuarioCadastroModal", () => {
     expect(await screen.findByText("Salvando…")).toBeInTheDocument();
     expect(botao("Fechar cadastro do usuário")).toBeDisabled();
     expect(botao("Fechar cadastro pelo fundo")).toBeDisabled();
-    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    fireEvent.click(botao("Fechar cadastro pelo fundo"));
+    fireEvent.submit(campo("Nome completo").closest("form"));
+    expect(dubles.gravar).toHaveBeenCalledTimes(1);
     expect(aoFechar).not.toHaveBeenCalled();
 
     liberar({ id: "user-id" });
@@ -378,7 +381,10 @@ describe("UsuarioCadastroModal", () => {
       target: { files: [new File(["x"], "foto.png", { type: "image/png" })] },
     });
 
-    expect(await screen.findByText("Foto indisponível")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(dubles.aviso.error).toHaveBeenCalledWith("Foto indisponível"),
+    );
+    expect(botao("Alterar foto de perfil")).toBeEnabled();
     expect(
       document.querySelector('img[src="https://exemplo.test/anterior.webp"]'),
     ).not.toBeNull();
@@ -391,7 +397,7 @@ describe("UsuarioCadastroModal", () => {
     fireEvent.click(botao("Adicionar assinatura padrão"));
     await screen.findByRole("dialog", { name: "Assinatura padrão" });
 
-    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.keyDown(document.body, { key: "Escape" });
 
     await waitFor(() =>
       expect(
@@ -418,7 +424,6 @@ describe("UsuarioCadastroModal", () => {
         id: "role-camila",
       },
     });
-
     expect(
       screen.getByRole("dialog", { name: "Cadastro do Colaborador" }),
     ).toBeInTheDocument();

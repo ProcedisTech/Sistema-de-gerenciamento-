@@ -89,20 +89,76 @@ function gradeVazia() {
 
 // ── Componente ────────────────────────────────────────────────────────────────
 
+function AvisoSomenteDono() {
+  return (
+    <div
+      role="status"
+      className="flex items-start gap-2 rounded-xl border border-[#fde68a] bg-[#fffbeb] p-3 text-[13px] text-[#92400e]"
+    >
+      <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#d97706]" aria-hidden />
+      <div>
+        <p className="font-semibold">Exclusivo do Dono</p>
+        <p>Apenas o Dono da clínica pode alterar os horários gerais de funcionamento.</p>
+      </div>
+    </div>
+  );
+}
+
+function ErroDeCarga({ onTentarNovamente }) {
+  return (
+    <div
+      role="alert"
+      data-testid="horario-clinica-load-error"
+      className="flex flex-col items-center gap-3 rounded-xl border border-[#fecaca] bg-[#fef2f2]/70 p-6 text-center"
+    >
+      <AlertCircle className="h-6 w-6 text-[#dc2626]" aria-hidden />
+      <p className="text-[14px] font-medium text-[#991b1b]">
+        Não foi possível carregar os horários de funcionamento da clínica.
+      </p>
+      <button
+        type="button"
+        onClick={onTentarNovamente}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-[#fecaca] bg-white px-3.5 py-2 text-[12px] font-semibold text-[#b91c1c]"
+      >
+        <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+        Tentar novamente
+      </button>
+    </div>
+  );
+}
+
+function BarraSalvar({ isDono, isDirty, saving, podeGravar, fundoVerde, onSalvar }) {
+  const cor = fundoVerde ? 'bg-[#00a88e] hover:bg-[#008f78]' : 'cursor-not-allowed bg-[#94a3b8]';
+  return (
+    <div className="flex items-center justify-end gap-3 border-t border-[#e2e8f0] pt-4">
+      {isDirty && !saving && (
+        <span className="text-[12px] font-medium text-amber-600">Alterações não salvas</span>
+      )}
+      <button
+        type="button"
+        onClick={onSalvar}
+        disabled={!podeGravar}
+        title={isDono ? undefined : 'Apenas o Dono da clínica pode salvar'}
+        className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold text-white transition-colors disabled:opacity-50 ${cor}`}
+      >
+        <Save className="h-4 w-4" />
+        {saving ? 'Salvando...' : 'Salvar'}
+      </button>
+    </div>
+  );
+}
+
 export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange }) {
   const { orgId } = useOrg();
   const { isDono } = usePapel();
-  const [diasConfig, setDiasConfig] = useState(() =>
-    Array.from({ length: 7 }, () => ({ ativo: false, turnos: [] }))
-  );
+  const { success, error: toastError } = useToast();
+  const [diasConfig, setDiasConfig] = useState(gradeVazia);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const { success, error: toastError } = useToast();
   const geracao = useRef(0);
   const [rodada, setRodada] = useState(0);
   const [carga, setCarga] = useState({ tipo: 'sem-org' });
   const [marco, setMarco] = useState(() => sortedSnapshot(gradeVazia()));
-
 
   // ── Carregamento inicial ───────────────────────────────────────────────────
   useEffect(() => {
@@ -119,13 +175,12 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
     organizacoesHorariosApi
       .buscar(orgId)
       .then((bruto) => {
-        if (minha !== geracao.current) return null;
+        if (minha !== geracao.current) return;
         const grade = gradeDentroDaSemana(bruto);
         setDiasConfig(grade);
         setMarco(sortedSnapshot(grade));
         setCarga({ tipo: 'ok' });
         setLoading(false);
-        return grade;
       })
       .catch((falha) => {
         if (minha !== geracao.current) return;
@@ -148,7 +203,10 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
   // ── beforeunload: cobre fechar aba / refresh ──────────────────────────────
   useEffect(() => {
     if (!isDirty) return;
-    const handler = (e) => { e.preventDefault(); e.returnValue = ''; };
+    const handler = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
     travar('horario');
     window.addEventListener('beforeunload', handler);
     return () => {
@@ -189,79 +247,43 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
   };
 
   const temErro = validarDiasConfig(diasConfig) !== null;
+  const comFalhaDeCarga = carga.tipo === 'erro';
+  const podeGravar = isDono && isDirty && !loading && !saving && !comFalhaDeCarga && !temErro;
+  const fundoVerde = isDono && !comFalhaDeCarga && !temErro && (podeGravar || saving);
 
-  const podeGravar =
-    isDono && isDirty && !loading && !saving && carga.tipo !== 'erro' && !temErro;
-  const fundoVerde = isDono && carga.tipo !== 'erro' && !temErro && (podeGravar || saving);
+  let conteudo;
+  if (loading) {
+    conteudo = <ConfigFormSectionsSkeleton sections={7} />;
+  } else if (comFalhaDeCarga) {
+    conteudo = <ErroDeCarga onTentarNovamente={() => setRodada((n) => n + 1)} />;
+  } else {
+    conteudo = (
+      <HorarioSemanaEditor diasConfig={diasConfig} onChange={setDiasConfig} disabled={!isDono} />
+    );
+  }
 
   return (
     <div className="space-y-6">
-      {!isDono && (
-        <div
-          role="status"
-          className="flex items-start gap-2 rounded-xl border border-[#fde68a] bg-[#fffbeb] p-3 text-[13px] text-[#92400e]"
-        >
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#d97706]" aria-hidden />
-          <div>
-            <p className="font-semibold">Exclusivo do Dono</p>
-            <p>Apenas o Dono da clínica pode alterar os horários gerais de funcionamento.</p>
-          </div>
-        </div>
-      )}
+      {!isDono && <AvisoSomenteDono />}
 
       <section>
         <h3 className="mb-1 text-[15px] font-bold text-[#0f172a]">Horários de funcionamento</h3>
         <p className="mb-3 text-[12px] text-[#94a3b8]">
           Ligue o botão ao lado de cada dia para definir o horário. Dias desligados aparecem como Fechado.
         </p>
-        {loading ? (
-          <ConfigFormSectionsSkeleton sections={7} />
-        ) : carga.tipo === 'erro' ? (
-          <div
-            role="alert"
-            data-testid="horario-clinica-load-error"
-            className="flex flex-col items-center gap-3 rounded-xl border border-[#fecaca] bg-[#fef2f2]/70 p-6 text-center"
-          >
-            <AlertCircle className="h-6 w-6 text-[#dc2626]" aria-hidden />
-            <p className="text-[14px] font-medium text-[#991b1b]">
-              Não foi possível carregar os horários de funcionamento da clínica.
-            </p>
-            <button
-              type="button"
-              onClick={() => setRodada((n) => n + 1)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#fecaca] bg-white px-3.5 py-2 text-[12px] font-semibold text-[#b91c1c]"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden />
-              Tentar novamente
-            </button>
-          </div>
-        ) : (
-          <HorarioSemanaEditor diasConfig={diasConfig} onChange={setDiasConfig} disabled={!isDono} />
-        )}
+        {conteudo}
       </section>
 
       {!loading && (
-      <div className="flex items-center justify-end gap-3 border-t border-[#e2e8f0] pt-4">
-        {isDirty && !saving && !loading && (
-          <span className="text-[12px] font-medium text-amber-600">Alterações não salvas</span>
-        )}
-        <button
-          type="button"
-          onClick={handleSalvar}
-          disabled={!podeGravar}
-          title={isDono ? undefined : 'Apenas o Dono da clínica pode salvar'}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold text-white transition-colors disabled:opacity-50 ${
-              fundoVerde ? 'bg-[#00a88e] hover:bg-[#008f78]'
-              : 'cursor-not-allowed bg-[#94a3b8]'
-          }`}
-        >
-          <Save className="h-4 w-4" />
-          {saving ? 'Salvando...' : 'Salvar'}
-        </button>
-      </div>
+        <BarraSalvar
+          isDono={isDono}
+          isDirty={isDirty}
+          saving={saving}
+          podeGravar={podeGravar}
+          fundoVerde={fundoVerde}
+          onSalvar={handleSalvar}
+        />
       )}
     </div>
   );
 }
-
-export default HorarioClinicaPanel;

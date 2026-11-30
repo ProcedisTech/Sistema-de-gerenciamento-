@@ -1,7 +1,6 @@
 import * as React from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { getPatientInitials as defaultGetPatientInitials } from '../utils';
-
 export function JourneyPatientContextHeader({ pacienteAtual, onCancelJourney, getPatientInitials }) {
   const [cancelModalOpen, setCancelModalOpen] = React.useState(false);
 

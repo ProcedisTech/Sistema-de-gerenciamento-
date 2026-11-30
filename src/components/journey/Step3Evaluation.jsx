@@ -8,8 +8,7 @@ import {
 } from '../../utils/mapeamentoQuantidade.js';
 import { planejamentosApi } from '../../services/api.js';
 import { sessoesMapFromDetalhe } from '../../utils/planejamentoSessoes.js';
-
-export function Step3Evaluation({
+export const Step3Evaluation = ({
   observacoes = '',
   setObservacoes,
   pacienteId = null,
@@ -25,7 +24,7 @@ export function Step3Evaluation({
   consultaMode = false,
   onConcluirAvaliacao,
   isConcluirAvaliacaoBusy = false,
-}) {
+}) => {
   const [planoGeradoSnapshot, setPlanoGeradoSnapshot] = useState(null);
   const [sessoesPorItemId, setSessoesPorItemId] = useState({});
 
@@ -56,7 +55,6 @@ export function Step3Evaluation({
     },
     [onGerarPlanoSuccess, syncSessoesFromDetalhe],
   );
-
   const linhasTabela = useMemo(() => {
     if (!planoGeradoSnapshot) return [];
     const procs = planoGeradoSnapshot.procedimentosComPontos ?? [];
@@ -189,4 +187,4 @@ export function Step3Evaluation({
       ) : null}
     </div>
   );
-}
+};

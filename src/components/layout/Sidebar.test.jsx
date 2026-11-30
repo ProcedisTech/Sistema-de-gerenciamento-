@@ -9,8 +9,7 @@ const media = vi.hoisted(() => ({ mode: 'desktop' }));
 vi.mock('../../hooks/usePapel', () => ({
   usePapel: () => ({
     canSeeConfig: true,
-    canSeeConfigEquipe: true,
-    canSeeConfigAuditoria: true,
+    canSeeConfigEquipe: true, canSeeConfigAuditoria: true,
   }),
 }));
 
@@ -150,24 +149,19 @@ describe('Sidebar do tablet (painel aberto)', () => {
     expect(botao.closest('aside')).toBeNull();
   });
 });
-
-describe('Navegação e itens da Sidebar', () => {
-  it('renderiza os itens de navegação incluindo Gestão de Equipe e Auditoria', () => {
+describe('itens do menu para quem pode tudo', () => {
+  it('lista as cinco telas e o clique em Auditoria pede essa tela', () => {
     const irParaTela = vi.fn();
     render(<Sidebar {...baseProps} irParaTela={irParaTela} />);
+    for (const nome of ['Pacientes', 'Agenda', 'Gestão de Equipe', 'Auditoria', 'Configurações']) {
+      expect(screen.getByRole('button', { name: nome })).toBeInTheDocument();
+    }
 
-    expect(screen.getByRole('button', { name: 'Pacientes' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Agenda' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Gestão de Equipe' })).toBeInTheDocument();
-    const btnAuditoria = screen.getByRole('button', { name: 'Auditoria' });
-    expect(btnAuditoria).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Configurações' })).toBeInTheDocument();
-
-    fireEvent.click(btnAuditoria);
+    expect(irParaTela).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Auditoria' }));
     expect(irParaTela).toHaveBeenCalledWith('auditoria');
   });
 });
-
 
 describe('Sidebar em grupos (identidadeNoHeader)', () => {
   beforeEach(() => {

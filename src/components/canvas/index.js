@@ -1,2 +1,2 @@
-export { ProcedureCameraWidget } from './ProcedureCameraWidget';
-
+import { ProcedureCameraWidget } from './ProcedureCameraWidget.jsx';
+export { ProcedureCameraWidget };

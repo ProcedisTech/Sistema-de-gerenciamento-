@@ -52,10 +52,9 @@ export function CatalogoChipSection({
     debounceRef.current = setTimeout(async () => {
       setLoadingSearch(true);
       try {
-        const data = await searchFn(q);
-        const list = Array.isArray(data) ? data : [];
-        setResults(list);
-        setShowResults(list.length > 0);
+        const dados = await searchFn(q);
+        setResults(Array.isArray(dados) ? dados : []);
+        setShowResults(true);
       } catch {
         setResults([]);
         setShowResults(false);
@@ -158,9 +157,8 @@ export function CatalogoChipSection({
             onChange={handleQueryChange}
             onFocus={() => {
               setInputFocused(true);
-              if (results.length > 0) { setShowResults(true); return; }
               if (query.trim().length >= minQueryLength) {
-                runSearch(query.trim());
+                setShowResults(results.length > 0);
               }
             }}
             onBlur={() => setInputFocused(false)}

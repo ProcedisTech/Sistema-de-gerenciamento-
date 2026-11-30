@@ -1,7 +1,7 @@
-import js from '@eslint/js'
 import globals from 'globals'
-import reactHooks from 'eslint-plugin-react-hooks'
-import reactRefresh from 'eslint-plugin-react-refresh'
+import eslintJs from '@eslint/js'
+import reactHooksPlugin from 'eslint-plugin-react-hooks'
+import reactRefreshPlugin from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 const regrasDatas = [
@@ -48,9 +48,9 @@ export default defineConfig([
   {
     files: ['**/*.{js,jsx}'],
     extends: [
-      js.configs.recommended,
-      reactHooks.configs.flat.recommended,
-      reactRefresh.configs.vite,
+      eslintJs.configs.recommended,
+      reactHooksPlugin.configs.flat.recommended,
+      reactRefreshPlugin.configs.vite,
     ],
     languageOptions: {
       ecmaVersion: 2020,
@@ -112,7 +112,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['**/components/system/BackendGate.jsx'],
+    files: ['**/BackendGate.jsx'],
     rules: {
       'react-hooks/immutability': 'off',
     },
@@ -124,9 +124,9 @@ export default defineConfig([
     },
   },
   {
-    files: ['vite.config.js'],
+    files: ['**/vite.config.js'],
     languageOptions: {
-      globals: globals.node,
+      globals: { ...globals.browser, ...globals.node },
     },
   },
   {

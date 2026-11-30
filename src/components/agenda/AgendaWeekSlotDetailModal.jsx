@@ -12,16 +12,17 @@ function normalizeTarget(target) {
  * Detalhe de um slot na vista Semana — z-[215], abaixo do AgendaFormModal (220) e dos fluxos 230.
  * `target` é entry (group/single) ou linha única; ações usam o grupo resolvido no clique.
  */
-export function AgendaWeekSlotDetailModal({
-  target,
-  onClose,
-  onPrimary,
-  renderSlotActions,
-  isNivel1 = false,
-  advanceOfferByAgendaId,
-  onAdvanceClick,
-  onAgendarNesteHorario,
-}) {
+export function AgendaWeekSlotDetailModal(props) {
+  const {
+    target,
+    onClose,
+    onPrimary,
+    renderSlotActions,
+    isNivel1,
+    advanceOfferByAgendaId,
+    onAdvanceClick,
+    onAgendarNesteHorario,
+  } = props;
   const entry = normalizeTarget(target);
   const primary = getEntryPrimaryAppointment(entry);
   if (!entry || !primary) return null;

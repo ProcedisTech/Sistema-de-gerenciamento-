@@ -1,5 +1,5 @@
 // Módulos do sistema (13); o valor é o rótulo exibido na tela.
-export const MODULOS_SISTEMA = Object.freeze({
+export const MODULOS_SISTEMA = {
   AGENDA: "Agenda",
   PACIENTES: "Pacientes",
   ATENDIMENTO: "Atendimento",
@@ -13,12 +13,13 @@ export const MODULOS_SISTEMA = Object.freeze({
   ACESSO: "Acesso",
   ORCAMENTOS: "Orçamentos",
   RELATORIOS: "Relatórios",
-});
+};
+Object.freeze(MODULOS_SISTEMA);
 
 // 63 códigos canônicos (chave = valor) e 29 apelidos de transição (chave legada = código canônico).
 // A ordem das chaves é contrato; os apelidos ficam junto do grupo a que pertencem.
 // Só os valores são códigos válidos: o apelido nunca é traduzido em tempo de execução.
-export const PERMISSOES = Object.freeze({
+export const PERMISSOES = {
   // Agenda
   AGENDA_VER: "AGENDA_VER",
   AGENDA_MULTI_VER: "AGENDA_MULTI_VER",
@@ -119,7 +120,8 @@ export const PERMISSOES = Object.freeze({
   EVOLUCAO_GERENCIAR: 'PRONTUARIO_EDITAR',
   ORIENTACAO_GERENCIAR: 'ATENDIMENTO_RETORNO_GERENCIAR',
   AUDITORIA_VER: "AUDITORIA_VER",
-});
+};
+Object.freeze(PERMISSOES);
 
 // Ações que pedem a senha do usuário para confirmar.
 export const PERMISSOES_EXIGE_SENHA = Object.freeze(
@@ -145,7 +147,7 @@ export function isPermissaoValida(codigo) {
   return typeof codigo === "string" && CODIGOS_VALIDOS.has(codigo);
 }
 
-export const PERFIS_ACESSO = Object.freeze({
+export const PERFIS_ACESSO = {
   DONO: "DONO",
   ADMINISTRADOR: "ADMINISTRADOR",
   SOCIO: "SOCIO",
@@ -164,10 +166,11 @@ export const PERFIS_ACESSO = Object.freeze({
   NIVEL_1: "NIVEL_1",
   ADMIN: "ADMIN",
   PROFISSIONAL: "PROFISSIONAL",
-});
+};
+Object.freeze(PERFIS_ACESSO);
 
 // Peso 0 (papel ausente, desconhecido ou CST_) é tratado por quem consome, não listado aqui.
-export const PESOS_PERFIL = Object.freeze({
+export const PESOS_PERFIL = {
   DONO: 100,
   ADMINISTRADOR: 50,
   SOCIO: 45,
@@ -184,4 +187,5 @@ export const PESOS_PERFIL = Object.freeze({
   NIVEL_1: 10,
   ADMIN: 50,
   PROFISSIONAL: 30,
-});
+};
+Object.freeze(PESOS_PERFIL);

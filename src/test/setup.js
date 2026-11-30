@@ -1,8 +1,2 @@
-/**
- * src/test/setup.js
- *
- * Setup global para Vitest: importa os matchers do @testing-library/jest-dom
- * para que assertions como `toBeInTheDocument()`, `toBeDisabled()`, etc.
- * estejam disponíveis em todos os testes.
- */
-import '@testing-library/jest-dom';
+// Roda antes de cada arquivo de teste: registra no expect do Vitest os matchers de DOM (toBeInTheDocument etc.).
+import '@testing-library/jest-dom/vitest'

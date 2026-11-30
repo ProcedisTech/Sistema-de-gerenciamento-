@@ -42,10 +42,9 @@ export default function UsuarioCadastroModal(props) {
   const [somenteLeitura, setSomenteLeitura] = useState(true);
   const [gravando, setGravando] = useState(false);
   const [assinando, setAssinando] = useState(false);
-
   // O ouvinte do documento lê daqui o estado atual sem se reinscrever.
   const vivo = useRef(null);
-  useEffect(() => {
+  useEffect(function registrarEstadoVivo() {
     vivo.current = { gravando, assinando, onClose };
   });
 
@@ -75,7 +74,7 @@ export default function UsuarioCadastroModal(props) {
     };
     document.body.style.overflow = "hidden";
     document.addEventListener("keydown", aoTeclar);
-    return () => {
+    return function desfazer() {
       document.removeEventListener("keydown", aoTeclar);
       document.body.style.overflow = overflow0;
       if (foco0 instanceof HTMLElement && foco0.isConnected) foco0.focus();
@@ -84,16 +83,18 @@ export default function UsuarioCadastroModal(props) {
 
   // Assinatura aberta recebe o foco; ao fechar, o foco volta ao diálogo.
   const veioDaAssinatura = useRef(false);
-  useEffect(() => {
-    if (!assinando) {
-      if (veioDaAssinatura.current) janelaRef.current?.focus();
-      veioDaAssinatura.current = false;
-      return;
-    }
-    veioDaAssinatura.current = true;
-    document.querySelector(`${SELETOR_ASSINATURA} button`)?.focus();
-  }, [assinando]);
-
+  useEffect(
+    function focarAssinatura() {
+      if (!assinando) {
+        if (veioDaAssinatura.current) janelaRef.current?.focus();
+        veioDaAssinatura.current = false;
+        return;
+      }
+      veioDaAssinatura.current = true;
+      document.querySelector(`${SELETOR_ASSINATURA} button`)?.focus();
+    },
+    [assinando],
+  );
   const fecharJanela = useCallback(() => {
     const ocupado = gravando || assinando;
     if (!ocupado) onClose?.();
@@ -176,8 +177,8 @@ export default function UsuarioCadastroModal(props) {
             onCancel={() => setSomenteLeitura(true)}
             onBusyChange={setGravando}
             onSignatureOpenChange={setAssinando}
-            onMediaAtualizada={onMediaAtualizada}
             onPerfilAtualizado={onSaved}
+            onMediaAtualizada={onMediaAtualizada}
           />
         </div>
       </div>

@@ -4,7 +4,8 @@ import { parseDataCalendario } from '../../utils/datasClinica.js';
 import { filterKpiCountableAppointments } from '../../utils/agendaKpiDrilldown';
 import { normalizeApiList } from '../../utils/agendaDashboardMapping';
 import { countBloqueioPeriodoConflicts } from '../../utils/agendaBloqueioConflicts.js';
-import { dayBoundsFromWindows, getDayWindowsForIso, minutesToHhmm } from '../../utils/disponibilidadeDayWindows.js';
+import { dayBoundsFromWindows, getDayWindowsForIso } from '../../utils/disponibilidadeDayWindows.js';
+import { minutesToHhmm } from '../../utils/agendaAvailability.js';
 import { addMinutesToTime } from '../../utils/agendaMapping';
 import {
   TIPO_ATENDIMENTO_CONSULTA,

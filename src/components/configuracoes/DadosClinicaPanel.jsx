@@ -306,7 +306,7 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
 
     const patchDto = {
       razaoSocial: rs,
-      nome: nf,
+      nome: nomeFantasia.trim(),
       nomeFantasia: nf,
       cnpj: cnpjDigits,
       inscricaoEstadual: inscricaoEstadual.trim(),

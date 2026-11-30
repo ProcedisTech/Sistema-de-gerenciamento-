@@ -27,9 +27,9 @@ import {
 import { formatarInstante } from '../../utils/datasClinica.js';
 import { useAgoraDaClinica } from '../hooks/useAgoraDaClinica.js';
 
-function fallbackOrientacoesFromDefaults(nomesArray = []) {
-  const itens = getPresetOrientacoesByProcedimento(nomesArray);
-  return itens.map((texto, ordem) => ({
+/** Lista de reserva (por palavra-chave do nome) quando o perfil não tem modelo. */
+function fallbackOrientacoesFromDefaults(nomes) {
+  return getPresetOrientacoesByProcedimento(nomes).map((texto, ordem) => ({
     id: newOrientacaoId(),
     descricao: texto,
     ordem,
@@ -145,15 +145,13 @@ export function Step5Finalization({
   );
   const variosItens = itens.length > 1;
   const orientacoesOk = (itensSemOrientacaoMarcada || []).length === 0;
+  const lote = useMemo(() => (Array.isArray(procedimentosLote) ? procedimentosLote : []), [procedimentosLote]);
 
+  // Observações do atendimento: as de cada procedimento do lote (separadas por linha em branco) ou, sem elas, a do prop.
   const allObservacoes = useMemo(() => {
-    if (procedimentosLote && procedimentosLote.length > 0) {
-      const obs = procedimentosLote.map(p => p.observacoesExecucao).filter(Boolean).join('\n\n');
-      if (obs) return obs;
-    }
-    return observacoesProcedimento;
-  }, [procedimentosLote, observacoesProcedimento]);
-
+    const doLote = lote.map((p) => p?.observacoesExecucao).filter(Boolean);
+    return doLote.length > 0 ? doLote.join('\n\n') : observacoesProcedimento;
+  }, [lote, observacoesProcedimento]);
   const allFotosProcedimento = useMemo(() => {
     if (Array.isArray(fotosProcedimento) && fotosProcedimento.length > 0) {
       return fotosProcedimento;
@@ -165,7 +163,8 @@ export function Step5Finalization({
       });
       if (photos.length > 0) return photos;
     }
-    return [];
+    const semFotos = [];
+    return semFotos;
   }, [procedimentosLote, fotosProcedimento]);
 
   /** Chaves (itemId ou índice) cujo modelo já foi pedido nesta montagem. */
@@ -190,11 +189,9 @@ export function Step5Finalization({
         if (!montadoRef.current) return;
         setOrientacoesDoItem(indice, lista);
       })();
-    });
+      });
   }, [itens, setOrientacoesDoItem]);
-
   const listasOrdenadas = useMemo(() => itens.map((item) => ordenar(item?.orient)), [itens]);
-
   const limparErro = () => setStep5Errors((e) => ({ ...e, orientacoes: false }));
 
   const gravar = (indice, lista) => {
@@ -355,15 +352,13 @@ export function Step5Finalization({
       if (nomeUsuario) drawSubtext(`Profissional: ${nomeUsuario}`);
       drawLine();
 
-      const nomesProcedimentosRender = (procedimentosLote && procedimentosLote.length > 0)
-        ? procedimentosLote.map(p => String(p.procedimentoNome || p.nomeProcedimento || '').trim()).filter(Boolean)
-        : [nomeProcedimento].filter(Boolean);
-
-      if (nomesProcedimentosRender.length > 0) {
+      const nomesPdf =
+        lote.length > 0
+          ? lote.map((p) => p.procedimentoNome || p.nomeProcedimento || '').filter(Boolean)
+          : [nomeProcedimento].filter(Boolean);
+      if (nomesPdf.length > 0) {
         drawLabel('Procedimento Realizado');
-        nomesProcedimentosRender.forEach(nome => {
-          drawValue(nome);
-        });
+        nomesPdf.forEach((nome) => drawValue(nome));
         if (allObservacoes) drawSubtext(allObservacoes);
         drawLine();
       }
@@ -631,16 +626,18 @@ export function Step5Finalization({
 
           <div className="border-b border-[#f1f5f9]" />
 
-          {((procedimentosLote && procedimentosLote.length > 0) || nomeProcedimento) ? (
+          {nomeProcedimento || lote.length > 0 ? (
             <>
               <div className="flex items-start gap-4 py-1">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f0fdfa]">
                   <Stethoscope className="h-4 w-4 text-[#00a88e]" strokeWidth={2} />
                 </div>
                 <div>
-                  <div className="text-[12px] font-bold uppercase tracking-widest text-[#94a3b8]">Procedimento{procedimentosLote?.length > 1 ? 's' : ''}</div>
+                  <div className="text-[12px] font-bold uppercase tracking-widest text-[#94a3b8]">
+                    {lote.length > 1 ? 'Procedimentos' : 'Procedimento'}
+                  </div>
                   <div className="text-[15px] font-semibold text-[#0f172a]">
-                    {(procedimentosLote && procedimentosLote.length > 0)
+                    {lote.length > 0
                       ? procedimentosLote
                           .filter((p) => {
                             const n = p.procedimentoNome || p.nomeProcedimento || '';
@@ -652,7 +649,9 @@ export function Step5Finalization({
                       : (!/^Procedimento\s*\d*$/i.test(String(nomeProcedimento || '').trim()) ? nomeProcedimento : '')}
                   </div>
                   {allObservacoes ? (
-                    <div className="mt-1 text-[13px] leading-relaxed text-[#475569] whitespace-pre-wrap">{allObservacoes}</div>
+                    <div className="mt-1 text-[13px] leading-relaxed text-[#475569] whitespace-pre-wrap">
+                      {allObservacoes}
+                    </div>
                   ) : null}
                 </div>
               </div>

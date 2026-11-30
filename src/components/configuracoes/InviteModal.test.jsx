@@ -48,7 +48,7 @@ vi.mock("../../hooks/useEstadosCivis.js", () => {
   };
   return { useEstadosCivis: () => retorno };
 });
-vi.mock("@supabase/supabase-js", () => ({
+vi.mock("@supabase/supabase-js", async () => ({
   createClient: () => ({ auth: { signUp: dobles.signUp } }),
 }));
 vi.mock("../../services/api", () => ({
@@ -143,7 +143,7 @@ const catalogo = [
 const IDS_DO_CLINICO = [1, 10, 11, 12, 13, 14, 15, 16];
 
 const ROLES = [
-  { id: "dentista", nome: "DENTISTA" },
+  { id: "dentista", nome: "DENTISTA", perfilAcessoPadraoId: "clinico" },
   { id: "medico", nome: "MEDICO", perfilAcessoPadraoId: "clinico" },
   { id: "recepcao", nome: "SECRETARIA", perfilAcessoPadraoId: "secretaria" },
   { id: "outro", nome: "OUTRO", perfilAcessoPadraoId: "dono" },
@@ -175,8 +175,8 @@ function props(extra = {}) {
     permissoes: catalogo,
     especialidadesList: [{ id: "esp-1", nome: "Odontologia" }],
     fetchHeaders: async () => ({}),
-    onClose: vi.fn(),
     onSuccess: vi.fn(),
+    onClose: vi.fn(),
     ...extra,
   };
 }
@@ -187,7 +187,6 @@ function montar(extra = {}) {
   const utils = render(<InviteModal {...p} />);
   return { p, user, ...utils };
 }
-
 beforeEach(() => {
   fetchMock = vi.fn(async (url, init) => {
     const metodo = init?.method ?? "GET";
@@ -208,7 +207,6 @@ afterEach(() => {
   RTL.cleanup();
   vi.unstubAllGlobals();
 });
-
 const escolherPerfil = (user, id) =>
   user.selectOptions(screen.getByLabelText("Perfil de acesso"), id);
 const escolherCargo = (user, id) =>
@@ -236,7 +234,6 @@ const PREENCHIDO = {
   estadoCivil: "civil",
   telefone: "11987654321",
 };
-
 // Preenche o convite inteiro; `trocas` muda um campo, e "" deixa o campo vazio.
 async function preencher(user, trocas = {}) {
   const v = { ...PREENCHIDO, ...trocas };
@@ -266,12 +263,10 @@ async function preencher(user, trocas = {}) {
     );
   if (v.telefone) digitar("Telefone Celular", v.telefone);
 }
-
 const enviar = (user) =>
   user.click(screen.getByRole("button", { name: "Criar acesso" }));
 const contador = (n) =>
   screen.getByText(`${n} de 9 campos obrigatórios preenchidos`);
-
 // Erro de validação: toast com a mensagem, campo marcado, mensagem junto do campo e nada sai para a rede.
 async function esperarRecusa({ campo, mensagem }) {
   await waitFor(() =>
@@ -282,7 +277,6 @@ async function esperarRecusa({ campo, mensagem }) {
   expect(dobles.signUp).not.toHaveBeenCalled();
   expect(chamadas("POST", "/api/auth/completar-perfil")).toHaveLength(0);
 }
-
 describe("convite de pessoa", () => {
   it("abre pedindo cadastro completo, sem oferecer Dono, e o cargo não mexe no perfil escolhido", async () => {
     const { p, user } = montar();
@@ -322,7 +316,6 @@ describe("convite de pessoa", () => {
     expect(
       screen.getByRole("button", { name: "Fechar convite" }),
     ).toHaveFocus();
-
     await user.keyboard("{Escape}");
     expect(p.onClose).toHaveBeenCalledTimes(1);
     unmount();
@@ -382,7 +375,6 @@ describe("convite de pessoa", () => {
       within(seletor).queryByRole("option", { name: "Dono" }),
     ).not.toBeInTheDocument();
   });
-
   it("escolher o perfil no seletor troca o cartão e pede as funções de cada perfil", async () => {
     const { user } = montar();
     await escolherPerfil(user, "clinico");
@@ -391,7 +383,6 @@ describe("convite de pessoa", () => {
     ).toBeInTheDocument();
     expect(await screen.findByText("funções liberadas")).toBeInTheDocument();
     expect(leituras()).toHaveLength(1);
-
     await escolherPerfil(user, "custom");
     expect(
       await screen.findByText("Perfil da sua Clínica"),
@@ -410,14 +401,12 @@ describe("convite de pessoa", () => {
     expect(
       screen.queryByTestId("convite-seletor-perfis"),
     ).not.toBeInTheDocument();
-
     await user.click(screen.getByRole("button", { name: "Selecionar perfil" }));
     const lista = screen.getByRole("listbox", { name: "Perfis Disponíveis" });
     expect(screen.getByTestId("convite-seletor-perfis")).toContainElement(
       lista,
     );
     await user.click(within(lista).getByRole("option", { name: "Clínico" }));
-
     expect(
       screen.queryByRole("listbox", { name: "Perfis Disponíveis" }),
     ).not.toBeInTheDocument();
@@ -426,7 +415,8 @@ describe("convite de pessoa", () => {
         "Escolha um perfil para conferir o acesso desta pessoa",
       ),
     ).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Perfil de acesso")).toHaveValue("clinico");
+    const escolhido = screen.getByLabelText("Perfil de acesso");
+    expect(escolhido).toHaveValue("clinico");
     await user.click(screen.getByRole("button", { name: "Alterar perfil" }));
     expect(
       screen.getByRole("listbox", { name: "Perfis Disponíveis" }),
@@ -442,7 +432,6 @@ describe("convite de pessoa", () => {
   it("trocar o cargo sugere o perfil padrão dele e carrega as funções desse perfil", async () => {
     const { user } = montar();
     const perfis = screen.getByLabelText("Perfil de acesso");
-
     await escolherCargo(user, "medico");
     expect(perfis).toHaveValue("clinico");
     await waitFor(() =>
@@ -450,7 +439,6 @@ describe("convite de pessoa", () => {
         1,
       ),
     );
-
     await escolherCargo(user, "recepcao");
     expect(perfis).toHaveValue("secretaria");
     await waitFor(() =>
@@ -507,20 +495,23 @@ describe("convite de pessoa", () => {
     await escolherPerfil(user, "clinico");
     await aguardarModulos();
     const esperados = [
-      "Agenda 1/9 liberadas Parcial",
-      "Pacientes 6/12 liberadas Parcial",
-      "Atendimento 0/6 liberadas Sem acesso",
-      "Prontuário 0/5 liberadas Sem acesso",
-      "Documentos 0/4 liberadas Sem acesso",
-      "Catálogo 0/3 liberadas Sem acesso",
-      "Equipe 0/7 liberadas Sem acesso",
-      "Clínica 0/3 liberadas Sem acesso",
-      "Sistema 0/3 liberadas Sem acesso",
+      ...["Agenda 1/9", "Pacientes 6/12"].map(
+        (cobertura) => `${cobertura} liberadas Parcial`,
+      ),
+      ...[
+        "Atendimento 0/6",
+        "Prontuário 0/5",
+        "Documentos 0/4",
+        "Catálogo 0/3",
+        "Equipe 0/7",
+        "Clínica 0/3",
+        "Sistema 0/3",
+      ].map((cobertura) => `${cobertura} liberadas Sem acesso`),
     ];
     for (const nome of esperados)
       expect(screen.getByRole("button", { name: nome })).toBeInTheDocument();
-    expect(screen.getByText("Atende na agenda")).toBeInTheDocument();
-
+    expect(within(modulosDoPerfil()).getAllByRole("button")).toHaveLength(9);
+    expect(regiaoAberta()).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: esperados[0] }));
     const agenda = regiaoDoModulo("Agenda");
     expect(agenda).toHaveAttribute("id", "module-detail");
@@ -555,7 +546,6 @@ describe("convite de pessoa", () => {
       name: "Funções de Agenda",
     });
     expect(abertaAgenda).toBeNull();
-
     await user.click(
       screen.getByRole("button", {
         name: "Documentos 0/4 liberadas Sem acesso",
@@ -635,7 +625,6 @@ describe("convite de pessoa", () => {
     expect(
       screen.getByRole("region", { name: "Funções de Agenda" }),
     ).toBeInTheDocument();
-
     await escolherCargo(user, "recepcao");
     expect(screen.getByLabelText("Perfil de acesso")).toHaveValue("custom");
     await aguardarModulos();
@@ -668,7 +657,6 @@ describe("convite de pessoa", () => {
       expect(
         screen.getByRole("button", { name: "Criar acesso" }),
       ).toBeDisabled();
-
       await user.click(
         screen.getByRole("button", { name: "Tentar novamente" }),
       );
@@ -689,9 +677,7 @@ describe("convite de pessoa", () => {
     fetchMock.mockImplementationOnce(async () => resposta([]));
     await escolherPerfil(user, "custom");
     await user.click(await botaoDoModulo("Agenda"));
-
     await act(async () => responderClinico(resposta(IDS_DO_CLINICO)));
-
     expect(
       screen.getByRole("button", { name: "Agenda 0/9 liberadas Sem acesso" }),
     ).toBeInTheDocument();
@@ -710,7 +696,6 @@ describe("convite de pessoa", () => {
       mensagem: "Informe um número de telefone celular completo e válido.",
     });
   });
-
   it("mostra o erro do telefone ao sair do campo com número inválido", async () => {
     const { user } = montar();
     const campo = screen.getByLabelText("Telefone Celular");
@@ -761,7 +746,6 @@ describe("convite de pessoa", () => {
     const { p, user } = montar();
     await preencher(user);
     await enviar(user);
-
     await waitFor(() =>
       expect(dobles.toast.error).toHaveBeenCalledWith(mensagem),
     );
@@ -805,7 +789,6 @@ describe("convite de pessoa", () => {
     await user.clear(telefone);
     await user.type(telefone, "11987654321");
     expect(contador(1)).toBeInTheDocument();
-
     const cpf = screen.getByLabelText("CPF");
     await user.type(cpf, "11111111111");
     expect(contador(1)).toBeInTheDocument();
@@ -821,7 +804,8 @@ describe("convite de pessoa", () => {
       await screen.findByRole("region", { name: "Resumo do perfil de acesso" }),
     ).toBeInTheDocument();
     expect(await screen.findByText(/funções liberadas/)).toBeInTheDocument();
-    expect(screen.getByText("Modelo pronto · protegido")).toBeInTheDocument();
+    const selo = screen.getByText("Modelo pronto · protegido");
+    expect(selo).toBeInTheDocument();
   });
 
   it("mexer numa função marca o perfil como personalizado e mostra o aviso", async () => {
@@ -1020,7 +1004,6 @@ describe("contrato dos ícones do protótipo", () => {
       "30",
     );
     RTL.cleanup();
-
     const desconhecido = desenhoDe(<PrototypeIcon name="nao-existe" />);
     expect(desconhecido).toHaveAttribute("width", "18");
     expect(desconhecido).toHaveAttribute("viewBox", "0 0 24 24");

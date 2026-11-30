@@ -85,17 +85,17 @@ function signOutComLimite(scope, ms) {
  * @param {{ setRoleUserId?: (id: string) => void, setOrgId?: (id: string) => void, clearOrgSession?: () => void, aoSairPorOutraAba?: () => void }} [options]
  */
 export const useAuthState = (options = {}) => {
-  const { setRoleUserId, clearOrgSession, aoSairPorOutraAba } = options;
+  const { clearOrgSession, aoSairPorOutraAba } = options;
   const { success: toastSuccess, info: toastInfo } = useToast();
 
   const [authReady, setAuthReady] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [authUser, setAuthUser] = useState(null);
-  const [loginSubmitting, setLoginSubmitting] = useState(false);
-  const [loginError, setLoginError] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [loginSubmitting, setLoginSubmitting] = useState(false);
+  const [loginError, setLoginError] = useState('');
   /** Canal próprio do app entre abas (BroadcastChannel 'procedi-sessao'). */
   const canalSessaoRef = useRef(null);
   const handleLogoutRef = useRef(null);
@@ -108,7 +108,6 @@ export const useAuthState = (options = {}) => {
   useEffect(() => {
     isLoggedInRef.current = isLoggedIn;
   }, [isLoggedIn]);
-
   const applySessionFromSupabase = useCallback((session) => {
     if (session?.user) {
       const nextId = session.user.id;
@@ -171,10 +170,9 @@ export const useAuthState = (options = {}) => {
     };
   }, [applySessionFromSupabase]);
   const handleLogin = async (evento) => {
-    const pedido = evento;
     setLoginSubmitting(true);
     setLoginError('');
-    pedido?.preventDefault();
+    evento?.preventDefault();
     try {
       const email = username.trim();
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
@@ -184,19 +182,19 @@ export const useAuthState = (options = {}) => {
       }
       if (data.user) {
         setAuthUser({ id: data.user.id, email: data.user.email });
-        setIsLoggedIn(!!data.user);
+        setIsLoggedIn(true);
       }
-      setPassword(password.slice(0, 0));
+      setPassword('');
       toastSuccess('Login realizado com sucesso.');
       return true;
     } catch (err) {
       setLoginError(err?.message || 'Não foi possível conectar. Tente novamente.');
       return false;
     } finally {
-      const aindaEnviando = false;
-      setLoginSubmitting(aindaEnviando);
+      setLoginSubmitting(false);
     }
   };
+
   const handleLogout = useCallback(async (options = {}) => {
     if (saindoRef.current || !isLoggedInRef.current) return;
     saindoRef.current = true;
@@ -230,26 +228,19 @@ export const useAuthState = (options = {}) => {
         await signOutComLimite(scope, LIMITE_SIGNOUT_LOCAL_MS);
       }
       limparStorageDaSaida();
-      if (typeof clearOrgSession === 'function') {
-        clearOrgSession();
-      } else if (typeof setRoleUserId === 'function') {
-        setRoleUserId('');
-      }
+
       isLoggedInRef.current = false;
       setIsLoggedIn(false);
       setAuthUser(null);
       setUsername('');
       setPassword('');
-      if (porRenovacao) {
-        setLoginError(MENSAGEM_SESSAO_EXPIRADA);
-      } else {
-        setLoginError('');
-        toastInfo('Sessão encerrada.');
-      }
+      clearOrgSession?.();
+      setLoginError(porRenovacao ? MENSAGEM_SESSAO_EXPIRADA : '');
+      if (!porRenovacao) toastInfo('Sessão encerrada.');
     } finally {
       saindoRef.current = false;
     }
-  }, [setRoleUserId, clearOrgSession, toastInfo]);
+  }, [clearOrgSession, toastInfo]);
 
   useEffect(() => {
     handleLogoutRef.current = handleLogout;
@@ -302,7 +293,6 @@ export const useAuthState = (options = {}) => {
     window.addEventListener('auth:expired', handler);
     return () => window.removeEventListener('auth:expired', handler);
   }, [handleLogout]);
-
   // Refresh automático quando a aba voltar do background
   useEffect(() => {
     const handleVisibilityChange = () => {

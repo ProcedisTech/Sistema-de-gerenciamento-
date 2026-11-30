@@ -94,7 +94,8 @@ export function useContextoOrgMe({ authReady, isLoggedIn }) {
       setMeEmAndamento(false);
     };
   }, [authReady, isLoggedIn, orgId, contextoNonce,
-    setRoleUserId, setRoleNome, setPerfilNome, setPapel, setPermissoes, setApareceNaAgenda, setFusoHorario, setContextStatus]);
+    setContextStatus, setRoleUserId, setRoleNome, setPerfilNome, setPapel,
+    setPermissoes, setApareceNaAgenda, setFusoHorario]);
 
   const aguardandoSemMe = Boolean(
     authReady && isLoggedIn && orgId && !meEmAndamento

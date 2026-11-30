@@ -7,13 +7,13 @@ import {
   PESOS_PERFIL,
 } from "../constants/permissoes";
 
-export { PERMISSOES, PERFIS_ACESSO, PESOS_PERFIL };
+export { PERFIS_ACESSO, PERMISSOES, PESOS_PERFIL };
 
 /** Cálculo puro (sem hooks): usePapel e navGrupos.menuParaFuncoes usam a mesma regra. */
 export function papelDe({ papel, permissoes = [], roleUserId = "" } = {}) {
   const identidade = identidadePapel(papel);
   const capacidades = capacidadesPapel({
-    permissoes,
+    permissoes: permissoes,
     roleUserId,
     papel,
     identidade,

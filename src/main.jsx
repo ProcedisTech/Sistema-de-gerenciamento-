@@ -1,5 +1,6 @@
-import React from 'react'
-import ReactDOM from 'react-dom/client'
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './styles/index.css'
 import AppRoot from './components/AppRoot.jsx'
 import { ToastProvider } from './contexts/ToastContext.jsx'
 import { createBrowserRouter } from 'react-router'
@@ -11,108 +12,101 @@ import { estaTravado } from './pwa/travaAtualizacao.js'
 import { aoMostrarPagina } from './pwa/recarregarAoVoltar.js'
 import { ehRotaPublica } from './pwa/ehRotaPublica.js'
 import AvisoAtualizacao from './pwa/AvisoAtualizacao.jsx'
-import './styles/index.css'
 
-const rootEl = document.getElementById('root')
+const CHAVE_RECARGA = 'chunk_reload_attempted'
+const FRASES_DE_CHUNK = ['dynamically imported module', 'Importing a module script failed']
+const TITULO_FALLBACK = 'Falha ao carregar o app'
+const TEXTO_FALLBACK =
+  'Encontramos um erro de inicializacao. Recarregue a pagina e, se persistir, reinicie o servidor de desenvolvimento.'
 
-function renderFatalBootError(error) {
-  const message = String(error?.message || error || 'Erro inesperado ao iniciar a aplicacao.')
-  console.error('Falha ao inicializar o app:', error)
-
-  if (!rootEl) return
-
-  rootEl.innerHTML = `
-    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#f8fbfb;color:#0f172a;font-family:Arial,sans-serif;">
-      <div style="width:100%;max-width:640px;background:#fff;border:3px solid #fecaca;border-radius:16px;padding:20px;box-shadow:0 10px 25px rgba(15,23,42,0.08);">
-        <h1 style="margin:0 0 10px 0;color:#dc2626;font-size:24px;">Falha ao carregar o app</h1>
-        <p style="margin:0 0 14px 0;color:#475569;font-size:14px;">Encontramos um erro de inicializacao. Recarregue a pagina e, se persistir, reinicie o servidor de desenvolvimento.</p>
-        <pre style="margin:0;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;white-space:pre-wrap;word-break:break-word;color:#334155;font-size:12px;">${message}</pre>
-      </div>
-    </div>
-  `
+// A tela de fallback é escrita direto no #root; sem #root só resta o console.
+// Risco herdado: a mensagem entra no HTML sem escapar (innerHTML).
+function renderFatalBootError(erro) {
+  const raiz = document.getElementById('root')
+  if (!raiz) {
+    console.error('Falha ao inicializar o app:', erro)
+    return
+  }
+  const detalhe = erro?.message || String(erro ?? '')
+  raiz.innerHTML =
+    '<div style="padding:24px;font-family:sans-serif">' +
+    `<h1 style="font-size:18px;margin:0 0 8px">${TITULO_FALLBACK}</h1>` +
+    `<p style="margin:0 0 8px">${TEXTO_FALLBACK}</p>` +
+    `<pre style="white-space:pre-wrap">${detalhe}</pre>` +
+    '</div>'
 }
 
+// Falha de chunk: recarrega uma única vez por sessão; devolve true se recarregou.
+function recarregarUmaVez(mensagem) {
+  if (!FRASES_DE_CHUNK.some((frase) => mensagem.includes(frase))) return false
+  if (sessionStorage.getItem(CHAVE_RECARGA)) return false
+  sessionStorage.setItem(CHAVE_RECARGA, 'true')
+  window.location.reload()
+  return true
+}
+
+const AVISOS_DE_ERRO_IGNORADOS = [
+  'ResizeObserver loop completed with undelivered notifications',
+  'ResizeObserver loop limit exceeded',
+  'AbortError',
+  'The object can not be found here',
+  'NotFoundError',
+]
+const AVISOS_DE_REJEICAO_IGNORADOS = [
+  'AbortError',
+  'ResizeObserver',
+  'The object can not be found here',
+  'NotFoundError',
+]
+
 window.addEventListener('error', (event) => {
-  const message = event?.message || event?.error?.message || '';
-  if (
-    message.includes('ResizeObserver loop completed with undelivered notifications') ||
-    message.includes('ResizeObserver loop limit exceeded') ||
-    message.includes('AbortError') ||
-    message.includes('The object can not be found here') ||
-    message.includes('NotFoundError')
-  ) {
-    return; // Ignora erros benignos de ResizeObserver, abortos e desmontagem no iOS
-  }
-
-  // Tratar falhas de chunk no iOS/Safari/Chrome (WebKit)
-  const isChunkError =
-    message.includes('dynamically imported module') ||
-    message.includes('Importing a module script failed');
-
-  if (isChunkError) {
-    if (!sessionStorage.getItem('chunk_reload_attempted')) {
-      sessionStorage.setItem('chunk_reload_attempted', 'true');
-      window.location.reload();
-      return;
-    }
-  }
-
-  renderFatalBootError(event?.error || event?.message);
-});
+  const mensagem = event?.message || event?.error?.message || ''
+  // Erros benignos de ResizeObserver, abortos e desmontagem no iOS
+  if (AVISOS_DE_ERRO_IGNORADOS.some((aviso) => mensagem.includes(aviso))) return
+  if (recarregarUmaVez(mensagem)) return
+  renderFatalBootError(event?.error || event?.message)
+})
 
 window.addEventListener('unhandledrejection', (event) => {
-  const reason = event?.reason;
-  const message = reason?.message || String(reason || '');
-
-  if (
-    message.includes('AbortError') ||
-    message.includes('ResizeObserver') ||
-    message.includes('The object can not be found here') ||
-    message.includes('NotFoundError') ||
-    reason?.name === 'AbortError' ||
-    reason?.name === 'NotFoundError'
-  ) {
-    return; // Ignora erros benignos e cancelamentos de promise
-  }
-
-  const isChunkError =
-    message.includes('dynamically imported module') ||
-    message.includes('Importing a module script failed');
-
-  if (isChunkError) {
-    if (!sessionStorage.getItem('chunk_reload_attempted')) {
-      sessionStorage.setItem('chunk_reload_attempted', 'true');
-      window.location.reload();
-      return;
-    }
-  }
-
-  renderFatalBootError(reason);
-});
+  const motivo = event?.reason
+  const mensagem = motivo?.message || String(motivo || '')
+  const benigno =
+    AVISOS_DE_REJEICAO_IGNORADOS.some((aviso) => mensagem.includes(aviso)) ||
+    motivo?.name === 'AbortError' ||
+    motivo?.name === 'NotFoundError'
+  if (benigno) return
+  if (recarregarUmaVez(mensagem)) return
+  renderFatalBootError(motivo)
+})
 
 // Previne inconsistências do bfcache no iOS restaurando páginas em estado quebrado
-window.addEventListener('pageshow', (event) => aoMostrarPagina(event, { estaTravado, recarregar: () => window.location.reload(), publica: ehRotaPublica(window.location.pathname) }));
+window.addEventListener('pageshow', (event) =>
+  aoMostrarPagina(event, {
+    estaTravado,
+    recarregar: () => window.location.reload(),
+    publica: ehRotaPublica(window.location.pathname),
+  })
+)
 
 try {
-  if (!rootEl) {
-    throw new Error('Elemento #root nao encontrado em index.html')
-  }
+  const raiz = document.getElementById('root')
+  if (!raiz) throw new Error('Elemento #root nao encontrado em index.html')
 
   // O app inicializou com sucesso: remove a flag de tentativa de reload de chunk
-  sessionStorage.removeItem('chunk_reload_attempted');
+  sessionStorage.removeItem(CHAVE_RECARGA)
 
-  const destino = consumirChavesAntigas(window.location.pathname);
-  if (destino) window.history.replaceState(null, '', destino);
-  const roteador = createBrowserRouter(criarRotas(<AppRoot />));
+  const destino = consumirChavesAntigas(window.location.pathname)
+  if (destino) window.history.replaceState(null, '', destino)
+  const roteador = createBrowserRouter(criarRotas(<AppRoot />))
 
-  ReactDOM.createRoot(rootEl).render(
-    <React.StrictMode>
+  createRoot(raiz).render(
+    <StrictMode>
       <ToastProvider>
         <RouterProvider router={roteador} flushSync={flushSync} />
         <AvisoAtualizacao router={roteador} />
       </ToastProvider>
-    </React.StrictMode>,
+    </StrictMode>
   )
-} catch (error) {
-  renderFatalBootError(error)
+} catch (erro) {
+  renderFatalBootError(erro)
 }

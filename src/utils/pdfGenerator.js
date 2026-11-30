@@ -61,13 +61,10 @@ export async function generateTermoPdf({
     metadados?.statusCodigo === 'RECUSADO' || metadados?.recusado || metadados?.recusadoEm,
   );
   let faixaRecusa = '';
-  if (!recusadoPeloPaciente) {
-    faixaRecusa = '';
-  } else if (metadados?.statusCodigo === 'RECUSADO' || metadados?.recusado || metadados?.recusadoEm) {
-    const carimbo = metadados?.recusadoEm
+  if (recusadoPeloPaciente) {
+    faixaRecusa = metadados?.recusadoEm
       ? `RECUSADO PELO PACIENTE — ${metadados.recusadoEm}`
       : 'RECUSADO PELO PACIENTE';
-    faixaRecusa = carimbo;
   }
   desenharTermo(doc, {
     linhaClinica: linhaDaClinica(casa),
@@ -108,7 +105,6 @@ export function generateFichaPacientePdf({
   historico: atendimentos,
   fuso = FUSO_PADRAO,
 }) {
-  const fileName = nomeSolicitado;
   const agoraMs = Date.now();
   const doc = new jsPDF({ orientation: 'portrait', format: 'a4' });
   const pac = {
@@ -117,9 +113,7 @@ export function generateFichaPacientePdf({
     pacienteDesde: pessoaDaFicha?.pacienteDesde || desdeQuando || '',
   };
   const emitidaEm = formatarInstante(agoraMs, fuso, 'data');
-  const geradoEm = formatarInstante(agoraMs, fuso, {
-    ...opcoesDeInstanteComHora(),
-  });
+  const geradoEm = formatarInstante(agoraMs, fuso, opcoesDeInstanteComHora());
   desenharFicha(doc, {
     clinica: dadosDaClinica,
     paciente: pac,
@@ -135,6 +129,6 @@ export function generateFichaPacientePdf({
       registro: dadosDaClinica?.responsavelTecnicoRegistro,
     },
   });
-  doc.save(fileName || buildFichaFileName(pac.nome, fuso));
+  doc.save(nomeSolicitado || buildFichaFileName(pac.nome, fuso));
   return doc;
 }

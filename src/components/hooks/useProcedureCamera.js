@@ -13,6 +13,10 @@ function normalizeStep4FotoCategoria(categoria) {
   const norm = String(categoria || '').trim().toLowerCase();
   return STEP4_FOTO_CATEGORIAS.has(norm) ? norm : GALERIA_CATEGORIA.ANTES;
 }
+const MSG_SEM_CAMERA = "Seu navegador nao suporta camera.";
+const MSG_NEGADA = "Permissao da camera negada. Ajuste as permissoes do navegador.";
+const MSG_FALHA = "Nao foi possivel acessar a camera.";
+const avisoLimite = (max) => "Limite de " + max + " fotos atingido.";
 
 function generateJourneyId() {
   return `jornada-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -26,7 +30,7 @@ export function useProcedureCamera({ // camera do procedimento
     cpf: cpf,
     setPatients: setPatients,
   isProcedimentoMode,
-}) {
+  }) {
   const EVALUATION_PHOTO_MAX = 30;
   const [evaluationCapturedPhotos, setEvaluationCapturedPhotos] = useState(new Array(0));
   const [evaluationSelectedPhotoIndex, setEvaluationSelectedPhotoIndex] = useState(void 0);
@@ -84,78 +88,71 @@ export function useProcedureCamera({ // camera do procedimento
   }, []);
 
 
-  const stopCamera = function () {
-    const stream = streamRef.current;
-    if (stream) stream.getTracks().forEach((trilha) => trilha.stop());
-    streamRef.current = void 0;
-    if (videoRef.current) videoRef.current.srcObject = void 0;
-    setVideoReady(Boolean(0));
+  const stopCamera = () => {
+    streamRef.current?.getTracks().forEach((trilha) => trilha.stop());
+    streamRef.current = undefined;
+    if (videoRef.current) videoRef.current.srcObject = undefined;
+    setVideoReady(false);
   };
 
-  const startCamera = async function () {
-    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-      setCameraError("Seu navegador nao suporta camera.");
+  const startCamera = async () => {
+    const midia = navigator.mediaDevices;
+    if (!midia || typeof midia.getUserMedia !== 'function') {
+      setCameraError(MSG_SEM_CAMERA);
       return undefined;
     }
-    setIsCameraStarting(Boolean(1));
-    setCameraError("");
-    const primary = preferredFacing;
-    const secondary = primary === 'environment' ? 'user' : 'environment';
-    const requestStream = (facing) =>
-      navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: facing } },
-      });
+    setIsCameraStarting(true);
+    setCameraError('');
+    const pedir = async (facing) => midia.getUserMedia({ video: { facingMode: { ideal: facing } } });
+    const outro = preferredFacing === 'environment' ? 'user' : 'environment';
     try {
-      let stream;
-      try {
-        stream = await requestStream(primary);
-      } catch {
-        stream = await requestStream(secondary);
-      }
+      const stream = await pedir(preferredFacing).catch(() => pedir(outro));
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play().catch(() => {});
+      const video = videoRef.current;
+      if (video) {
+        video.srcObject = stream;
+        await video.play().catch(() => {});
       }
-      setVideoReady(Boolean(1));
+      setVideoReady(true);
     } catch (falha) {
-      if (falha && falha.name === 'NotAllowedError') {
-        setCameraError("Permissao da camera negada. Ajuste as permissoes do navegador.");
-      } else {
-        setCameraError("Nao foi possivel acessar a camera.");
-      }
+      setCameraError(falha && falha.name === 'NotAllowedError' ? MSG_NEGADA : MSG_FALHA);
     } finally {
-      setIsCameraStarting(Boolean(0));
+      setIsCameraStarting(false);
     }
+    return undefined;
   };
 
   const toggleCameraFacing = () => {
     setPreferredFacing((f) => (f === 'environment' ? 'user' : 'environment'));
   };
 
-  const openPhotoModal = function () {
-    const quantidade = isProcedimentoMode ? procedureCapturedPhotos.length : evaluationCapturedPhotos.length;
-    if (quantidade >= EVALUATION_PHOTO_MAX) {
-      setCameraError("Limite de " + EVALUATION_PHOTO_MAX + " fotos atingido.");
+  const fotosGuardadas = () =>
+    (isProcedimentoMode ? procedureCapturedPhotos : evaluationCapturedPhotos).length;
+
+  const openPhotoModal = () => {
+    if (fotosGuardadas() >= EVALUATION_PHOTO_MAX) {
+      setCameraError(avisoLimite(EVALUATION_PHOTO_MAX));
       return undefined;
     }
-    setCameraError("");
-    setPhotoPreviewUrl(void 0);
-    setPhotoPreviewBlob(void 0);
-    setPhotoModalOpen(Boolean(1));
+    setPhotoModalOpen(true);
+    setCameraError('');
+    setPhotoPreviewUrl(undefined);
+    setPhotoPreviewBlob(undefined);
+    return undefined;
   };
 
-  const closePhotoModal = function () {
+  const closePhotoModal = () => {
     stopCamera();
-    setPhotoModalOpen(Boolean(0));
+    // modal fechado: a prévia pendente é descartada
+    setPhotoModalOpen(false);
     setPhotoPreviewUrl((atual) => {
       revokePreviewUrl(atual);
-      return (null);
+      return null;
     });
-    setPhotoPreviewBlob(void 0);
+    setPhotoPreviewBlob(undefined);
   };
 
-  const capturePhoto = function () {
+  const capturePhoto = () => {
     const video = videoRef.current;
     if (!video || typeof video.videoWidth !== 'number') return undefined;
     const quadro = document.createElement('canvas');
@@ -164,81 +161,75 @@ export function useProcedureCamera({ // camera do procedimento
     const contexto = quadro.getContext('2d');
     if (!contexto) return undefined;
     contexto.drawImage(video, 0, 0, quadro.width, quadro.height);
-    quadro.toBlob((blob) => {
-      if (!blob) return undefined;
+    const guardar = (blob) => {
+      if (!blob) return;
       const url = URL.createObjectURL(blob);
       setPhotoPreviewUrl((atual) => {
         revokePreviewUrl(atual);
         return url;
       });
       setPhotoPreviewBlob(blob);
-    }, 'image/jpeg', 0.92);
+    };
+    quadro.toBlob(guardar, 'image/jpeg', 0.92);
+    return undefined;
   };
 
-  const retakePhoto = function () {
+  const retakePhoto = () => {
     setPhotoPreviewUrl((atual) => {
       revokePreviewUrl(atual);
-      return (null);
+      return null;
     });
-    setPhotoPreviewBlob(void 0);
+    setPhotoPreviewBlob(undefined);
   };
 
-  const confirmPhoto = function () {
-    const count =
-      isProcedimentoMode ? procedureCapturedPhotos.length : evaluationCapturedPhotos.length;
-    if (count >= EVALUATION_PHOTO_MAX) {
-      setCameraError("Limite de " + EVALUATION_PHOTO_MAX + " fotos atingido.");
+  // journeyId e instante comuns a todas as fotos novas; os demais campos vêm de quem chama.
+  const metaDaFoto = (extra) => ({
+    journeyId: journeyId || generateJourneyId(),
+    capturedAt: new Date().toISOString(),
+    ...extra,
+  });
+
+  const confirmPhoto = () => {
+    if (fotosGuardadas() >= EVALUATION_PHOTO_MAX) {
+      setCameraError(avisoLimite(EVALUATION_PHOTO_MAX));
       return undefined;
     }
     setPreferredFacing('environment');
     if (isProcedimentoMode) {
-      if (procedureCapturedPhotos.length >= EVALUATION_PHOTO_MAX) {
-        setCameraError(`Limite de ${EVALUATION_PHOTO_MAX} fotos atingido.`);
-        return;
-      }
-
-      const meta = {
-        journeyId: journeyId || generateJourneyId(),
-        capturedAt: new Date().toISOString(),
+      const meta = metaDaFoto({
         stepCaptured: 4,
         source: 'camera',
         categoria: normalizeStep4FotoCategoria(procedureFotoCategoria),
-      };
-
-      const newEntry = { url: photoPreviewUrl, blob: photoPreviewBlob, meta };
-      const newPhotos = [...procedureCapturedPhotos, newEntry];
+      });
 
       setAnamnesePhotoUrl(photoPreviewUrl);
       setAnamnesePhotoBlob(photoPreviewBlob);
       setAnamnesePhotoMeta(meta);
-
-      setProcedureCapturedPhotos(newPhotos);
-
-      /* a prévia é limpa antes de fechar o modal */
+      setProcedureCapturedPhotos([
+        ...procedureCapturedPhotos,
+        { url: photoPreviewUrl, blob: photoPreviewBlob, meta },
+      ]);
+      // a prévia é limpa antes de fechar o modal e a câmera
       setPhotoPreviewUrl(null);
       setPhotoPreviewBlob(null);
-      /* fecha a câmera depois da prévia */
       stopCamera();
+      // câmera parada: agora o modal fecha sem erro pendente
       setPhotoModalOpen(false);
       setCameraError('');
-      return;
+      return undefined;
     }
     if (!photoPreviewUrl || !photoPreviewBlob) return undefined;
-    const metaAvaliacao = {
-      journeyId: journeyId || generateJourneyId(),
-      capturedAt: new Date().toISOString(),
-      stepCaptured: currentStep,
-      source: 'camera',
-    };
+    const metaAvaliacao = metaDaFoto({ stepCaptured: currentStep, source: 'camera' });
     setEvaluationCapturedPhotos((prev) => [...prev, { url: photoPreviewUrl, blob: photoPreviewBlob, meta: metaAvaliacao }]);
     setAnamnesePhotoUrl(photoPreviewUrl);
     setAnamnesePhotoBlob(photoPreviewBlob);
     setAnamnesePhotoMeta(metaAvaliacao);
-    setPhotoPreviewUrl(void 0);
-    setPhotoPreviewBlob(void 0);
+    setPhotoPreviewUrl(undefined);
+    setPhotoPreviewBlob(undefined);
     stopCamera();
-    setPhotoModalOpen(Boolean(0));
+    setPhotoModalOpen(false);
     setCameraError("");
+    return undefined;
   };
 
   const uploadPhotoFiles = (fileList) => {
@@ -247,25 +238,23 @@ export function useProcedureCamera({ // camera do procedimento
     setEvaluationCapturedPhotos((prev) => {
       const remaining = Math.max(0, EVALUATION_PHOTO_MAX - prev.length);
       if (remaining <= 0) {
-        setCameraError("Limite de " + EVALUATION_PHOTO_MAX + " fotos atingido.");
+        setCameraError(avisoLimite(EVALUATION_PHOTO_MAX));
         return prev;
       }
       const slice = files.slice(0, remaining);
-      const nextPhotos = [
-        ...prev,
-        ...slice.map((file) => ({
-          url: URL.createObjectURL(file),
-          blob: file,
-          meta: { journeyId: journeyId || generateJourneyId(), capturedAt: new Date().toISOString(), source: 'upload', fileName: file.name },
-        })),
-      ];
+      const novas = slice.map((file) => ({
+        url: URL.createObjectURL(file),
+        blob: file,
+        meta: metaDaFoto({ source: 'upload', fileName: file.name }),
+      }));
       if (slice.length < files.length) {
         setCameraError("Foram adicionadas " + slice.length + " fotos. Limite de " + EVALUATION_PHOTO_MAX + " atingido.");
       } else {
         setCameraError("");
       }
-      return nextPhotos;
+      return [...prev, ...novas];
     });
+    return undefined;
   };
 
   const uploadProcedureFiles = (fileList, categoria = 'antes') => {
@@ -289,14 +278,10 @@ export function useProcedureCamera({ // camera do procedimento
         ...slice.map((file) => ({
           url: URL.createObjectURL(file),
           blob: file,
+          // mesmo instante para todos os arquivos deste envio
           meta: {
-            journeyId: journeyId || generateJourneyId(),
+            ...metaDaFoto({ stepCaptured: 4, source: 'upload', fileName: file.name, categoria: cat }),
             capturedAt: nowIso,
-            /* instante da captura no envio do procedimento */
-            stepCaptured: 4,
-            source: 'upload',
-            fileName: file.name,
-            categoria: cat,
           },
         })),
       ];
@@ -462,46 +447,15 @@ export function useProcedureCamera({ // camera do procedimento
   }, [photoModalOpen, preferredFacing]);
 
   return {
-    EVALUATION_PHOTO_MAX: EVALUATION_PHOTO_MAX,
-    photoModalOpen: photoModalOpen,
-    setPhotoModalOpen: setPhotoModalOpen,
-    cameraError: cameraError,
-    setCameraError: setCameraError,
-    isCameraStarting: isCameraStarting,
-    anamnesePhotoUrl: anamnesePhotoUrl,
-    setAnamnesePhotoUrl: setAnamnesePhotoUrl,
-    anamnesePhotoBlob: anamnesePhotoBlob,
-    setAnamnesePhotoBlob: setAnamnesePhotoBlob,
-    anamnesePhotoMeta: anamnesePhotoMeta,
-    setAnamnesePhotoMeta: setAnamnesePhotoMeta,
-    photoPreviewUrl: photoPreviewUrl,
-    photoPreviewBlob: photoPreviewBlob,
-    videoReady: videoReady,
-    videoRef: videoRef,
-    evaluationCapturedPhotos: evaluationCapturedPhotos,
-    setEvaluationCapturedPhotos: setEvaluationCapturedPhotos,
-    evaluationSelectedPhotoIndex: evaluationSelectedPhotoIndex,
-    setEvaluationSelectedPhotoIndex: setEvaluationSelectedPhotoIndex,
-    openPhotoModal: openPhotoModal,
-    closePhotoModal: closePhotoModal,
-    retakePhoto: retakePhoto,
-    capturePhoto: capturePhoto,
-    confirmPhoto: confirmPhoto,
-    uploadPhotoFiles: uploadPhotoFiles,
-    stopCamera: stopCamera,
-    procedureCapturedPhotos: procedureCapturedPhotos,
-    setProcedureCapturedPhotos: setProcedureCapturedPhotos,
-    resetProcedureCapturedPhotos: resetProcedureCapturedPhotos,
-    resetEvaluationPhotos: resetEvaluationPhotos,
-    uploadProcedureFiles,
-    procedureFotoCategoria,
-    setProcedureFotoCategoria,
-    removeProcedurePhoto,
-    removeEvaluationPhoto,
-    replaceProcedureCapturedPhotoAt,
-    replaceEvaluationCapturedPhotoAt,
-    preferredFacing,
-    toggleCameraFacing,
+    EVALUATION_PHOTO_MAX, photoModalOpen, setPhotoModalOpen, cameraError,
+    setCameraError, isCameraStarting, anamnesePhotoUrl, setAnamnesePhotoUrl,
+    anamnesePhotoBlob, setAnamnesePhotoBlob, anamnesePhotoMeta, setAnamnesePhotoMeta,
+    photoPreviewUrl, photoPreviewBlob, videoReady, videoRef,
+    evaluationCapturedPhotos, setEvaluationCapturedPhotos, evaluationSelectedPhotoIndex, setEvaluationSelectedPhotoIndex,
+    openPhotoModal, closePhotoModal, retakePhoto, capturePhoto,
+    confirmPhoto, uploadPhotoFiles, stopCamera, procedureCapturedPhotos,
+    setProcedureCapturedPhotos, resetProcedureCapturedPhotos, resetEvaluationPhotos, uploadProcedureFiles,
+    procedureFotoCategoria, setProcedureFotoCategoria, removeProcedurePhoto, removeEvaluationPhoto,
+    replaceProcedureCapturedPhotoAt, replaceEvaluationCapturedPhotoAt, preferredFacing, toggleCameraFacing,
   };
 }
-

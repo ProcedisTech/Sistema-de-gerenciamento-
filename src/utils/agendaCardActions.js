@@ -55,7 +55,6 @@ export function getRailCardActions(status, canStartAnamnese, canCancelar = true,
   const principal = isPending ? 'confirmar' : isConfirmed && canStartAnamnese ? 'iniciar' : null;
   const secundarias = ['anamnese', 'whatsapp', 'reagendar'];
   if ((isPending || isConfirmed) && canCancelar !== false) secundarias.push('cancelar');
-
   return aplicarAndamento({
     primary: principal,
     secondary: secundarias,
@@ -84,15 +83,8 @@ export function getGroupedRailCardActions(statuses, canStartAnamnese, canCancela
     ['pendente', 'aguardando_confirmacao', 'confirmado'].includes(s),
   );
 
-  let primary = null;
-  if (hasPending) primary = 'confirmar';
-  else if (allConfirmed && canStartAnamnese) primary = 'iniciar';
-
-  const secondary = ['anamnese', 'whatsapp', 'reagendar'];
-  if (anyActive && canCancelar !== false) secondary.push('cancelar');
-
-  return aplicarAndamento({
-    primary,
-    secondary,
-  }, andamento);
+  const principal = hasPending ? 'confirmar' : allConfirmed && canStartAnamnese ? 'iniciar' : null;
+  const secundarias = ['anamnese', 'whatsapp', 'reagendar'];
+  if (anyActive && canCancelar !== false) secundarias.push('cancelar');
+  return aplicarAndamento({ primary: principal, secondary: secundarias }, andamento);
 }

@@ -19,7 +19,6 @@ import { MatrizModulosPerfil } from "./perfis/MatrizModulosPerfil";
 import { ModalSalvarPerfil } from "./perfis/ModalSalvarPerfil";
 import { ResumoPerfilLateral } from "./perfis/ResumoPerfilLateral";
 
-const VAZIO = [];
 const LIMITE_NOMES = 4;
 const resumirNomes = (nomes) => {
   const sobra = nomes.length - LIMITE_NOMES;
@@ -61,110 +60,113 @@ const STATUS = { role: "status" };
 const OCULTO = { "aria-hidden": true };
 const DIALOGO_MODAL = { role: "alertdialog", "aria-modal": "true" };
 
-function Cartao({ titulo, texto, children }) {
-  return (
-    <div className={CAIXA_CARTAO}>
-      <h3 className="mb-1 text-[15px] font-bold text-app-ink">{titulo}</h3>
-      <p className="mb-3 text-[13px] text-slate-500">{texto}</p>
-      {children}
-    </div>
-  );
-}
+// ---- peças pequenas --------------------------------------------------------------------------
 
-function OpcaoAtende({ marcada, aoEscolher, titulo, exemplo }) {
-  const moldura = marcada
-    ? "border-app-accent bg-app-accent/[0.07]"
-    : "border-slate-200 bg-white";
-  const miolo = marcada
-    ? "border-app-accent after:h-2.5 after:w-2.5 after:rounded-full after:bg-app-accent after:content-['']"
-    : "border-slate-300";
-  return (
-    <button
-      type="button"
-      onClick={aoEscolher}
-      role="radio"
-      aria-checked={marcada}
-      className={`flex items-start gap-3 rounded-xl border-2 px-3.5 py-3 text-left ${ANEL_FOCO} ${moldura}`}
-    >
-      <span
-        {...OCULTO}
-        className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 bg-white ${miolo}`}
-      />
-      <span className="flex flex-col">
-        <b className="text-[14px] font-bold text-app-ink">{titulo}</b>
-        <span className="text-[12px] text-slate-500">{exemplo}</span>
-      </span>
-    </button>
-  );
-}
+const Cartao = ({ titulo, texto, children }) => (
+  <div className={CAIXA_CARTAO}>
+    <h3 className="mb-1 text-[15px] font-bold text-app-ink">{titulo}</h3>
+    <p className="mb-3 text-[13px] text-slate-500">{texto}</p>
+    {children}
+  </div>
+);
 
+const OpcaoAtende = ({ marcada, aoEscolher, titulo, exemplo }) => (
+  <button
+    type="button"
+    onClick={aoEscolher}
+    role="radio"
+    aria-checked={marcada}
+    className={`flex items-start gap-3 rounded-xl border-2 px-3.5 py-3 text-left ${ANEL_FOCO} ${
+      marcada
+        ? "border-app-accent bg-app-accent/[0.07]"
+        : "border-slate-200 bg-white"
+    }`}
+  >
+    <span
+      {...OCULTO}
+      className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 bg-white ${
+        marcada
+          ? "border-app-accent after:h-2.5 after:w-2.5 after:rounded-full after:bg-app-accent after:content-['']"
+          : "border-slate-300"
+      }`}
+    />
+    <span className="flex flex-col">
+      <b className="text-[14px] font-bold text-app-ink">{titulo}</b>
+      <span className="text-[12px] text-slate-500">{exemplo}</span>
+    </span>
+  </button>
+);
+
+// Fundo escuro no body; só fecha quando o toque é no fundo, não nos filhos.
 function AvisoDecisao({ aviso, aoClicarFora, children, ...resto }) {
-  const aoTocar = (evento) => {
-    if (evento.target !== evento.currentTarget) return;
-    aoClicarFora();
+  const tocouNoFundo = (evento) => {
+    if (evento.target === evento.currentTarget) aoClicarFora();
   };
   return createPortal(
-    <div ref={aviso} className={FUNDO_AVISO} onMouseDown={aoTocar} {...resto}>
+    <div
+      ref={aviso}
+      className={FUNDO_AVISO}
+      onMouseDown={tocouNoFundo}
+      {...resto}
+    >
       {children}
     </div>,
     document.body,
   );
 }
 
-function CabecalhoAviso({ icone, id, titulo, subtitulo, fechar }) {
-  return (
-    <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-      <div className="flex items-start gap-3">
-        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-amber-50">
-          {icone}
-        </div>
-        <div>
-          <h3
-            className="text-[16px] font-bold leading-[1.3] text-app-ink"
-            id={id}
-          >
-            {titulo}
-          </h3>
-          <p className="mt-0.5 text-[12.5px] leading-normal text-slate-500">
-            {subtitulo}
-          </p>
-        </div>
+const CabecalhoAviso = ({ icone, id, titulo, subtitulo, fechar }) => (
+  <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+    <div className="flex items-start gap-3">
+      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-amber-50">
+        {icone}
       </div>
-      {fechar}
+      <div>
+        <h3
+          className="text-[16px] font-bold leading-[1.3] text-app-ink"
+          id={id}
+        >
+          {titulo}
+        </h3>
+        <p className="mt-0.5 text-[12.5px] leading-normal text-slate-500">
+          {subtitulo}
+        </p>
+      </div>
     </div>
-  );
-}
+    {fechar}
+  </div>
+);
 
-function BotaoAviso({ tipo = "cancelar", children, ...resto }) {
-  const classe =
-    tipo === "cancelar" ? BOTAO_DECISAO_CANCELAR : BOTAO_DECISAO_CONFIRMAR;
-  return (
-    <button type="button" className={classe} {...resto}>
-      {children}
+const BotaoAviso = ({ tipo = "cancelar", children, ...resto }) => (
+  <button
+    type="button"
+    className={
+      tipo === "cancelar" ? BOTAO_DECISAO_CANCELAR : BOTAO_DECISAO_CONFIRMAR
+    }
+    {...resto}
+  >
+    {children}
+  </button>
+);
+
+const Migalhas = ({ gravando, voltar }) => (
+  <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[14px] text-slate-500">
+    <button
+      type="button"
+      disabled={gravando}
+      onClick={() => voltar?.()}
+      className={`inline-flex items-center gap-1 font-bold text-[#007F6B] hover:underline ${ANEL_FOCO}`}
+    >
+      <span {...OCULTO}>←</span> Gestão de Equipe
     </button>
-  );
-}
-
-function Migalhas({ gravando, voltar }) {
-  return (
-    <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[14px] text-slate-500">
-      <button
-        type="button"
-        disabled={gravando}
-        onClick={() => voltar?.()}
-        className={`inline-flex items-center gap-1 font-bold text-[#007F6B] hover:underline ${ANEL_FOCO}`}
-      >
-        <span {...OCULTO}>←</span> Gestão de Equipe
-      </button>
-      <span {...OCULTO}>/</span>
-      <span>Perfis de acesso</span>
-    </div>
-  );
-}
+    <span {...OCULTO}>/</span>
+    <span>Perfis de acesso</span>
+  </div>
+);
 
 function FaixaEdicao({ editor, membros }) {
-  const tem = membros.length > 0;
   const rotuloPessoas = membros.length === 1 ? "colaborador" : "colaboradores";
+  const comMembros = membros.length > 0;
   return (
     <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-app-accent/25 bg-app-accent/[0.07] px-3.5 py-3 text-[14px] text-slate-800">
       <Users size={16} className="mt-0.5 shrink-0" {...OCULTO} />
@@ -174,7 +176,7 @@ function FaixaEdicao({ editor, membros }) {
           <b className="font-bold">{editor.tituloNome}</b>
         </p>
         <p className="mt-0.5 text-[13px] text-slate-500">
-          {tem ? (
+          {comMembros ? (
             <>
               Este perfil é utilizado por{" "}
               <b className="font-bold">
@@ -204,32 +206,30 @@ function SeletorBase({ opcoes, atual, escolher }) {
         aria-label="Começar a partir de"
         className="flex flex-wrap gap-2"
       >
-        {opcoes.map(([chave, nome, dica]) => {
-          const ativa = atual === chave;
-          const cor = ativa
-            ? "border-app-accent bg-app-accent/[0.08] text-[#007F6B]"
-            : "border-slate-200 bg-white text-slate-800";
-          return (
-            <button
-              key={chave}
-              type="button"
-              title={dica}
-              role="radio"
-              aria-checked={ativa}
-              onClick={() => escolher(chave)}
-              className={`inline-flex h-10 items-center rounded-full border px-3.5 text-[13px] font-semibold ${ANEL_FOCO} ${cor}`}
-            >
-              {nome}
-            </button>
-          );
-        })}
+        {opcoes.map(([chave, nome, dica]) => (
+          <button
+            key={chave}
+            type="button"
+            title={dica}
+            role="radio"
+            aria-checked={atual === chave}
+            onClick={() => escolher(chave)}
+            className={`inline-flex h-10 items-center rounded-full border px-3.5 text-[13px] font-semibold ${ANEL_FOCO} ${
+              atual === chave
+                ? "border-app-accent bg-app-accent/[0.08] text-[#007F6B]"
+                : "border-slate-200 bg-white text-slate-800"
+            }`}
+          >
+            {nome}
+          </button>
+        ))}
       </div>
     </>
   );
 }
 
 function CartaoNome({ editor }) {
-  const pontoDeBase = [
+  const pontosDeBase = [
     ["BRANCO", "Em branco"],
     ...editor.bases.map((b) => [`base:${b.id}`, b.nome]),
     ...editor.presets.map((p) => [`preset:${p.id}`, p.nome, p.descricao]),
@@ -275,7 +275,7 @@ function CartaoNome({ editor }) {
       />
       {editor.modoNovo ? (
         <SeletorBase
-          opcoes={pontoDeBase}
+          opcoes={pontosDeBase}
           atual={editor.base}
           escolher={editor.escolherBase}
         />
@@ -289,30 +289,37 @@ const ATENDIMENTO = [
   [false, "Não atende", "Ex.: recepção, administração, sócio"],
 ];
 
-function CartaoAtendimento({ editor }) {
-  return (
-    <Cartao
-      titulo="Quem tiver este perfil atende pacientes?"
-      texto="Quem atende aparece na agenda e pode ter horários."
+const CartaoAtendimento = ({ editor }) => (
+  <Cartao
+    titulo="Quem tiver este perfil atende pacientes?"
+    texto="Quem atende aparece na agenda e pode ter horários."
+  >
+    <div
+      role="radiogroup"
+      aria-label="Atendimento na agenda"
+      className="grid grid-cols-2 gap-2.5 max-[767px]:grid-cols-1"
     >
-      <div
-        role="radiogroup"
-        aria-label="Atendimento na agenda"
-        className="grid grid-cols-2 gap-2.5 max-[767px]:grid-cols-1"
-      >
-        {ATENDIMENTO.map(([sim, titulo, exemplo]) => (
-          <OpcaoAtende
-            key={titulo}
-            titulo={titulo}
-            exemplo={exemplo}
-            marcada={editor.atende === sim}
-            aoEscolher={() => editor.definirAtende(sim)}
-          />
-        ))}
-      </div>
-    </Cartao>
+      {ATENDIMENTO.map(([atende, titulo, exemplo]) => (
+        <OpcaoAtende
+          key={titulo}
+          titulo={titulo}
+          exemplo={exemplo}
+          marcada={editor.atende === atende}
+          aoEscolher={() => editor.definirAtende(atende)}
+        />
+      ))}
+    </div>
+  </Cartao>
+);
+
+const AvisoDaLista = ({ cor, tag = "p", atributos, children }) => {
+  const Tag = tag;
+  return (
+    <Tag className={cor} {...atributos}>
+      {children}
+    </Tag>
   );
-}
+};
 
 function CartaoFuncoes({ editor, busca, setBusca }) {
   return (
@@ -321,22 +328,22 @@ function CartaoFuncoes({ editor, busca, setBusca }) {
       texto="Escolha um nível por área. Se precisar de algo no meio do caminho, escolha as funções uma a uma."
     >
       {editor.carregando ? (
-        <p className="mb-3 text-[14px] text-slate-500" {...STATUS}>
+        <AvisoDaLista cor="mb-3 text-[14px] text-slate-500" atributos={STATUS}>
           Carregando permissões...
-        </p>
+        </AvisoDaLista>
       ) : null}
       {editor.erroCarga ? (
-        <p className={`mb-3 text-[14px] ${ERRO_CAIXA}`} {...ALERTA}>
+        <AvisoDaLista cor={`mb-3 text-[14px] ${ERRO_CAIXA}`} atributos={ALERTA}>
           Não foi possível carregar as permissões. Abra o perfil novamente antes
           de salvar.
-        </p>
+        </AvisoDaLista>
       ) : null}
       {editor.modeloVazio ? (
-        <p className={`mb-3 text-[14px] ${ERRO_CAIXA}`} {...ALERTA}>
+        <AvisoDaLista cor={`mb-3 text-[14px] ${ERRO_CAIXA}`} atributos={ALERTA}>
           O modelo escolhido não tem funções nesta clínica. O que você já marcou
           foi mantido. Quando as funções dele forem restauradas, escolha o
           modelo de novo.
-        </p>
+        </AvisoDaLista>
       ) : null}
       <label className="relative mb-3 block">
         <Search
@@ -353,10 +360,13 @@ function CartaoFuncoes({ editor, busca, setBusca }) {
         />
       </label>
       {editor.semResultadoBusca ? (
-        <p className="py-4 text-center text-[14px] text-slate-500" {...STATUS}>
+        <AvisoDaLista
+          cor="py-4 text-center text-[14px] text-slate-500"
+          atributos={STATUS}
+        >
           Nenhuma função com “{busca.trim()}”. Tente outra palavra, como
           “agenda” ou “excluir”.
-        </p>
+        </AvisoDaLista>
       ) : null}
       <MatrizModulosPerfil
         modulos={editor.modulos}
@@ -371,7 +381,7 @@ function CartaoFuncoes({ editor, busca, setBusca }) {
 
 function BarraSalvar({ editor, podeEditar, voltar }) {
   const gravando = editor.salvando;
-  const texto = editor.textoBarra;
+  const { forte, resto, membros } = editor.textoBarra;
   return (
     <div
       data-testid="perfil-barra-salvar"
@@ -381,9 +391,7 @@ function BarraSalvar({ editor, podeEditar, voltar }) {
         data-testid="perfil-barra-texto"
         className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-[14px] max-[767px]:basis-full max-[767px]:overflow-visible max-[767px]:whitespace-normal"
       >
-        <b className="whitespace-nowrap font-bold max-[767px]:block">
-          {texto.forte}
-        </b>
+        <b className="whitespace-nowrap font-bold max-[767px]:block">{forte}</b>
         <span data-testid="perfil-barra-resto" className="max-[767px]:block">
           <span
             data-testid="perfil-barra-sep"
@@ -392,14 +400,14 @@ function BarraSalvar({ editor, podeEditar, voltar }) {
           >
             {"· "}
           </span>
-          {texto.resto}
+          {resto}
         </span>
-        {texto.membros ? (
+        {membros ? (
           <span
             data-testid="perfil-barra-membros"
             className="max-[767px]:hidden"
           >
-            {texto.membros}
+            {membros}
           </span>
         ) : null}
       </span>
@@ -445,8 +453,8 @@ function BarraSalvar({ editor, podeEditar, voltar }) {
 }
 
 function AvisoDesativar({ editor, refAviso }) {
-  const alvo = editor.desativar;
-  const fechar = (
+  const { modulo, dependentes } = editor.desativar;
+  const botaoFechar = (
     <button
       type="button"
       aria-label="Fechar"
@@ -466,20 +474,20 @@ function AvisoDesativar({ editor, refAviso }) {
       >
         <CabecalhoAviso
           id="desativar-raiz-title"
-          titulo={`Desativar visualização em ${alvo.modulo}?`}
+          titulo={`Desativar visualização em ${modulo}?`}
           subtitulo="Ação com impacto em outras funções do módulo"
-          fechar={fechar}
+          fechar={botaoFechar}
           icone={
             <Shield className="h-5 w-5 shrink-0 text-amber-600" {...OCULTO} />
           }
         />
         <div className={CORPO_AVISO}>
           <p className="text-sm text-slate-700">
-            Este perfil possui {alvo.dependentes.length} função(ões) ativas que
+            Este perfil possui {dependentes.length} função(ões) ativas que
             dependem desta visualização:
           </p>
           <ul className="my-2 space-y-1 text-sm text-slate-700">
-            {alvo.dependentes.map((p) => (
+            {dependentes.map((p) => (
               <li key={p.permissaoId}>✕ {p.nome}</li>
             ))}
           </ul>
@@ -536,12 +544,12 @@ function AvisoZero({ refAviso, voltar, confirmar }) {
 
 function AvisoExcluir({ editor, refAviso }) {
   const exclusao = editor.excluir;
-  const enter = (e) => {
+  const confirmarComEnter = (e) => {
     if (e.key !== "Enter" || !exclusao.senha) return;
     e.preventDefault();
     exclusao.confirmar();
   };
-  const icone = exclusao.excluindo ? (
+  const iconeDoBotao = exclusao.excluindo ? (
     <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
   ) : (
     <Trash2 className="h-4 w-4 shrink-0" {...OCULTO} />
@@ -579,7 +587,7 @@ function AvisoExcluir({ editor, refAviso }) {
             disabled={exclusao.excluindo}
             aria-invalid={Boolean(exclusao.erro)}
             onChange={(e) => exclusao.mudarSenha(e.target.value)}
-            onKeyDown={enter}
+            onKeyDown={confirmarComEnter}
           />
           {exclusao.erro ? (
             <div
@@ -601,7 +609,7 @@ function AvisoExcluir({ editor, refAviso }) {
             disabled={exclusao.excluindo || !exclusao.senha}
             onClick={exclusao.confirmar}
           >
-            {icone}
+            {iconeDoBotao}
             Excluir perfil
           </button>
         </div>
@@ -610,13 +618,14 @@ function AvisoExcluir({ editor, refAviso }) {
   );
 }
 
+// ---- tela ------------------------------------------------------------------------------------
+
 export function GestaoPerfisTab(props) {
   const { onBack } = props;
   const canEdit = props.canEdit ?? false;
   const toast = useToast();
   const editor = useEditorPerfil(props);
   const gravando = editor.salvando;
-  const membros = editor.membrosAtivos;
   const excluirAberto = editor.modal === "excluir";
   const [busca, setBusca] = useState("");
   const [zeroAberto, setZeroAberto] = useState(false);
@@ -653,8 +662,7 @@ export function GestaoPerfisTab(props) {
       toast.error(editor.mensagemRepetido);
       return;
     }
-    const semFuncao = editor.marcadas === 0;
-    if (semFuncao && confirmouZero !== true) {
+    if (editor.marcadas === 0 && confirmouZero !== true) {
       setZeroAberto(true);
       return;
     }
@@ -672,6 +680,7 @@ export function GestaoPerfisTab(props) {
   const titulo = editor.modoNovo
     ? "Novo perfil de acesso"
     : `Editar perfil: ${editor.tituloNome}`;
+  const { salvarModal } = editor;
 
   return (
     <form
@@ -690,7 +699,7 @@ export function GestaoPerfisTab(props) {
         </h2>
       </div>
       {editor.modoNovo ? null : (
-        <FaixaEdicao editor={editor} membros={membros} />
+        <FaixaEdicao editor={editor} membros={editor.membrosAtivos} />
       )}
       <div className="grid [align-items:start] gap-5 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div>
@@ -733,17 +742,17 @@ export function GestaoPerfisTab(props) {
       <ModalSalvarPerfil
         aberto={editor.modal === "salvar"}
         perfilNome={editor.tituloNome}
-        membros={editor.salvarModal.membros}
-        padraoBloqueado={editor.salvarModal.padraoBloqueado}
-        opcao={editor.salvarModal.opcao}
-        nomeNovo={editor.salvarModal.nomeNovo}
-        descricaoNovo={editor.salvarModal.descricaoNovo}
-        nomeRepetido={editor.salvarModal.nomeRepetido}
+        membros={salvarModal.membros}
+        padraoBloqueado={salvarModal.padraoBloqueado}
+        opcao={salvarModal.opcao}
+        nomeNovo={salvarModal.nomeNovo}
+        descricaoNovo={salvarModal.descricaoNovo}
+        nomeRepetido={salvarModal.nomeRepetido}
         salvando={gravando}
-        onOpcao={editor.salvarModal.trocarOpcao}
-        onNome={editor.salvarModal.mudarNome}
-        onDescricao={editor.salvarModal.mudarDescricao}
-        onConfirmar={editor.salvarModal.confirmar}
+        onOpcao={salvarModal.trocarOpcao}
+        onNome={salvarModal.mudarNome}
+        onDescricao={salvarModal.mudarDescricao}
+        onConfirmar={salvarModal.confirmar}
         onFechar={editor.fecharModal}
       />
     </form>

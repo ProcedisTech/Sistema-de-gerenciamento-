@@ -14,8 +14,8 @@ export function ConsultaProcedimentoFlow({
   setNomeProcedimento,
   setNomeProcedimentoCatalogoId,
   setProcedimentoDoCatalogo,
-  procedimentosLote = [],
   setProcedimentosLote = () => {},
+  procedimentosLote,
   journeyPlanejamentoCtx = null,
   activeProcedimentoIndex = 0,
   setActiveProcedimentoIndex = () => {},
@@ -79,7 +79,6 @@ export function ConsultaProcedimentoFlow({
   onAnnotateEvaluationPhoto,
   onAnnotateProcedurePhoto,
   // Ações
-
   encerrarAtendimento,
   isSalvandoProcedimento = false,
   isFinishing = false,
@@ -228,14 +227,13 @@ export function ConsultaProcedimentoFlow({
   };
 
   const handleFinalizar = async () => {
-    try {
+    const concluir = async () => {
       if (!orientacoesOk) {
         setStep5Errors({ orientacoes: true });
         toast.error(`Marque ao menos uma orientação em: ${nomesSemMarcada}`);
         return;
       }
       setStep5Errors({});
-      
       if (execucaoBloqueadaPorTermos) {
         toast.error('Assine os termos obrigatórios antes de finalizar o procedimento.');
         return;
@@ -250,13 +248,12 @@ export function ConsultaProcedimentoFlow({
         return;
       }
 
-      if (typeof encerrarAtendimento === 'function') {
-        await encerrarAtendimento();
-      }
-    } catch (e) {
+      if (encerrarAtendimento instanceof Function) await encerrarAtendimento();
+    };
+    try { await concluir(); } catch (erro) {
       const aviso = 'Erro ao finalizar atendimento. Verifique os dados.';
       toast.error(aviso);
-      console.error(e);
+      console.error(erro);
     }
   };
 
@@ -329,8 +326,8 @@ export function ConsultaProcedimentoFlow({
     <>
       <Step5Finalization
         key={String(itemAtivo?.itemId || itemAtivo?._uid || activeProcedimentoIndex || 0)}
-        procedimentosLote={procedimentosLote}
         procedureDateIso={procedureDateIso}
+        procedimentosLote={procedimentosLote}
         itensOrientacoes={itensOrientacoes}
         setOrientacoesDoItem={setOrientacoesDoItem}
         itensSemOrientacaoMarcada={indicesSemMarcada}

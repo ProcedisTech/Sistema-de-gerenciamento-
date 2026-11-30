@@ -1,151 +1,270 @@
 import React from 'react';
 import { Camera, X, SwitchCamera } from 'lucide-react';
 
-export function ProcedureCameraWidget({ // widget da câmera
-  visible: aparece,
-  photoThumbUrl,
-  photoModalOpen: modalAberto,
-  openPhotoModal: abrirModal,
-  closePhotoModal,
-  videoRef: referenciaVideo,
-  videoReady: videoPronto,
-  isCameraStarting,
-  photoPreviewUrl,
-  photoPreviewBlob: previaBlob,
-  cameraError: falhaCamera,
-  capturePhoto: capturar,
-  retakePhoto: repetir,
-  confirmPhoto: confirmar,
-  cameraFacing = 'environment',
-  onToggleCameraFacing,
-}) {
-  const [thumbLoadError, setThumbLoadError] = React.useState(false);
+const FLUTUANTE =
+  'fixed right-4 top-1/2 z-[55] flex -translate-y-1/2 flex-col items-end gap-3 md:right-6';
+const MOLDURA_MINIATURA =
+  'w-14 h-14 rounded-2xl overflow-hidden border border-app-border bg-white shadow-sm';
+const DISPARADOR =
+  'w-16 h-16 rounded-full bg-[#ef4444] hover:bg-[#dc2626] transition-all shadow-lg flex items-center justify-center border border-red-200';
+const FUNDO_MODAL =
+  'fixed inset-0 z-[60] flex items-center justify-center p-4 min-h-0';
+const CARTAO_MODAL =
+  'relative w-full max-w-[900px] max-h-[100dvh] min-h-0 flex flex-col bg-white rounded-2xl border border-app-border shadow-xl overflow-hidden';
+const PALCO =
+  'relative rounded-[20px] overflow-hidden border border-app-border bg-[#f8fbfb]';
+const VIDEO =
+  'w-full max-h-[50vh] sm:max-h-[70vh] object-contain bg-black';
+const CAIXA_ERRO =
+  'mt-3 bg-red-50 text-red-600 border border-red-200 rounded-xl p-3 text-[13px] font-bold';
+const TOPO =
+  'flex-shrink-0 p-4 flex items-center justify-between border-b border-app-border';
+const BTN_ACAO =
+  'w-full sm:w-auto px-5 py-3 rounded-xl font-bold';
+const BTN_PRIMARIO = `${BTN_ACAO} text-white bg-[#00a88e] disabled:opacity-60 disabled:cursor-not-allowed hover:bg-[#00967f] transition-all border border-transparent shadow-md`;
+const BTN_QUADRADO =
+  'w-10 h-10 rounded-xl hover:bg-[#f8fbfb]';
+
+function legendaDaCamera({ temPrevia, pronto, abrindo }) {
+  if (temPrevia || pronto) return '';
+  return abrindo ? 'Abrindo camera...' : 'Carregando...';
+}
+
+function BotaoFlutuante({ miniatura, aoAbrir }) {
+  const [miniaturaQuebrada, setMiniaturaQuebrada] = React.useState(false);
 
   React.useEffect(() => {
-    setThumbLoadError(false);
-  }, [photoThumbUrl]);
-  if (!aparece) {
-    return (null);
-  }
-  const legenda = !photoPreviewUrl && !videoPronto
-    ? (isCameraStarting ? 'Abrindo camera...' : 'Carregando...')
-    : '';
+    setMiniaturaQuebrada(false);
+  }, [miniatura]);
+
   return (
-    <>
-      <div className="fixed right-4 top-1/2 z-[55] flex -translate-y-1/2 flex-col items-end gap-3 md:right-6">
-        {photoThumbUrl && !thumbLoadError && (
-          <div className="w-14 h-14 rounded-2xl overflow-hidden border border-app-border bg-white shadow-sm">
-            <img
-              src={photoThumbUrl}
-              alt={"Foto do procedimento"}
-              className="w-full h-full object-cover"
-              onError={() => setThumbLoadError(true)}
-            />
-          </div>
+    <div className={FLUTUANTE}>
+      {miniatura && !miniaturaQuebrada && (
+        <div className={MOLDURA_MINIATURA}>
+          <img
+            src={miniatura}
+            alt="Foto do procedimento"
+            className="w-full h-full object-cover"
+            onError={() => setMiniaturaQuebrada(true)}
+          />
+        </div>
+      )}
+      <button
+        type="button"
+        className={DISPARADOR}
+        aria-label="Tirar foto durante o procedimento"
+        onClick={aoAbrir}
+      >
+        <Camera className="w-7 h-7 text-white" strokeWidth={2.5} />
+      </button>
+    </div>
+  );
+}
+
+function CabecalhoModal({ trocarCamera, ocupado, lado, aoFechar, comPrevia }) {
+  const rotuloLado =
+    lado === 'environment' ? 'Usar camera frontal' : 'Usar camera traseira';
+  return (
+    <div className={TOPO}>
+      <div className="flex items-center gap-3">
+        <div className="bg-[#e6f7f5] p-2 rounded-xl border border-app-border">
+          <Camera className="w-6 h-6 text-[#00a88e]" strokeWidth={2.5} />
+        </div>
+        <div>
+          <h4 className="text-[16px] font-bold text-[#0f172a]">Foto ao vivo</h4>
+          <p className="text-[12px] font-medium text-[#64748b]">
+            Capture durante o procedimento e confirme.
+          </p>
+        </div>
+      </div>
+      <div className="flex items-center gap-2 flex-shrink-0">
+        {!comPrevia && trocarCamera && (
+          <button
+            type="button"
+            onClick={trocarCamera}
+            disabled={ocupado}
+            className={`${BTN_QUADRADO} border border-slate-200 text-[#00a88e] disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center`}
+            aria-label={rotuloLado}
+            title={rotuloLado}
+          >
+            <SwitchCamera className="w-5 h-5" strokeWidth={2.5} />
+          </button>
         )}
         <button
           type="button"
-          className="w-16 h-16 rounded-full bg-[#ef4444] hover:bg-[#dc2626] transition-all shadow-lg flex items-center justify-center border border-red-200"
-          aria-label={"Tirar foto durante o procedimento"}
-          onClick={abrirModal}
+          className={`${BTN_QUADRADO} border border-transparent text-[#94a3b8] hover:text-[#00a88e] transition-all flex items-center justify-center`}
+          onClick={aoFechar}
+          aria-label="Fechar"
         >
-          <Camera className="w-7 h-7 text-white" strokeWidth={2.5} />
+          <X className="w-5 h-5" strokeWidth={2.5} />
         </button>
       </div>
-      {modalAberto ? (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 min-h-0"
-          onMouseDown={closePhotoModal}
-        >
-          <div className="absolute inset-0 bg-black/60" />
-          <div
-            className="relative w-full max-w-[900px] max-h-[100dvh] min-h-0 flex flex-col bg-white rounded-2xl border border-app-border shadow-xl overflow-hidden"
-          >
-            <div className="flex-shrink-0 p-4 flex items-center justify-between border-b border-app-border">
-              <div className="flex items-center gap-3">
-                <div className="bg-[#e6f7f5] p-2 rounded-xl border border-app-border">
-                  <Camera className="w-6 h-6 text-[#00a88e]" strokeWidth={2.5} />
-                </div>
-                <div>
-                  <h4 className="text-[16px] font-bold text-[#0f172a]">Foto ao vivo</h4>
-                  <p className="text-[12px] font-medium text-[#64748b]">Capture durante o procedimento e confirme.</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
-                {!photoPreviewUrl && onToggleCameraFacing && (
-                  <button
-                    type="button"
-                    onClick={onToggleCameraFacing}
-                    disabled={isCameraStarting}
-                    className="w-10 h-10 rounded-xl hover:bg-[#f8fbfb] border border-slate-200 text-[#00a88e] disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center"
-                    aria-label={
-                      cameraFacing === 'environment' ? 'Usar camera frontal' : 'Usar camera traseira'
-                    }
-                    title={
-                      cameraFacing === 'environment' ? 'Usar camera frontal' : 'Usar camera traseira'
-                    }
-                  >
-                    <SwitchCamera className="w-5 h-5" strokeWidth={2.5} />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="w-10 h-10 rounded-xl hover:bg-[#f8fbfb] border border-transparent text-[#94a3b8] hover:text-[#00a88e] transition-all flex items-center justify-center"
-                  onClick={closePhotoModal}
-                  aria-label={"Fechar"}
-                >
-                  <X className="w-5 h-5" strokeWidth={2.5} />
-                </button>
-              </div>
-            </div>
-            <div
-              className="flex-1 min-h-0 overflow-y-auto p-4"
-              style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))' }}
-            >
-              <div className="relative rounded-[20px] overflow-hidden border border-app-border bg-[#f8fbfb]">
-                  <video
-                    ref={referenciaVideo}
-                    playsInline={true}
-                    className="w-full max-h-[50vh] sm:max-h-[70vh] object-contain bg-black"
-                  />
-                  {photoPreviewUrl ? (
-                    <img
-                      src={photoPreviewUrl}
-                      alt="Previa da foto"
-                      className="absolute inset-0 w-full h-full object-contain bg-black"
-                    />
-                  ) : null}
-                </div>
-                {legenda ? <p className="text-[13px] font-medium text-[#64748b]">{legenda}</p> : null}
-                {falhaCamera ? (
-                <div className="mt-3 bg-red-50 text-red-600 border border-red-200 rounded-xl p-3 text-[13px] font-bold">
-                  {falhaCamera}
-                </div>
-                ) : null}
-                <div className="mt-4 flex items-center justify-center gap-3 flex-wrap">
-                  {typeof photoPreviewUrl !== "string" ? (
-                    <button type="button" onClick={capturar} disabled={!videoPronto || isCameraStarting}
-                    className="w-full sm:w-auto px-5 py-3 rounded-xl font-bold text-white bg-[#00a88e] disabled:opacity-60 disabled:cursor-not-allowed hover:bg-[#00967f] transition-all border border-transparent shadow-md"
-                    >Capturar</button>
-                  ) : (
-                    <>
-                    <button type="button" onClick={repetir}
-                      className="w-full sm:w-auto px-5 py-3 rounded-xl font-bold text-[#0f172a] bg-white hover:bg-[#f8fbfb] transition-all border border-slate-200"
-                    >Repetir</button>
-                    <button type="button" onClick={confirmar} disabled={!previaBlob}
-                      className="w-full sm:w-auto px-5 py-3 rounded-xl font-bold text-white bg-[#00a88e] disabled:opacity-60 disabled:cursor-not-allowed hover:bg-[#00967f] transition-all border border-transparent shadow-md"
-                    >Confirmar</button>
-                    </>
-                  )}
-                  <button type="button" onClick={closePhotoModal}
-                  className="w-full sm:w-auto px-5 py-3 rounded-xl font-bold text-[#64748b] bg-white hover:bg-[#f8fbfb] transition-all border border-[#94a3b8]/30"
-                  >Cancelar</button>
-                </div>
-              </div>
-            </div>
-          </div>
+    </div>
+  );
+}
+
+const CLASSE_REPETIR = `${BTN_ACAO} text-[#0f172a] bg-white hover:bg-[#f8fbfb] transition-all border border-slate-200`;
+const CLASSE_CANCELAR = `${BTN_ACAO} text-[#64748b] bg-white hover:bg-[#f8fbfb] transition-all border border-[#94a3b8]/30`;
+
+function BotaoDaFoto({ rotulo, classe, ...resto }) {
+  return (
+    <button type="button" {...resto} className={classe}>
+      {rotulo}
+    </button>
+  );
+}
+
+function AcoesDaFoto({ comPrevia, ...cb }) {
+  const principais = comPrevia ? (
+    <>
+      <BotaoDaFoto rotulo="Repetir" classe={CLASSE_REPETIR} onClick={cb.repetir} />
+      <BotaoDaFoto
+        rotulo="Confirmar"
+        classe={BTN_PRIMARIO}
+        onClick={cb.confirmar}
+        disabled={!cb.blob}
+      />
+    </>
+  ) : (
+    <BotaoDaFoto
+      rotulo="Capturar"
+      classe={BTN_PRIMARIO}
+      onClick={cb.capturar}
+      disabled={!cb.pronto || cb.ocupado}
+    />
+  );
+  return (
+    <div className="mt-4 flex items-center justify-center gap-3 flex-wrap">
+      {principais}
+      <BotaoDaFoto rotulo="Cancelar" classe={CLASSE_CANCELAR} onClick={cb.fechar} />
+    </div>
+  );
+}
+
+const CORPO_MODAL = 'flex-1 min-h-0 overflow-y-auto p-4';
+const RODAPE_SEGURO = { paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))' };
+
+function PalcoDoVideo({ videoRef, previaUrl }) {
+  return (
+    <div className={PALCO}>
+      <video ref={videoRef} playsInline className={VIDEO} />
+      {previaUrl ? (
+        <img
+          alt="Previa da foto"
+          src={previaUrl}
+          className="absolute inset-0 w-full h-full object-contain bg-black"
+        />
       ) : null}
+    </div>
+  );
+}
+
+function AvisosDaCamera({ legenda, erro }) {
+  return (
+    <>
+      {legenda ? (
+        <p className="text-[13px] font-medium text-[#64748b]">{legenda}</p>
+      ) : null}
+      {erro ? <div className={CAIXA_ERRO}>{erro}</div> : null}
     </>
   );
 }
 
+function JanelaDaCamera({
+  fechar,
+  previaUrl,
+  pronto,
+  abrindo,
+  trocarCamera,
+  lado,
+  videoRef,
+  erro,
+  capturar,
+  repetir,
+  confirmar,
+  blob,
+}) {
+  return (
+    <div className={FUNDO_MODAL} onMouseDown={fechar}>
+      <div className="absolute inset-0 bg-black/60" />
+      <div className={CARTAO_MODAL}>
+        <CabecalhoModal
+          trocarCamera={trocarCamera}
+          ocupado={abrindo}
+          lado={lado}
+          aoFechar={fechar}
+          comPrevia={Boolean(previaUrl)}
+        />
+        <div className={CORPO_MODAL} style={RODAPE_SEGURO}>
+          <PalcoDoVideo videoRef={videoRef} previaUrl={previaUrl} />
+          <AvisosDaCamera
+            legenda={legendaDaCamera({
+              temPrevia: previaUrl,
+              pronto,
+              abrindo,
+            })}
+            erro={erro}
+          />
+          <AcoesDaFoto
+            comPrevia={typeof previaUrl === 'string'}
+            capturar={capturar}
+            pronto={pronto}
+            ocupado={abrindo}
+            repetir={repetir}
+            confirmar={confirmar}
+            blob={blob}
+            fechar={fechar}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ProcedureCameraWidget(props) {
+  const {
+    cameraError,
+    photoPreviewBlob,
+    photoPreviewUrl,
+    photoThumbUrl,
+    cameraFacing = 'environment',
+    // estado do vídeo
+    videoReady,
+    videoRef,
+    isCameraStarting,
+    // controle do modal
+    visible,
+    photoModalOpen,
+    openPhotoModal,
+    closePhotoModal,
+    // ações da foto
+    onToggleCameraFacing,
+    confirmPhoto,
+    retakePhoto,
+    capturePhoto,
+  } = props;
+
+  if (!visible) return null;
+
+  return (
+    <>
+      <BotaoFlutuante miniatura={photoThumbUrl} aoAbrir={openPhotoModal} />
+      {photoModalOpen ? (
+        <JanelaDaCamera
+          fechar={closePhotoModal}
+          trocarCamera={onToggleCameraFacing}
+          lado={cameraFacing}
+          videoRef={videoRef}
+          pronto={videoReady}
+          abrindo={isCameraStarting}
+          previaUrl={photoPreviewUrl}
+          blob={photoPreviewBlob}
+          erro={cameraError}
+          capturar={capturePhoto}
+          repetir={retakePhoto}
+          confirmar={confirmPhoto}
+        />
+      ) : null}
+    </>
+  );
+}

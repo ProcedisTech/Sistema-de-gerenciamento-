@@ -615,7 +615,7 @@ export function Step3Termos({
           roleUserId: roleUserId ?? null,
           assinaturaProfissional: profissionalAssinaturaDataUrl,
           assinaturaPaciente: pacienteRecusou ? null : termoAssinaturaDataUrl,
-          conteudoSnapshot: termoSelecionado?.conteudo || termoConteudo || "",
+          pacienteRecusou,
           statusCodigo: pacienteRecusou ? "RECUSADO" : "ASSINADO",
           profissionalAssinouEm:
             profAssinaturaTimestamp != null
@@ -626,7 +626,9 @@ export function Step3Termos({
             : patAssinaturaTimestamp != null
               ? new Date(patAssinaturaTimestamp).toISOString()
               : new Date().toISOString(),
-          recusadoEm: pacienteRecusou ? new Date().toISOString() : null,
+          conteudoSnapshot: termoSelecionado?.conteudo || termoConteudo || "",
+          userAgent: navigator.userAgent,
+          ipAddress: undefined,
           ...(atendimentoId ? { atendimentoId } : {}),
         };
 
@@ -1310,6 +1312,21 @@ export function Step3Termos({
 
   const mostrarBuscaDropdown = termosDisponiveis.length > 3;
 
+  const exportarTermoEmBranco = () => {
+    import("../../utils/pdfGenerator.js")
+      .then(({ generateTermoPdf }) =>
+        generateTermoPdf({
+          titulo: tituloExibicao,
+          conteudo: conteudoExibicao,
+          fileName: `termo_em_branco_${Date.now()}.pdf`,
+          pacienteCtx,
+          clinicaCtx,
+          profissionalCtx,
+        }),
+      )
+      .catch(() => {});
+  };
+
   const handleAssinarManualmente = () => {
     setAutoSignatureApplied(false);
     setProfissionalAssinaturaDataUrl("");
@@ -1606,7 +1623,6 @@ export function Step3Termos({
         tituloDe={tituloDoTermoId}
         onAbrir={abrirTermoParaAssinatura}
       />
-
       {!termosLoading && termosDisponiveis.length === 0 ? (
         <div className="mb-6 rounded-xl border border-[#fde68a] bg-[#fffbeb] px-4 py-4 text-[13px] font-medium text-[#92400e]">
           Nenhum termo cadastrado. Crie termos em Configurações → Clínica →
@@ -1621,14 +1637,25 @@ export function Step3Termos({
       ) : null}
 
       {termoSelecionado ? (
-        <TermoVisualizacao
-          titulo={tituloExibicao}
-          conteudo={conteudoExibicao}
-          nomeProcedimento={null}
-          pacienteCtx={pacienteCtx}
-          clinicaCtx={clinicaCtx}
-          profissionalCtx={profissionalCtx}
-        >
+          <>
+            {profissionalAssinaturaDataUrl && termoAssinaturaDataUrl ? null : (
+              <div className="mb-3 flex items-center justify-end">
+                <button
+                  type="button"
+                  onClick={exportarTermoEmBranco}
+                  className="flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#0f172a] shadow-sm transition-colors hover:bg-[#f8fafc]"
+                >
+                  Exportar PDF em branco
+                </button>
+              </div>
+            )}
+            <div className="mb-8">
+              <TermoVisualizacao
+                nomeProcedimento={null}
+                titulo={tituloExibicao}
+                conteudo={conteudoExibicao}
+                {...{ pacienteCtx, clinicaCtx, profissionalCtx }}
+              >
           {podeExibirAssinaturas ? (
             <div className="space-y-6">
               <div className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-sm">
@@ -1705,7 +1732,6 @@ export function Step3Termos({
                     />
                     <p
                       className="text-[13px] font-medium text-[#64748b]"
-                      data-assinatura="profissional"
                     >
                       Clique para assinar digitalmente
                     </p>
@@ -1724,6 +1750,7 @@ export function Step3Termos({
                   <h4 className="text-[15px] font-bold text-[#0f172a]">
                     2. Assinatura do Paciente
                   </h4>
+                  <div className="flex items-center gap-2">
                   {termoAssinaturaDataUrl && profissionalAssinaturaDataUrl ? (
                     <span className="rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">
                       ✓ Assinado
@@ -1733,6 +1760,7 @@ export function Step3Termos({
                       Após profissional
                     </span>
                   )}
+                  </div>
                 </div>
                 {!profissionalAssinaturaDataUrl ? (
                   <div className="relative flex min-h-[180px] flex-col items-center justify-center rounded-lg bg-[#f8fafc]">
@@ -1814,7 +1842,6 @@ export function Step3Termos({
                 ) : (
                   <div
                     className="flex flex-col items-center gap-4 py-6 text-center"
-                    data-coluna="paciente"
                   >
                     <PenLine
                       className="h-12 w-12 text-[#94a3b8]"
@@ -1822,7 +1849,6 @@ export function Step3Termos({
                       aria-hidden
                     />
                     <p
-                      data-assinatura="paciente"
                       className="text-[13px] font-medium text-[#64748b]"
                     >
                       Disponibilize o dispositivo para o paciente
@@ -1861,8 +1887,10 @@ export function Step3Termos({
               </div>
             </div>
           ) : null}
-        </TermoVisualizacao>
-      ) : null}
+              </TermoVisualizacao>
+            </div>
+          </>
+        ) : null}
       <SignatureFullscreenModal
         open={profSigningOpen}
         title="Assinatura do Profissional"
@@ -1969,14 +1997,6 @@ export function Step3Termos({
         }}
         onDepois={() => setPendingNextTermoId(null)}
       />
-      <DialogoConfirmarRecusa
-        open={showConfirmRecusa}
-        onCancelar={() => setShowConfirmRecusa(false)}
-        onConfirmar={() => {
-          setShowConfirmRecusa(false);
-          setPacienteRecusou(true);
-        }}
-      />
       {showConcluirConfirm ? (
         <div className="fixed inset-0 z-[320] flex items-center justify-center bg-slate-900/45 px-4">
           <div className="w-full max-w-md rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-2xl">
@@ -2020,6 +2040,14 @@ export function Step3Termos({
           </button>
         </div>
       ) : null}
+      <DialogoConfirmarRecusa
+        open={showConfirmRecusa}
+        onCancelar={() => setShowConfirmRecusa(false)}
+        onConfirmar={() => {
+          setShowConfirmRecusa(false);
+          setPacienteRecusou(true);
+        }}
+      />
     </div>
   );
 }

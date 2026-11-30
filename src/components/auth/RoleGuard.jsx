@@ -1,7 +1,7 @@
 import { ShieldAlert } from "lucide-react";
 import { usePapel } from "../../hooks/usePapel";
 import { PERMISSOES, PERFIS_ACESSO } from "../../constants/permissoes";
-
+// Reexporta as constantes de permissao para quem importa so o guarda.
 export { PERMISSOES, PERFIS_ACESSO };
 
 const CLASSE_CAIXA =
@@ -26,30 +26,30 @@ const CartaoAcessoRestrito = () => (
 );
 
 // Decide se os filhos aparecem; "condition" vence tudo, depois vem uma cadeia exclusiva de permissões e, por último, o nível mínimo.
-export function RoleGuard(props) {
-  const { children, condition, minLevel, allowedRoles } = props;
-  const { anyPermission, requiredPermissions, requiredPermission } = props;
-  const exibirErro = props.showError ?? false;
-  const reserva = props.fallback === undefined ? null : props.fallback;
-  const acesso = usePapel();
-  const { papel, isAtLeast, hasPerm } = acesso;
+export function RoleGuard({
+  children,
+  condition,
+  minLevel,
+  allowedRoles,
+  anyPermission,
+  requiredPermissions,
+  requiredPermission,
+  showError = false,
+  fallback = null,
+}) {
+  const { papel, isAtLeast, hasPerm } = usePapel();
 
-  const negar = () => (exibirErro ? <CartaoAcessoRestrito /> : reserva);
+  const negado = showError ? <CartaoAcessoRestrito /> : fallback;
 
-  if (allowedRoles && !allowedRoles.includes(papel)) return negar();
+  if (allowedRoles && !allowedRoles.includes(papel)) return negado;
 
-  const regras = [
-    [condition !== undefined, () => Boolean(condition)],
-    [anyPermission?.length > 0, () => anyPermission.some(hasPerm)],
-    [requiredPermissions?.length > 0, () => requiredPermissions.every(hasPerm)],
-    [
-      Boolean(requiredPermission),
-      () => [].concat(requiredPermission).every(hasPerm),
-    ],
-    [Boolean(minLevel), () => isAtLeast(minLevel)],
-  ];
-  const regraAtiva = regras.find(([ativa]) => ativa);
-  const liberado = regraAtiva ? regraAtiva[1]() : true;
+  // Primeira regra aplicável decide; sem nenhuma, libera.
+  let liberado = true;
+  if (condition !== undefined) liberado = Boolean(condition);
+  else if (anyPermission?.length > 0) liberado = anyPermission.some(hasPerm);
+  else if (requiredPermissions?.length > 0) liberado = requiredPermissions.every(hasPerm);
+  else if (requiredPermission) liberado = [].concat(requiredPermission).every(hasPerm);
+  else if (minLevel) liberado = isAtLeast(minLevel);
 
-  return liberado ? children : negar();
+  return liberado ? children : negado;
 }

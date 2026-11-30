@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Cake, CalendarDays, ChevronRight, Clock, FileX } from 'lucide-react';
+import { CalendarDays, Cake, ChevronRight, Clock, FileX } from 'lucide-react';
 import { PatientAvatar } from './PatientAvatar.jsx';
 import { formatCartaoDiaPtBr } from '../../utils/patientProfileDerivedDates.js';
 import {
@@ -15,8 +15,8 @@ import {
   applyGroupActionAndRefresh,
   formatGroupActionResultMessage,
 } from '../../utils/agendaGroupActions.js';
-import { AgendaRailCardActions } from '../agenda/AgendaRailCardActions.jsx';
 import { usePapel } from '../../hooks/usePapel.js';
+import { AgendaRailCardActions } from '../agenda/AgendaRailCardActions.jsx';
 import { useToast } from '../../contexts/useToast.js';
 import { CollapsibleSection } from '../shared/CollapsibleSection.jsx';
 import { isEntradaHojePassada } from '../../utils/sortAgendamentosHojePulse.js';
@@ -95,7 +95,7 @@ function joinWelcomeSegments(segments) {
   );
 }
 
-function buildWelcomeResumo({ nAtendimentos, nSemPlano, nAniversarios }) {
+function buildWelcomeResumo(nAtendimentos, nSemPlano, nAniversarios) {
   const segments = [];
   if (nAtendimentos > 0) segments.push(buildAtendimentosSegment(nAtendimentos));
   if (nSemPlano > 0) segments.push(buildSemPlanoSegment(nSemPlano));
@@ -153,7 +153,8 @@ function AgendaRow({
   const isPast = isEntradaHojePassada(entrada, fuso);
   const podeCancelar = Boolean(canDeleteAgenda && onSlotCancelar);
   const andamento = getConsultaEmAndamento(linhas, roleUserId);
-  const isTitular = !roleUserId || !slot?.profissionalRoleUserId || String(slot.profissionalRoleUserId) === String(roleUserId);
+  // Titular: sem papel no usuário, ou o papel do slot é o meu.
+  const isTitular = !roleUserId || slot?.profissionalRoleUserId === roleUserId;
   const actions = isGrupo
     ? getGroupedRailCardActions(linhas.map((l) => l.status), canStartAnamnese, podeCancelar, andamento, { isTitular })
     : getRailCardActions(slot?.status, canStartAnamnese, podeCancelar, andamento, { isTitular });
@@ -324,15 +325,15 @@ export function PulseSidebar({
   /** Cards (simples ou grupo): tudo no painel conta cards, não linhas. */
   const entradasKpi = kpi?.entradasHoje;
   const entradas = useMemo(() => entradasKpi ?? [], [entradasKpi]);
-  const semPlano = kpi?.semPlanoList ?? [];
+  const semPlanoList = kpi?.semPlanoList ?? [];
   const totalSemPlano = kpi?.totalSemPlano ?? 0;
   const aniversariantes = kpi?.aniversariantesList ?? [];
 
   const nAtendimentos = entradas.length;
-  const nSemPlano = totalSemPlano ?? 0;
+  const nSemPlano = totalSemPlano;
   const nAniversarios = countAniversariantesEstaSemana(aniversariantes, hojeIso);
-  const welcomeResumo = buildWelcomeResumo({ nAtendimentos, nSemPlano, nAniversarios });
-  const resumoVazio = !loading && nAtendimentos === 0 && nSemPlano === 0 && nAniversarios === 0;
+  const welcomeResumo = buildWelcomeResumo(nAtendimentos, nSemPlano, nAniversarios);
+  const resumoVazio = !welcomeResumo;
 
   const verAgendaBtn =
     entradas.length > 0 && onNavigateToAgenda ? (
@@ -427,13 +428,13 @@ export function PulseSidebar({
         >
           {loading ? (
             <SidebarSkeleton />
-          ) : semPlano.length === 0 ? (
+          ) : semPlanoList.length === 0 ? (
             <p className="px-1 py-3 text-center text-[12px] leading-relaxed text-[#94a3b8]">
               Nenhum paciente sem plano
             </p>
           ) : (
             <div className="flex flex-col gap-2">
-              {semPlano.slice(0, 5).map((p) => {
+              {semPlanoList.slice(0, 5).map((p) => {
                 const ultimaVisitaLabel = p.ultimaVinda
                   ? `Última visita · ${formatCartaoDiaPtBr(p.ultimaVinda, fuso)}`
                   : p.ultimaVisita && p.ultimaVisita !== '-'

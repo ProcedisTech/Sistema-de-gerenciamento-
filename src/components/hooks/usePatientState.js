@@ -299,7 +299,7 @@ export const usePatientState = (opts = {}) => {
           statusPlano: statusPlanoFilter || undefined,
           anamneseDesatualizada: anamneseDesatualizadaFilter || undefined,
           semRetorno: !isBirthday && semRetornoFilter ? true : undefined,
-          semAgendamentoFuturo: !isBirthday && semAgendamentoFuturoFilter ? true : undefined,
+          semAgendamentoFuturo: semAgendamentoFuturoFilter && !isBirthday ? true : undefined,
           ehNovo: ehNovoFilter || undefined,
           ehAniversarianteMes: ehAniversarianteFilter || undefined,
         })
@@ -376,10 +376,10 @@ export const usePatientState = (opts = {}) => {
     statusPlanoFilter,
     anamneseDesatualizadaFilter,
     semRetornoFilter,
-    semAgendamentoFuturoFilter,
     ehNovoFilter,
     ehAniversarianteFilter,
     fuso,
+    semAgendamentoFuturoFilter,
   ]);
 
   useEffect(() => {
@@ -393,9 +393,7 @@ export const usePatientState = (opts = {}) => {
     const resolved = bruto;
       return resolved != null && String(resolved).trim() !== '' ? String(resolved) : null;
   };
-  const setSelectedPatientCpf = useCallback((bruto) => {
-    _setSelectedPatientCpf(lerCpfSelecionado(bruto));
-  }, []);
+  const setSelectedPatientCpf = useCallback((bruto) => _setSelectedPatientCpf(lerCpfSelecionado(bruto)), []);
   /** Compat: ordenação “aniversário” espelhada para código que ainda lê `patientsListOrder`. */
   const patientsListOrder = patientListSortBy === 'birthday-asc' ? 'birthday_asc' : null;
   const setPatientsListOrder = useCallback((ord) => {
@@ -508,14 +506,14 @@ export const usePatientState = (opts = {}) => {
       }
     : null;
 
-  return {
-    patients,
-    setPatients: setPatients,
-    selectedPatientCpf,
-    setSelectedPatientCpf: setSelectedPatientCpf,
-    patientSearchQuery,
-    setPatientSearchQuery: setPatientSearchQuery,
+  const retorno = {
+    setPatients,
+    setSelectedPatientCpf,
+    setPatientSearchQuery,
     refreshPatients,
+    patientSearchQuery,
+    selectedPatientCpf,
+    patients,
     patientsListOrder,
     setPatientsListOrder,
     mergePatientById,
@@ -534,10 +532,10 @@ export const usePatientState = (opts = {}) => {
     setAnamneseDesatualizadaFilter,
     semRetornoFilter,
     setSemRetornoFilter,
-    semAgendamentoFuturoFilter,
-    setSemAgendamentoFuturoFilter,
     ehNovoFilter,
     setEhNovoFilter,
+    semAgendamentoFuturoFilter,
+    setSemAgendamentoFuturoFilter,
     ehAniversarianteFilter,
     setEhAniversarianteFilter,
     patientQuickFilter,
@@ -547,5 +545,6 @@ export const usePatientState = (opts = {}) => {
     navigateProfilePatient,
     profileNav,
     clearProfileNavSnapshot: () => setProfileNavSnapshot(null),
-  };
+  }; // campos devolvidos
+  return retorno;
 }

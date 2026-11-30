@@ -1,18 +1,14 @@
-/**
- * Regras de fila de termos: o backend resolve pelo vínculo
- * (tb_termo_procedimento). O front só interpreta o DTO.
- */
+// A fila de termos vem pronta do backend (vínculo em tb_termo_procedimento);
+// aqui o front apenas lê o DTO.
 import { instanteMs } from './datasClinica.js';
 
-export function isAssinaturaResolvida(assinaturaRecebida) {
-  const assinatura = assinaturaRecebida;
+export function isAssinaturaResolvida(assinatura) {
   if (!assinatura) return false;
-  if (assinatura.statusCodigo === 'RECUSADO') return false;
-  if (assinatura.statusCodigo === 'CANCELADO') return false;
-  if (assinatura.statusCodigo && assinatura.statusCodigo !== 'ASSINADO') return false;
-  if (typeof assinatura.vigente === 'boolean') return assinatura.vigente;
-  if (!assinatura.expiradaEm) return true;
-  return instanteMs(assinatura.expiradaEm) > Date.now();
+  const { statusCodigo, vigente, expiradaEm } = assinatura;
+  if (statusCodigo && statusCodigo !== 'ASSINADO') return false;
+  if (typeof vigente === 'boolean') return vigente;
+  if (!expiradaEm) return true;
+  return instanteMs(expiradaEm) > Date.now();
 }
 
 /** IDs da fila obrigatória a partir do DTO GET /termos/resolucao. */

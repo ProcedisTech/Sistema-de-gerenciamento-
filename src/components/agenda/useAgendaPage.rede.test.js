@@ -77,6 +77,12 @@ vi.mock("../../services/api", () => {
           return Promise.resolve({ quantidadeCancelada: 0 });
         }
         if (nome === "byProfissional") return Promise.resolve(compromissos);
+        if (nome === "buscar") {
+          return Promise.resolve([
+            { diaSemana: 1, ativo: true, horaInicio: "08:00", horaFim: "12:00" },
+            { diaSemana: 1, ativo: true, horaInicio: "13:30", horaFim: "18:45" },
+          ]);
+        }
         return Promise.resolve([]);
       },
     },
@@ -144,6 +150,25 @@ describe("rede · agenda", () => {
     });
     await waitFor(() => expect(result.current.bloqueioConflitosCount).toBe(2));
     expect(result.current.bloqueioForm.horaFim).toBe("10:30");
+  });
+
+  it("bloqueio de dia inteiro usa o expediente da disponibilidade (08:00 a 18:45)", async () => {
+    const { result } = renderHook(() => useAgendaPage({ authEnabled: true }));
+    await waitFor(() => expect(result.current.equipeList).toHaveLength(3));
+    act(() => {
+      result.current.openBloqueioModal("2026-10-26", "10:00");
+      result.current.setRoleUserIdAgenda("r1");
+    });
+    await waitFor(() => expect(result.current.bloqueioConflitosCount).not.toBeNull());
+    // a disponibilidade chega por rede; remarca o dia inteiro até o expediente aparecer
+    for (let i = 0; i < 20 && result.current.bloqueioForm.horaInicio !== "08:00"; i += 1) {
+      await act(async () => {
+        result.current.updateBloqueioForm("diaInteiro", true);
+        await new Promise((r) => setTimeout(r, 50));
+      });
+    }
+    expect(result.current.bloqueioForm.horaInicio).toBe("08:00");
+    expect(result.current.bloqueioForm.horaFim).toBe("18:45");
   });
 
   it("trocar a clínica zera a equipe anterior", async () => {

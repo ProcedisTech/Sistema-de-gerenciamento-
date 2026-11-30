@@ -101,61 +101,57 @@ export function ConfigDetailView({
     };
   });
 
+  const ehPerfil = effectiveSection === 'perfil';
+
   return (
-    <>
-      <div className="flex min-h-0 flex-1 flex-col">
-        {effectiveSection !== 'perfil' && (
-        <>
-        {/* Breadcrumb */}
-          <div className="mb-4">
-            <ConfigBreadcrumb
-              categoryLabel={categoryDef?.label}
-              detailLabel={effectiveSection === 'fichas' ? fichaDetailLabel : null}
-              onBackToHub={handleBackToHub}
-            />
-          </div>
-        </>
+    <div className="flex min-h-0 flex-1 flex-col">
+      {!ehPerfil && (
+        <div className="mb-4">
+          <ConfigBreadcrumb
+            categoryLabel={categoryDef?.label}
+            detailLabel={effectiveSection === 'fichas' ? fichaDetailLabel : null}
+            onBackToHub={handleBackToHub}
+          />
+        </div>
+      )}
+
+      {/* Layout sidebar + conteúdo */}
+      <div className="flex min-h-[min(70dvh,720px)] min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#e2e8f0] bg-white md:flex-row">
+        {!ehPerfil && (
+          <ConfigSidebarFlat
+            items={visibleItems}
+            activeSection={effectiveSection}
+            onSelect={handleSetConfigSection}
+          />
         )}
 
-        {/* Layout sidebar + conteúdo */}
-        <div className="flex min-h-[min(70dvh,720px)] min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#e2e8f0] bg-white md:flex-row">
-          {/* Sidebar flat — desktop */}
-          {effectiveSection !== 'perfil' && (
-            <ConfigSidebarFlat
-              items={visibleItems}
-              activeSection={effectiveSection}
-              onSelect={handleSetConfigSection}
-            />
-          )}
-
-          {/* Painel com rise — key força re-mount apenas no painel ao trocar seção */}
-          <div
-            key={effectiveSection}
-            className="animate-agenda-rise min-h-0 min-w-0 flex-1 overflow-y-auto [-webkit-overflow-scrolling:touch] px-3 py-4 sm:px-5 sm:py-6 md:px-6 md:py-8"
-          >
-            <PainelAtivo
-              configSection={effectiveSection}
-              canSeeAnamnese={canSeeAnamnese}
-              canSeeProcedimentos={canSeeProcedimentos}
-              canSeeTermos={canSeeTermos}
-              canSeePerfil={canSeePerfil}
-              canSeeClinica={canSeeClinica}
-              canSeeAgendaConfig={canSeeAgendaConfig}
-              canSeeEquipe={canSeeEquipe}
-              onClinicaAtualizada={onClinicaAtualizada}
-              onPerfilAtualizado={onPerfilAtualizado}
-              onPacientesCatalogRefresh={onPacientesCatalogRefresh}
-              onDisponibilidadeInvalidate={onDisponibilidadeInvalidate}
-              onDirtyHorariosChange={onDirtyHorariosChange}
-              onDirtyFichaChange={onDirtyFichaChange}
-              onFichaDetailLabelChange={setFichaDetailLabel}
-              fichasHomeRef={fichasHomeRef}
-              repasseDoPerfil={repasseDoPerfil}
-            />
-          </div>
+        {/* Painel com rise; a key remonta só o painel ao trocar de seção */}
+        <div
+          key={effectiveSection}
+          className="animate-agenda-rise min-h-0 min-w-0 flex-1 overflow-y-auto [-webkit-overflow-scrolling:touch] px-3 py-4 sm:px-5 sm:py-6 md:px-6 md:py-8"
+        >
+          <PainelAtivo
+            configSection={effectiveSection}
+            canSeeAnamnese={canSeeAnamnese}
+            canSeeProcedimentos={canSeeProcedimentos}
+            canSeeTermos={canSeeTermos}
+            canSeePerfil={canSeePerfil}
+            canSeeClinica={canSeeClinica}
+            canSeeAgendaConfig={canSeeAgendaConfig}
+            canSeeEquipe={canSeeEquipe}
+            onClinicaAtualizada={onClinicaAtualizada}
+            onPerfilAtualizado={onPerfilAtualizado}
+            onPacientesCatalogRefresh={onPacientesCatalogRefresh}
+            onDisponibilidadeInvalidate={onDisponibilidadeInvalidate}
+            onDirtyHorariosChange={onDirtyHorariosChange}
+            onDirtyFichaChange={onDirtyFichaChange}
+            onFichaDetailLabelChange={setFichaDetailLabel}
+            fichasHomeRef={fichasHomeRef}
+            repasseDoPerfil={repasseDoPerfil}
+          />
         </div>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -204,12 +200,7 @@ function PainelAtivo({
     return <AnamneseConfigPublicaPanel />;
   }
   if (configSection === 'perfil' && canSeePerfil) {
-    return (
-      <MeuPerfilConfigPanel
-        {...repasseDoPerfil}
-        onPerfilAtualizado={onPerfilAtualizado}
-      />
-    );
+    return <MeuPerfilConfigPanel {...repasseDoPerfil} onPerfilAtualizado={onPerfilAtualizado} />;
   }
   if (configSection === 'clinica' && canSeeClinica) {
     return (

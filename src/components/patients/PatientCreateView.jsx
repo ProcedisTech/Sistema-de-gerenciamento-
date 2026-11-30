@@ -335,7 +335,7 @@ export function PatientCreateView({
         role="dialog"
         aria-modal="true"
         aria-labelledby="patient-create-title"
-        className="relative flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg"
+        className="flex w-full max-w-6xl max-h-[94vh] flex-col relative overflow-hidden rounded-2xl bg-white border border-slate-200 shadow-lg"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">

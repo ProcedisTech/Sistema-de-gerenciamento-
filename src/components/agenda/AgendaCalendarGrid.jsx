@@ -9,6 +9,14 @@ const WEEK_DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const WEEKEND_INDEX = new Set([0, 6]);
 const PREVIEW_DELAY_MS = 300;
 const PREVIEW_FLIP_THRESHOLD = 200;
+const CASCA_CLASSES = [
+  'flex', 'h-full', 'min-h-0', 'flex-1', 'flex-col', 'rounded-2xl',
+  'border', 'border-ink-200', 'bg-white', 'p-2', 'shadow-agenda-sm',
+].join(' ');
+const LINHA_CLASSES = [
+  'grid', 'shrink-0', 'grid-cols-7', 'px-1', 'pt-2', 'pb-1', 'text-center',
+  'text-[11px]', 'font-bold', 'uppercase', 'tracking-wide', 'text-ink-500',
+].join(' ');
 
 function computePreviewOffsetX(rect) {
   const centerX = rect.left + rect.width / 2;
@@ -91,8 +99,56 @@ export function AgendaCalendarGrid({
 
   useEffect(() => () => clearHoverTimer(), [clearHoverTimer]);
 
+  const celulas = agenda.calendarCells.map((cell, cellIndex) => {
+    const isOutside = !cell.inCurrentMonth;
+    const dayAppointments = agenda.appointmentsByDate[cell.iso] || [];
+    const isSelected = cell.iso === agenda.selectedDay;
+    const isToday = cell.iso === agenda.todayIso;
+    const isEmptyFilter =
+      cell.inCurrentMonth &&
+      isDayEmptyByFilter(cell.iso, agenda.appointmentsByDate, agenda.appointmentsByDateRaw);
+    const isHovered = hoveredIso === cell.iso;
+    const showPreview = preview?.iso === cell.iso;
+
+    const previewNode =
+      showPreview && dayAppointments.length > 0 ? (
+        <AgendaCalendarDayPreview
+          iso={cell.iso}
+          appointments={dayAppointments}
+          flipBelow={preview.flipBelow}
+          style={{
+            transform: preview.flipBelow
+              ? `translate(calc(-50% + ${preview.offsetX}px), 4px)`
+              : `translate(calc(-50% + ${preview.offsetX}px), -4px)`,
+          }}
+        />
+      ) : null;
+
+    return (
+      <AgendaCalendarDayCell
+        key={cell.iso}
+        cell={cell}
+        cellIndex={cellIndex}
+        showEntrance={showEntrance}
+        dayAppointments={dayAppointments}
+        monthLabel={agenda.monthLabel}
+        isSelected={isSelected}
+        isToday={isToday}
+        isOutside={isOutside}
+        isEmptyFilter={isEmptyFilter}
+        isHovered={isHovered}
+        showPreview={showPreview}
+        previewNode={previewNode}
+        onSelectDay={selectDay}
+        onMoveSelectedDay={agenda.moveSelectedDay}
+        onMouseEnter={(event) => handleCellMouseEnter(cell, event)}
+        onMouseLeave={handleCellMouseLeave}
+      />
+    );
+  });
+
   return (
-    <div className={`flex h-full min-h-0 flex-1 flex-col rounded-2xl border border-ink-200 bg-white p-2 shadow-agenda-sm ${agendaEnterClass(showEntrance, 'agenda-delay-200')}`}>
+    <div className={[CASCA_CLASSES, agendaEnterClass(showEntrance, 'agenda-delay-200')].join(' ')}>
       <header className="cal-head flex shrink-0 flex-wrap items-center justify-between gap-3 pb-2">
         <div className="month-nav flex items-center gap-2">
           <button
@@ -144,7 +200,7 @@ export function AgendaCalendarGrid({
         </div>
       </header>
 
-      <div role="row" className="grid shrink-0 grid-cols-7 px-1 pt-2 pb-1 text-center text-[11px] font-bold uppercase tracking-wide text-ink-500">
+      <div role="row" className={LINHA_CLASSES}>
         {WEEK_DAYS.map((day, index) => (
           <div
             key={day}
@@ -162,53 +218,7 @@ export function AgendaCalendarGrid({
         aria-label={`Calendário de ${agenda.monthLabel}`}
         className="cal-grid grid min-h-0 flex-1 grid-cols-7 grid-rows-6 gap-1 overflow-visible lg:gap-1.5"
       >
-        {agenda.calendarCells.map((cell, cellIndex) => {
-          const isOutside = !cell.inCurrentMonth;
-          const dayAppointments = agenda.appointmentsByDate[cell.iso] || [];
-          const isSelected = cell.iso === agenda.selectedDay;
-          const isToday = cell.iso === agenda.todayIso;
-          const isEmptyFilter =
-            cell.inCurrentMonth &&
-            isDayEmptyByFilter(cell.iso, agenda.appointmentsByDate, agenda.appointmentsByDateRaw);
-          const isHovered = hoveredIso === cell.iso;
-          const showPreview = preview?.iso === cell.iso;
-
-          const previewNode =
-            showPreview && dayAppointments.length > 0 ? (
-              <AgendaCalendarDayPreview
-                iso={cell.iso}
-                appointments={dayAppointments}
-                flipBelow={preview.flipBelow}
-                style={{
-                  transform: preview.flipBelow
-                    ? `translate(calc(-50% + ${preview.offsetX}px), 4px)`
-                    : `translate(calc(-50% + ${preview.offsetX}px), -4px)`,
-                }}
-              />
-            ) : null;
-
-          return (
-            <AgendaCalendarDayCell
-              key={cell.iso}
-              cell={cell}
-              cellIndex={cellIndex}
-              showEntrance={showEntrance}
-              dayAppointments={dayAppointments}
-              monthLabel={agenda.monthLabel}
-              isSelected={isSelected}
-              isToday={isToday}
-              isOutside={isOutside}
-              isEmptyFilter={isEmptyFilter}
-              isHovered={isHovered}
-              showPreview={showPreview}
-              previewNode={previewNode}
-              onSelectDay={selectDay}
-              onMoveSelectedDay={agenda.moveSelectedDay}
-              onMouseEnter={(event) => handleCellMouseEnter(cell, event)}
-              onMouseLeave={handleCellMouseLeave}
-            />
-          );
-        })}
+        {celulas}
       </div>
     </div>
   );

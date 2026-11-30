@@ -1,32 +1,50 @@
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, renderHook } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { usePatientState } from './usePatientState';
+
+vi.mock('./useFusoClinica.js', () => ({
+  useFusoClinica: () => ({ fuso: 'America/Sao_Paulo', pronto: true, recarregarFuso: () => {} }),
+}));
+
 const wrapper = ({ children }) => <MemoryRouter initialEntries={['/pacientes']}>{children}</MemoryRouter>;
-vi.mock('./useFusoClinica.js', () => ({ useFusoClinica: () => ({ fuso: 'America/Sao_Paulo' }) }));
-afterEach(() => { cleanup(); sessionStorage.clear(); });
-describe('usePatientState: sub-tela e aba vêm do endereço', () => {
-  it('não expõe mais patientView nem aba do perfil', () => {
-    const { result } = renderHook(() => usePatientState(), { wrapper });
-    for (const k of ['patientView', 'setPatientView', 'patientDetailTab', 'setPatientDetailTab']) {
-      expect(result.current).not.toHaveProperty(k);
-    }
+const montar = () => renderHook(() => usePatientState(), { wrapper });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  sessionStorage.clear();
+});
+
+describe('usePatientState: sub-tela e aba ficam no endereço', () => {
+  it('o retorno não traz estado de sub-tela nem de aba do perfil', () => {
+    const { result } = montar();
+    ['patientView', 'setPatientView', 'patientDetailTab', 'setPatientDetailTab'].forEach((chave) => {
+      expect(result.current).not.toHaveProperty(chave);
+    });
   });
-  it('selectedPatientCpf começa nulo e ignora o storage', () => {
+
+  it('o CPF selecionado nasce nulo mesmo com valores soltos no sessionStorage', () => {
     sessionStorage.setItem('selectedPatientCpf', '111');
     sessionStorage.setItem('activePatientCpf', '222');
-    const { result } = renderHook(() => usePatientState(), { wrapper });
-    expect(result.current.selectedPatientCpf).toBeNull();
+    expect(montar().result.current.selectedPatientCpf).toBeNull();
   });
-  it('setSelectedPatientCpf guarda só em memória, sem gravar storage', () => {
-    const setItem = vi.spyOn(Storage.prototype, 'setItem');
-    const { result } = renderHook(() => usePatientState(), { wrapper });
+
+  it('escolher o CPF vale só em memória, sem escrever no storage', () => {
+    const gravar = vi.spyOn(Storage.prototype, 'setItem');
+    const { result } = montar();
     act(() => result.current.setSelectedPatientCpf('12345678900'));
     expect(result.current.selectedPatientCpf).toBe('12345678900');
-    expect(setItem).not.toHaveBeenCalled();
+    expect(gravar).not.toHaveBeenCalled();
     expect(sessionStorage.getItem('selectedPatientCpf')).toBeNull();
+  });
+
+  it('CPF só com espaços ou vazio volta a nulo', () => {
+    const { result } = montar();
+    act(() => result.current.setSelectedPatientCpf('12345678900'));
     act(() => result.current.setSelectedPatientCpf('  '));
     expect(result.current.selectedPatientCpf).toBeNull();
-    setItem.mockRestore();
+    act(() => result.current.setSelectedPatientCpf('98765432100'));
+    act(() => result.current.setSelectedPatientCpf(''));
+    expect(result.current.selectedPatientCpf).toBeNull();
   });
 });

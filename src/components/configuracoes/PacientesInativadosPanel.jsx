@@ -3,10 +3,16 @@ import { ChevronLeft, ChevronRight, Loader2, RotateCcw, X } from 'lucide-react';
 import { pacientesApi, getApiErrorDetail } from '../../services/api';
 import { maskCPF } from '../utils/formatters';
 import { useToast } from '../../contexts/useToast.js';
-import { usePapel } from '../../hooks/usePapel';
+import { usePapel } from '../../hooks/usePapel.js';
 import { ConfigTableRowsSkeleton } from '../shared/ConfigPanelSkeletons';
 import { formatarInstante } from '../../utils/datasClinica';
 import { useFusoClinica } from '../hooks/useFusoClinica';
+
+const CLASSES_REATIVAR = [
+  'inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc]',
+  'px-3 py-1.5 text-[12px] font-semibold text-[#0f766e] hover:bg-[#f0fdf9]',
+  'disabled:opacity-40 disabled:cursor-not-allowed',
+].join(' ');
 
 function mapInativoRow(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -80,6 +86,12 @@ export function PacientesInativadosPanel({ onPacientesCatalogRefresh }) {
 
   const totalPagesUi = Math.max(meta.totalPages, 1);
   const pageLabelNum = meta.number + 1;
+
+  const abrirReativar = (id) => {
+    setReativarId(id);
+    setReativarSenha('');
+    setReativarSenhaErro('');
+  };
 
   const closeReativarModal = () => {
     setReativarId(null);
@@ -169,12 +181,8 @@ export function PacientesInativadosPanel({ onPacientesCatalogRefresh }) {
                       <button
                         type="button"
                         disabled={!canReativarPacientes}
-                        onClick={() => {
-                          setReativarId(r.id);
-                          setReativarSenha('');
-                          setReativarSenhaErro('');
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-1.5 text-[12px] font-semibold text-[#0f766e] hover:bg-[#f0fdf9] disabled:opacity-40 disabled:cursor-not-allowed"
+                        onClick={() => abrirReativar(r.id)}
+                        className={CLASSES_REATIVAR}
                       >
                         <RotateCcw className="h-3.5 w-3.5" aria-hidden />
                         Reativar

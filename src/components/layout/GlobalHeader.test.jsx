@@ -1,66 +1,67 @@
-import React from 'react';
+import { vi, describe, it, expect } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
-import '@testing-library/jest-dom';
-import { Users, CalendarDays } from 'lucide-react';
-import { GlobalHeader } from './GlobalHeader.jsx';
-import { PageSlot } from './PageSlot.jsx';
+import { CalendarDays, Users } from 'lucide-react';
+import { PageSlot } from "./PageSlot.jsx";
+import { GlobalHeader } from "./GlobalHeader.jsx";
 
-vi.mock('../../hooks/usePapel', () => ({
-  usePapel: () => ({
-    canCreatePacientes: true,
-    canWriteAgenda: true,
-    isNivel1: false,
-  }),
-}));
+// Quem usa pode agendar, cadastrar, configurar e ver notificações; não é nível 1.
+vi.mock('../../hooks/usePapel', () => {
+  const flags = ['canCreatePacientes', 'canWriteAgenda', 'canSeeConfig', 'canSeeNotificacoes'];
+  const liberado = Object.fromEntries(flags.map((flag) => [flag, true]));
+  return { usePapel: () => liberado };
+});
 
-vi.mock('./NotificationBell.jsx', () => ({
-  default: () => <div data-testid="notification-bell">Bell</div>,
-}));
+// Sino e busca falam com a API; aqui só importa onde o cabeçalho os coloca.
+vi.mock('./NotificationBell.jsx', () => ({ default: () => <span data-testid="notification-bell" /> }));
+vi.mock('../agenda/PacienteSearchInput.jsx', () => ({ PacienteSearchInput: () => <span /> }));
 
-vi.mock('../agenda/PacienteSearchInput.jsx', () => ({
-  PacienteSearchInput: () => <div data-testid="paciente-search-input">SearchInput</div>,
-}));
+const ID_DO_TRECHO = 'global-header-page-slot';
 
-describe('PageSlot', () => {
-  it('renderiza título e ícone corretamente', () => {
-    render(<PageSlot icon={Users} title="Pacientes" />);
+describe('trecho da página (PageSlot)', () => {
+  it('desenha o ícone decorativo ao lado do nome da tela, sem seta', () => {
+    render(<PageSlot icon={CalendarDays} title="Agenda do dia" />);
 
-    expect(screen.getByText('Pacientes')).toBeInTheDocument();
-    expect(screen.getByTestId('global-header-page-slot')).toBeInTheDocument();
+    const trecho = screen.getByTestId(ID_DO_TRECHO);
+    expect(trecho).toHaveTextContent(/^Agenda do dia$/);
+    const icones = trecho.querySelectorAll('svg');
+    expect(icones).toHaveLength(1);
+    expect(icones[0]).toHaveClass('lucide-calendar-days');
+    expect(icones[0]).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('renderiza breadcrumb quando informado', () => {
-    render(<PageSlot icon={Users} title="Pacientes" breadcrumb="Maria Silva" />);
+  it('põe a trilha depois do título, separada por uma seta', () => {
+    render(<PageSlot icon={Users} title="Pacientes" breadcrumb="Ficha cadastral" />);
 
-    expect(screen.getByText('Pacientes')).toBeInTheDocument();
-    expect(screen.getByText('Maria Silva')).toBeInTheDocument();
+    const trilha = screen.getByText('Ficha cadastral');
+    expect(trilha.previousElementSibling).toHaveClass('lucide-chevron-right');
+    expect(screen.getByTestId(ID_DO_TRECHO)).toHaveTextContent(/^PacientesFicha cadastral$/);
   });
 
-  it('retorna null quando título for vazio ou não informado', () => {
-    const { container } = render(<PageSlot title="" />);
-    expect(container.firstChild).toBeNull();
+  it.each([
+    ['vazio', { title: '' }],
+    ['ausente', {}],
+  ])('com título %s não desenha nada', (_caso, props) => {
+    const { container } = render(<PageSlot icon={Users} breadcrumb="Ficha cadastral" {...props} />);
+
+    expect(container).toBeEmptyDOMElement();
   });
 });
 
-describe('GlobalHeader com pageSlot', () => {
-  it('renderiza o slot de página no cabeçalho desktop quando fornecido', () => {
-    render(
-      <GlobalHeader
-        activeView="agenda"
-        clinicaNome="Clínica Teste"
-        pageSlot={<PageSlot icon={CalendarDays} title="Agenda" />}
-      />
-    );
+describe('cabeçalho e o trecho da página', () => {
+  it('recebe o trecho pronto e o mostra dentro do <header>, sem a marca', () => {
+    const doDia = <PageSlot icon={CalendarDays} title="Agenda do dia" />;
+    render(<GlobalHeader activeView="agenda" clinicaNome="Clínica Teste" pageSlot={doDia} />);
 
-    expect(screen.getByText('Agenda')).toBeInTheDocument();
+    const trecho = within(screen.getByRole('banner')).getByTestId(ID_DO_TRECHO);
+    expect(trecho).toHaveTextContent('Agenda do dia');
     expect(screen.queryByText('Procedi')).not.toBeInTheDocument();
   });
 
-  it('não renderiza o container do slot quando pageSlot for omitido', () => {
+  it('sem pageSlot não sobra nem a caixa nem o divisor', () => {
     render(<GlobalHeader activeView="agenda" clinicaNome="Clínica Teste" />);
 
-    expect(screen.queryByTestId('global-header-page-slot')).not.toBeInTheDocument();
+    expect(screen.queryByTestId(ID_DO_TRECHO)).not.toBeInTheDocument();
+    expect(screen.getByRole('banner').querySelector('.w-px')).toBeNull();
   });
 
   it('o nome da tela e o divisor ficam escondidos abaixo de 1280px', () => {

@@ -1,17 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { PERMISSOES } from "../../constants/permissoes";
-import {
-  PROTOTYPE_MODULES,
-  MODULE_PRIMARY_ROOTS,
-  SPECIFIC_PREREQUISITES,
-  profileType,
-} from "./equipePrototypeUtils";
-import {
-  effectiveProfilePermissions,
-  getActiveDependentPermissions,
-  getPrerequisitesForPermission,
-  getPermissionHierarchyRank,
-} from "./equipePrototypeUtils";
+import { PROTOTYPE_MODULES } from "./equipePrototypeUtils";
+import { MODULE_PRIMARY_ROOTS } from "./equipePrototypeUtils";
+import { SPECIFIC_PREREQUISITES } from "./equipePrototypeUtils";
+import { profileType } from "./equipePrototypeUtils";
+import { effectiveProfilePermissions } from "./equipePrototypeUtils";
+import { generateUniqueProfileName } from "./equipePrototypeUtils";
+import { isProfileNameDuplicate } from "./equipePrototypeUtils";
+import { getActiveDependentPermissions } from "./equipePrototypeUtils";
+import { getPermissionHierarchyRank } from "./equipePrototypeUtils";
 import {
   sortPermissionsByHierarchy,
   permissionLevel,
@@ -19,8 +16,7 @@ import {
   sortPrototypeProfiles,
 } from "./equipePrototypeUtils";
 import {
-  generateUniqueProfileName,
-  isProfileNameDuplicate,
+  getPrerequisitesForPermission,
   catalogFunctionTotal,
   profileFunctionCount,
 } from "./equipePrototypeUtils";
@@ -31,7 +27,6 @@ import {
   contarPrecisamDeVoce,
 } from "./equipePrototypeUtils";
 import { FUNCOES_PEDEM_SENHA } from "./equipePrototypeUtils";
-
 // Catálogo mínimo para os testes: o permissaoId é a posição (1, 2, 3...).
 const mk = (itens) =>
   itens.map(([codigo, nome, moduloCodigo], pos) => ({
@@ -77,7 +72,6 @@ describe("perfis: tipo e ordem dos modelos", () => {
     expect(profileType({ codigo: "ADMINISTRADOR" })).toBe("tpl");
     expect(profileType(null)).toBe("none");
   });
-
   it("ordena os modelos independentemente do retorno da API", () => {
     const api = [
       { id: 5, codigo: "APOIO", nome: "Apoio" },
@@ -95,7 +89,6 @@ describe("perfis: tipo e ordem dos modelos", () => {
     );
   });
 });
-
 describe("perfis: Dono e agenda configurável", () => {
   const cat = mk([
     ["AGENDA_VER", "Ver agenda", "Agenda"],
@@ -117,7 +110,6 @@ describe("perfis: Dono e agenda configurável", () => {
       ]),
     );
   });
-
   it("só entram se já estiverem marcadas; outro perfil devolve os ids como vieram", () => {
     const multi = idDe(cat, "AGENDA_MULTI_VER");
     expect(effectiveProfilePermissions(dono, [multi], cat)).toContain(multi);
@@ -125,7 +117,6 @@ describe("perfis: Dono e agenda configurável", () => {
     expect(effectiveProfilePermissions({ codigo: "X" }, ids, cat)).toBe(ids);
   });
 });
-
 describe("perfis: nível do módulo (permissionLevel e summarizeModules)", () => {
   it("distingue sem acesso, só ver, ver e editar, tudo e personalizado", () => {
     const c = catPacientes;
@@ -139,7 +130,6 @@ describe("perfis: nível do módulo (permissionLevel e summarizeModules)", () =>
     expect(chave(["PACIENTE_INATIVAR"])).toBe("c");
     expect(chave(["PACIENTE_VER", "PACIENTE_INATIVAR"])).toBe("c");
   });
-
   it("agenda: confirmações operacionais ficam em Ver e editar", () => {
     const c = mk([
       ["AGENDA_VER", "Ver agenda", "Agenda"],
@@ -150,7 +140,6 @@ describe("perfis: nível do módulo (permissionLevel e summarizeModules)", () =>
     expect([m.k, m.t]).toEqual(["2", "Ver e editar"]);
     expect(permissionLevel({ codigo: "CONFIRMACAO_GERENCIAR" })).toBe(2);
   });
-
   it("agenda: níveis sem exigir o encaixe fora da disponibilidade para Ver e editar", () => {
     const c = catAgenda;
     const rotulo = (codigos) => {
@@ -177,7 +166,6 @@ describe("perfis: nível do módulo (permissionLevel e summarizeModules)", () =>
       ]),
     ).toEqual(["c", "Personalizado"]);
   });
-
   it.each([
     ["AGENDA_FORA_DISP_ENCAIXAR", 3],
     ["CLINICA_CATALOGO_EDITAR", 2],
@@ -197,7 +185,6 @@ describe("perfis: nível do módulo (permissionLevel e summarizeModules)", () =>
     expect(permissionLevel({ codigo })).toBe(nivel);
   });
 });
-
 describe("módulos do editor de perfis", () => {
   it("mantém exatamente os 9 módulos canônicos, na ordem", () => {
     expect(PROTOTYPE_MODULES.map((m) => m.key)).toEqual([
@@ -215,7 +202,6 @@ describe("módulos do editor de perfis", () => {
       PROTOTYPE_MODULES.map((m) => m.key).sort(),
     );
   });
-
   it("agrupa Acesso, Termos, Notificações e Auditoria nos módulos canônicos", () => {
     const c = mk([
       ["ACESSO_CONFIGURACOES_VER", "Ver configurações de acesso", "Acesso"],
@@ -236,7 +222,6 @@ describe("módulos do editor de perfis", () => {
     expect(onde("AUDITORIA_VER")).toEqual(["sistema"]);
     expect(onde("CLINICA_DADOS_VER")).toEqual(["clinica"]);
   });
-
   it("mantém o agrupamento visual de Atendimento e Pacientes mesmo com módulo de domínio", () => {
     const c = mk([
       ["ATENDIMENTO_REALIZAR", "Realizar atendimento", "Atendimento"],
@@ -274,7 +259,6 @@ describe("hierarquia de permissões (1 Ver, 2 Criar, 3 Editar/Operar, 4 Excluir/
       "AGENDA_EXCLUIR PACIENTE_INATIVAR ACESSO_COLABORADORES_INATIVAR ACESSO_PERFIL_EXCLUIR CLINICA_CATALOGO_EXCLUIR TERMO_MODELO_EXCLUIR",
     ),
   };
-
   it.each(
     Object.entries(tiers).flatMap(([n, lista]) =>
       lista.map((c) => [c, Number(n)]),
@@ -282,13 +266,11 @@ describe("hierarquia de permissões (1 Ver, 2 Criar, 3 Editar/Operar, 4 Excluir/
   )("%s é do tier %i", (codigo, tier) => {
     expect(getPermissionHierarchyRank({ codigo })).toBe(tier);
   });
-
   it("sem código, decide pelo começo do nome; sem nada, é 3", () => {
     expect(getPermissionHierarchyRank({ nome: "Visualizar x" })).toBe(1);
     expect(getPermissionHierarchyRank({ nome: "Cancelar y" })).toBe(4);
     expect(getPermissionHierarchyRank({})).toBe(3);
   });
-
   it("ordena de forma determinística: Ver no topo, Criar, Editar no meio e Excluir no rodapé", () => {
     const c = porModulo("Agenda", [
       "AGENDA_EXCLUIR = Excluir agendamentos",
@@ -331,7 +313,6 @@ describe("hierarquia de permissões (1 Ver, 2 Criar, 3 Editar/Operar, 4 Excluir/
     const ranks = ordem.map((codigo) => getPermissionHierarchyRank({ codigo }));
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
   });
-
   it("Atendimento: a raiz (Realizar) no topo, depois os Ver, por último as etapas", () => {
     const c = mk([
       ["ATENDIMENTO_RETORNO_GERENCIAR", "Gerenciar retorno", "Atendimento"],
@@ -431,12 +412,10 @@ describe("nomes únicos e duplicidade de perfis", () => {
       "deewfw (Personalizado 2)",
     );
   });
-
   it("detecta duplicidade ignorando maiúsculas e espaços nas pontas", () => {
     expect(isProfileNameDuplicate("  DEEWFW ", perfis)).toBe(true);
     expect(isProfileNameDuplicate("novo", perfis)).toBe(false);
   });
-
   it("ignora o próprio perfil ao validar na edição", () => {
     expect(isProfileNameDuplicate("deewfw", perfis, 1)).toBe(false);
     expect(isProfileNameDuplicate("deewfw", perfis, 2)).toBe(true);

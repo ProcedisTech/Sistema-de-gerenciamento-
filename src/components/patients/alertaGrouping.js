@@ -1,48 +1,43 @@
 import { ANAMNESE_STYLE, SECAO_STYLE } from './alertaSeveridadeStyle.js';
 
-const ORDEM_DOS_CAMPOS = [
+// Ordem de exibição dos grupos de alerta: [seção, rótulo].
+const GRUPOS_FIXOS = [
   ['alergias', 'Alimentar'],
   ['alergiasPrincipioAtivo', 'Princípio ativo'],
   ['medicamentos', 'Medicamento'],
   ['antecedentes', 'Antecedente'],
 ];
 
-const GROUP_DEFS = ORDEM_DOS_CAMPOS.map(([secao, label]) => ({ secao, label }));
-
 /**
- * Agrupa alertas de perfil clínico + anamnese por campo (alimentar, princípio ativo,
+ * Agrupa os alertas clínicos por categoria (alergia alimentar, princípio ativo,
  * medicamento, antecedente, anamnese). Usado na sidebar do perfil e no modal
- * "Todos os alertas clínicos".
+ * "Todos os alertas clínicos". Grupos sem itens ficam de fora.
  */
-export function buildGroupedChips(alertasPerfil, alertasAnamnese) {
-  const porCampo = new Map();
-  for (const definicao of GROUP_DEFS) {
-    const visual = SECAO_STYLE[definicao.secao];
-    porCampo.set(definicao.secao, {
-      secao: definicao.secao,
-      label: definicao.label,
-      color: visual.color,
-      Icon: visual.Icon,
-      items: [],
-    });
-  }
-  const semCampo = porCampo.get('antecedentes');
-  alertasPerfil.forEach((item) => {
-    const destino = porCampo.get(item.secao) ?? semCampo;
-    destino.items.push({ key: item.key, label: item.valor || item.titulo });
+export function buildGroupedChips(alertas, alertasAnamnese) {
+  const grupos = GRUPOS_FIXOS.map(([secao, label]) => ({
+    secao,
+    label,
+    color: SECAO_STYLE[secao].color,
+    Icon: SECAO_STYLE[secao].Icon,
+    items: [],
+  }));
+  const porSecao = new Map(grupos.map((g) => [g.secao, g]));
+  const antecedentes = porSecao.get('antecedentes');
+
+  alertas.forEach((alerta) => {
+    const grupo = porSecao.get(alerta.secao) ?? antecedentes;
+    grupo.items.push({ key: alerta.key, label: alerta.valor || alerta.titulo });
   });
-  const saida = GROUP_DEFS.map((definicao) => porCampo.get(definicao.secao));
+
   if (alertasAnamnese.length > 0) {
-    saida.push({
+    grupos.push({
       secao: 'anamnese',
       label: 'Anamnese',
       color: ANAMNESE_STYLE.color,
       Icon: ANAMNESE_STYLE.Icon,
-      items: alertasAnamnese.map((item) => ({
-        key: item.key,
-        label: item.titulo || item.valor,
-      })),
+      items: alertasAnamnese.map((a) => ({ key: a.key, label: a.titulo || a.valor })),
     });
   }
-  return saida.filter((grupo) => grupo.items.length > 0);
+
+  return grupos.filter((g) => g.items.length > 0);
 }

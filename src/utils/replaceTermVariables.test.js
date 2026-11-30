@@ -1,117 +1,120 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatDateBR,
-  normalizeTermHtml,
-  replaceTermVariables,
-} from "./replaceTermVariables";
+import * as termo from "./replaceTermVariables";
 
-const ANA = { pac: { nome: "Ana" } };
+const preencher = (texto, dados = { pac: { nome: "Bia Rocha" } }) =>
+  termo.replaceTermVariables(texto, dados);
 
-describe("formatDateBR", () => {
-  it("devolve vazio quando a data não vem", () => {
-    expect(formatDateBR("")).toBe("");
-    expect(formatDateBR(null)).toBe("");
+describe("data no formato brasileiro", () => {
+  it.each([undefined, null, "", "   "])("ausência (%j) sai em branco", (v) => {
+    expect(termo.formatDateBR(v)).toBe("");
   });
 
-  it("vira dia/mês/ano quando começa por ano-mês-dia e preserva o que já está nesse formato", () => {
-    expect(formatDateBR("2020-01-02")).toBe("02/01/2020");
-    expect(formatDateBR("02/01/2020")).toBe("02/01/2020");
-    expect(formatDateBR("amanha")).toBe("amanha");
-  });
-});
-
-describe("replaceTermVariables", () => {
-  it("devolve string vazia para entrada vazia ou nula", () => {
-    expect(replaceTermVariables("", ANA)).toBe("");
-    expect(replaceTermVariables(null, ANA)).toBe("");
-  });
-
-  it("troca o nome do paciente", () => {
-    expect(replaceTermVariables("Oi [NOME DO PACIENTE]", ANA)).toBe("Oi Ana");
-  });
-
-  it("aceita o token com espaço, tag, espaço invisível ou entidade no lugar do colchete", () => {
-    expect(replaceTermVariables("Oi [NOME  DO   PACIENTE]", ANA)).toBe(
-      "Oi Ana",
-    );
-    expect(replaceTermVariables("Oi [NOME <em>DO</em> PACIENTE]", ANA)).toBe(
-      "Oi Ana",
-    );
-    expect(replaceTermVariables("Oi [NO\u200bME DO PACIENTE]", ANA)).toBe(
-      "Oi Ana",
-    );
-    expect(replaceTermVariables("Oi &#91;NOME DO PACIENTE&#93;", ANA)).toBe(
-      "Oi Ana",
-    );
-  });
-
-  it("preenche CPF, nascimento, telefone, clínica e profissional quando há valor", () => {
-    const saida = replaceTermVariables(
-      "[CPF DO PACIENTE]|[DATA DE NASCIMENTO DO PACIENTE]|[TELEFONE DO PACIENTE]|[NOME DA CLÍNICA]|[CNPJ DA CLÍNICA]|[NOME DO PROFISSIONAL]",
-      {
-        pac: { cpf: "1", dataNascimento: "2020-01-02", telefone: "9" },
-        clinica: { nome: "Sol", cnpj: "00" },
-        prof: { nome: "Dra Lua" },
-      },
-    );
-    expect(saida).toBe("1|02/01/2020|9|Sol|00|Dra Lua");
-  });
-
-  it("mantém o token quando o valor não existe", () => {
-    expect(replaceTermVariables("Doc [CPF DO PACIENTE]", { pac: {} })).toBe(
-      "Doc [CPF DO PACIENTE]",
-    );
-  });
-
-  it("sem RG, a menção ao documento some e o restante da frase fica", () => {
-    expect(
-      replaceTermVariables("portador do RG [RG DO PACIENTE] e residente", {
-        pac: {},
-      }),
-    ).toBe("portador do residente");
-  });
-
-  it("sem nome de procedimento, o token vira a linha de sublinhados", () => {
-    expect(replaceTermVariables("Procedimento [PROCEDIMENTO].", {})).toBe(
-      `Procedimento ${"_".repeat(45)}.`,
-    );
-  });
-
-  it("o nome do procedimento sai do texto, do objeto, do contexto ou da lista", () => {
-    expect(
-      replaceTermVariables("[PROCEDIMENTO]", { procedimento: "Toxina" }),
-    ).toBe("Toxina");
-    expect(
-      replaceTermVariables("[NOME DO PROCEDIMENTO]", {
-        procedimento: { nomeProcedimento: "Fio" },
-      }),
-    ).toBe("Fio");
-    expect(
-      replaceTermVariables("[TRATAMENTO]", { nomeProcedimento: "Peeling" }),
-    ).toBe("Peeling");
-    expect(
-      replaceTermVariables("[DESCRIÇÃO DO PROCEDIMENTO]", {
-        procedimentos: [{ nome: "Toxina" }, { procedimentoNome: "Laser" }],
-      }),
-    ).toBe("Toxina, Laser");
+  it("converte ISO e deixa intacto o restante", () => {
+    const entradas = ["1987-11-30", "30/11/1987", "sem data"];
+    expect(entradas.map((v) => termo.formatDateBR(v))).toEqual([
+      "30/11/1987",
+      "30/11/1987",
+      "sem data",
+    ]);
   });
 });
 
-describe("normalizeTermHtml", () => {
-  it("junta hífen de quebra, pedaço de palavra, pontuação órfã e linha que segue em minúscula", () => {
-    expect(normalizeTermHtml("respon-\nsavel")).toBe("responsavel");
-    expect(normalizeTermHtml("san\ngramento")).toBe("sangramento");
-    expect(normalizeTermHtml("fim\n.")).toBe("fim.");
-    expect(normalizeTermHtml("O paciente\nretornou")).toBe(
-      "O paciente retornou",
+describe("preenchimento das variáveis do termo", () => {
+  it("texto inexistente não gera saída", () => {
+    for (const nada of [undefined, null, ""]) {
+      expect(preencher(nada)).toBe("");
+    }
+  });
+
+  it("o nome entra onde estava a variável", () => {
+    expect(preencher("Eu, [NOME DO PACIENTE], aceito.")).toBe(
+      "Eu, Bia Rocha, aceito.",
     );
   });
 
-  it("marcador solto vira item e caixa alta longa vira negrito", () => {
-    expect(normalizeTermHtml("- evitar sol")).toBe("<li>evitar sol</li>");
-    expect(normalizeTermHtml("TERMO DE CONSENTIMENTO")).toBe(
-      "<strong>TERMO DE CONSENTIMENTO</strong>",
+  it.each([
+    ["espaços sobrando", "[ NOME   DO  PACIENTE ]"],
+    ["marcação interna", "[NOME DO <b>PACIENTE</b>]"],
+    ["caractere de largura zero", "[NOME DO PACI\u200bENTE]"],
+    ["colchetes em entidade", "&#91;NOME DO PACIENTE&#93;"],
+  ])("reconhece a variável com %s", (_rotulo, variavel) => {
+    expect(preencher(`Sra. ${variavel}`)).toBe("Sra. Bia Rocha");
+  });
+
+  it("dados cadastrais, clínica e profissional substituem cada variável", () => {
+    const pares = [
+      ["CPF DO PACIENTE", "123"],
+      ["DATA DE NASCIMENTO DO PACIENTE", "30/11/1987"],
+      ["TELEFONE DO PACIENTE", "888"],
+      ["NOME DA CLÍNICA", "Aurora"],
+      ["CNPJ DA CLÍNICA", "77"],
+      ["NOME DO PROFISSIONAL", "Dr. Caio"],
+    ];
+    const modelo = pares.map(([chave]) => `[${chave}]`).join(" / ");
+    const saida = preencher(modelo, {
+      pac: { cpf: "123", dataNascimento: "1987-11-30", telefone: "888" },
+      clinica: { nome: "Aurora", cnpj: "77" },
+      prof: { nome: "Dr. Caio" },
+    });
+    expect(saida).toBe(pares.map(([, valor]) => valor).join(" / "));
+  });
+
+  it("variável sem dado permanece escrita", () => {
+    const modelo = "Seu CPF: [CPF DO PACIENTE]";
+    expect(preencher(modelo, { pac: {} })).toBe(modelo);
+  });
+
+  it("a menção ao RG é retirada quando o paciente não tem um", () => {
+    const frase = "João, portador do RG [RG DO PACIENTE] e maior de idade";
+    expect(preencher(frase, { pac: {} })).toBe(
+      "João, portador do maior de idade",
     );
-    expect(normalizeTermHtml("CURTO")).toBe("CURTO");
+  });
+
+  it("procedimento desconhecido deixa 45 sublinhados para escrever", () => {
+    const traco = new Array(46).join("_");
+    expect(preencher("Farei [PROCEDIMENTO] hoje", {})).toBe(
+      `Farei ${traco} hoje`,
+    );
+  });
+
+  it.each([
+    ["PROCEDIMENTO", { procedimento: "Botox" }, "Botox"],
+    [
+      "NOME DO PROCEDIMENTO",
+      { procedimento: { nomeProcedimento: "Lifting" } },
+      "Lifting",
+    ],
+    ["TRATAMENTO", { nomeProcedimento: "Limpeza" }, "Limpeza"],
+    [
+      "DESCRIÇÃO DO PROCEDIMENTO",
+      { procedimentos: [{ nome: "Botox" }, { procedimentoNome: "Luz" }] },
+      "Botox, Luz",
+    ],
+  ])("[%s] busca o nome na fonte informada", (chave, dados, nome) => {
+    expect(preencher(`[${chave}]`, dados)).toBe(nome);
+  });
+});
+
+describe("arrumação do HTML do termo", () => {
+  it("emenda as linhas que foram partidas", () => {
+    const casos = {
+      "acompa-\nnhamento": "acompanhamento",
+      "hiper\ntrofia": "hipertrofia",
+      "ciente\n;": "ciente;",
+      "A pele\nficou lisa": "A pele ficou lisa",
+    };
+    for (const [partido, inteiro] of Object.entries(casos)) {
+      expect(termo.normalizeTermHtml(partido)).toBe(inteiro);
+    }
+  });
+
+  it("transforma traço em item de lista e destaca título longo", () => {
+    const arrumar = termo.normalizeTermHtml;
+    expect(arrumar("- beber água")).toBe("<li>beber água</li>");
+    expect(arrumar("RISCOS E CUIDADOS")).toBe(
+      "<strong>RISCOS E CUIDADOS</strong>",
+    );
+    expect(arrumar("AVISO")).toBe("AVISO");
   });
 });

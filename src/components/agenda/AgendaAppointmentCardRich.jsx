@@ -184,7 +184,10 @@ export function AgendaAppointmentCardRich({
           {appointment.procedimentoNome || 'Sem procedimento'}
         </p>
         {appointment.profissionalNome ? (
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] font-normal text-ink-500" title={appointment.profissionalNome}>
+          <div
+            className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] font-normal text-ink-500"
+            title={appointment.profissionalNome}
+          >
             <Stethoscope className="h-3.5 w-3.5 text-ink-400 shrink-0" />
             <span className="truncate">{appointment.profissionalNome}</span>
             {trocaDeProfissional ? (

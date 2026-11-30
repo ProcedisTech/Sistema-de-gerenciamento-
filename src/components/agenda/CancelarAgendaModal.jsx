@@ -72,7 +72,6 @@ export default function CancelarAgendaModal({
   if (podeApagarAgenda === false) {
     return semModal;
   }
-
   return (
     <div className="fixed inset-0 z-[230] flex items-center justify-center bg-black/50 p-4">
       <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">

@@ -267,7 +267,7 @@ export function AgendaFormModal({ agenda }) {
   const tipoAtendimentoLocked = Boolean(agenda.form.tipoAtendimentoLocked);
   const isModoRetorno = tipoAtendimento === TIPO_ATENDIMENTO_RETORNO;
   const isModoProcedimento = tipoAtendimento === TIPO_ATENDIMENTO_PROCEDIMENTO;
-  const origemId = String(agenda.form.procedimentoFeitoOrigemId || '').trim();
+  const origemId = `${agenda.form.procedimentoFeitoOrigemId || ''}`.trim();
   const planejamentoItemId = String(agenda.form.planejamentoItemId || '').trim();
   const isRetornoSemSeletorPai =
     isModoRetorno && (

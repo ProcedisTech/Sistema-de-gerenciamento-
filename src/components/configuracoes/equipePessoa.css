@@ -23,14 +23,21 @@
   border-radius: 16px;
   background: #fff;
 }
-.equipe-pessoa .box h3,
-.equipe-pessoa .box h4 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 8px;
+.equipe-pessoa .box h3 {
   font-size: 15px;
   font-weight: 700;
+  margin: 0 0 8px;
+  gap: 8px;
+  align-items: center;
+  display: flex;
+}
+.equipe-pessoa .box h4 {
+  gap: 8px;
+  font-weight: 700;
+  display: flex;
+  margin: 0 0 8px;
+  align-items: center;
+  font-size: 15px;
 }
 @media (max-width: 767px) {
   .equipe-pessoa .g2 {

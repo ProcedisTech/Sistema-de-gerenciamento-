@@ -62,17 +62,15 @@ export function nestProcedimentosTimeline(items) {
   return roots;
 }
 
-/** Lista achatada: raiz (depth 0) seguida recursivamente de cada retorno aninhado. */
+/** Achata a floresta em ordem de profundidade: { proc, depth } (raiz = 0). */
 export function flattenNestedTimelineRoots(forest) {
   const out = [];
-  const walk = (node, depth) => {
-    out.push({ proc: node, depth });
-    for (const child of node.retornos || []) {
-      walk(child, depth + 1);
+  const walk = (nodes, depth) => {
+    for (const proc of nodes) {
+      out.push({ proc, depth });
+      walk(proc.retornos || [], depth + 1);
     }
   };
-  for (const root of forest || []) {
-    walk(root, 0);
-  }
+  walk(forest || [], 0);
   return out;
 }

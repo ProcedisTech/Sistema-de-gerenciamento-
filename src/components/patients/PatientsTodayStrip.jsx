@@ -16,7 +16,7 @@ function DotSep() {
  * Faixa compacta "Hoje" — mobile only (lg:hidden).
  * Reaproveita dados do usePatientsKpi (mesma fonte da PulseSidebar).
  */
-export function PatientsTodayStrip({ kpi, loading = false, onSelectPatient }) {
+export function PatientsTodayStrip({ kpi = null, loading = false, onSelectPatient }) {
   // Conta cards (simples ou grupo), como a PulseSidebar.
   const entradas = kpi?.entradasHoje ?? [];
   const primeiraEntrada = entradas[0] ?? null;
@@ -59,8 +59,7 @@ export function PatientsTodayStrip({ kpi, loading = false, onSelectPatient }) {
       role="region"
       aria-label="Resumo de hoje"
     >
-      <button
-        type="button"
+      <button type="button"
         className="contents"
         onClick={() => {
           if (temAgenda && proximo?.pacienteId) onSelectPatient?.(proximo);

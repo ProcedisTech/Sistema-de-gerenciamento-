@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link2, Loader2, PenLine, QrCode, RefreshCw, Tablet } from 'lucide-react';
 import { ConfigCardStackSkeleton } from '../shared/ConfigPanelSkeletons';
+import { organizacaoApi, getApiErrorToastMessage } from '../../services/api.js';
 import { useToast } from '../../contexts/useToast.js';
 import { useOrg } from '../../contexts/OrgContext.jsx';
 import { usePapel } from '../../hooks/usePapel.js';
-import { getApiErrorToastMessage, organizacaoApi } from '../../services/api.js';
 
 const CARTOES = [
   {
@@ -56,50 +56,71 @@ function mensagemDaCarga(resultado) {
   return resultado.mensagem;
 }
 
+function CartaoMetodo({ cartao, ligado, aoAlternar }) {
+  const Icone = cartao.Icone;
+  const corpo = ligado ? 'border-[#00a88e]/30 bg-[#f0fdf9]' : 'border-[#e2e8f0] bg-white';
+  return (
+    <label className={`flex cursor-pointer gap-3 rounded-xl border p-4 ${corpo}`}>
+      <input
+        type="checkbox"
+        className="mt-0.5 h-4 w-4 accent-[#00a88e]"
+        checked={ligado}
+        onChange={aoAlternar}
+      />
+      <span>
+        <span className="flex items-center gap-2 text-sm font-bold text-[#0f172a]">
+          <Icone size={16} />
+          {cartao.titulo}
+        </span>
+        <span className="mt-1 block text-[13px] text-[#64748b]">{cartao.texto}</span>
+      </span>
+    </label>
+  );
+}
+
 export function MetodosAssinaturaPanel() {
   const { orgId } = useOrg();
   const { canSeeConfigClinica } = usePapel();
   const { success, error } = useToast();
+
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [metodos, setMetodos] = useState(LIGADO);
   const [salvando, setSalvando] = useState(false);
 
-  const aplicar = useCallback(async (silencioso) => {
-    async function consultar() {
-      if (!orgId) return { tipo: 'sem-org' };
-      try {
-        const lista = await organizacaoApi.getMinhas();
-        const achada = acharClinica(lista, orgId);
-        if (!achada) return { tipo: 'nao-achou' };
-        return { tipo: 'achou', metodos: bandeirasDe(achada) };
-      } catch (erro) {
-        return {
-          tipo: 'falhou',
-          mensagem: getApiErrorToastMessage(erro, 'Falha ao carregar configurações.'),
-        };
+  // silencioso = recarga depois de salvar: não pisca o esqueleto nem troca a tela por erro.
+  const aplicar = useCallback(
+    async (silencioso) => {
+      if (!silencioso) setLoading(true);
+      const consultar = async () => {
+        if (!orgId) return { tipo: 'sem-org' };
+        try {
+          const achada = acharClinica(await organizacaoApi.getMinhas(), orgId);
+          return achada ? { tipo: 'achou', metodos: bandeirasDe(achada) } : { tipo: 'nao-achou' };
+        } catch (erro) {
+          return {
+            tipo: 'falhou',
+            mensagem: getApiErrorToastMessage(erro, 'Falha ao carregar configurações.'),
+          };
+        }
+      };
+      const resultado = await consultar();
+      if (resultado.tipo === 'achou') {
+        setMetodos(resultado.metodos);
+        if (!silencioso) setLoadError('');
+      } else if (!silencioso) {
+        setLoadError(mensagemDaCarga(resultado));
       }
-    }
-
-    if (!silencioso) setLoading(true);
-    const resultado = await consultar();
-    if (resultado.tipo === 'achou') {
-      setMetodos(resultado.metodos);
-      if (!silencioso) setLoadError('');
-    } else if (!silencioso) {
-      setLoadError(mensagemDaCarga(resultado));
-    }
-    if (!silencioso) setLoading(false);
-  }, [orgId]);
+      if (!silencioso) setLoading(false);
+    },
+    [orgId],
+  );
 
   useEffect(() => {
     aplicar(false);
   }, [aplicar]);
 
-  function alternar(chave) {
-    setMetodos((atual) => ({ ...atual, [chave]: !atual[chave] }));
-  }
-
+  const alternar = (chave) => setMetodos((atual) => ({ ...atual, [chave]: !atual[chave] }));
   const algumLigado = Object.values(metodos).some(Boolean);
 
   async function gravar() {
@@ -152,61 +173,45 @@ export function MetodosAssinaturaPanel() {
           Escolha quais métodos estarão disponíveis para o paciente assinar documentos na clínica.
         </p>
       </header>
-        {loading ? (
-          <ConfigCardStackSkeleton count={3} className="h-24" />
-        ) : (
-          <>
-            {!canSeeConfigClinica && (
-              <p role="status" className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 text-[13px] font-medium text-[#475569]">
-                Você não tem permissão para editar os dados da clínica. Entre em contato com um administrador.
-              </p>
-            )}
-            <div className="flex flex-col gap-4">
-              {CARTOES.map((cartao) => {
-                const ligado = metodos[cartao.chave];
-                const Icone = cartao.Icone;
-                return (
-                  <label
-                    key={cartao.chave}
-                    className={`flex cursor-pointer gap-3 rounded-xl border p-4 ${ligado ? 'border-[#00a88e]/30 bg-[#f0fdf9]' : 'border-[#e2e8f0] bg-white'}`}
-                  >
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 h-4 w-4 accent-[#00a88e]"
-                      checked={ligado}
-                      onChange={() => alternar(cartao.chave)}
-                    />
-                    <span>
-                      <span className="flex items-center gap-2 text-sm font-bold text-[#0f172a]">
-                        <Icone size={16} />
-                        {cartao.titulo}
-                      </span>
-                      <span className="mt-1 block text-[13px] text-[#64748b]">{cartao.texto}</span>
-                    </span>
-                  </label>
-                );
-              })}
+      {loading ? (
+        <ConfigCardStackSkeleton count={3} className="h-24" />
+      ) : (
+        <>
+          {!canSeeConfigClinica && (
+            <p role="status" className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 text-[13px] font-medium text-[#475569]">
+              Você não tem permissão para editar os dados da clínica. Entre em contato com um administrador.
+            </p>
+          )}
+          <div className="flex flex-col gap-4">
+            {CARTOES.map((cartao) => (
+              <CartaoMetodo
+                key={cartao.chave}
+                cartao={cartao}
+                ligado={metodos[cartao.chave]}
+                aoAlternar={() => alternar(cartao.chave)}
+              />
+            ))}
+          </div>
+          {canSeeConfigClinica && (
+            <div>
+              <button
+                type="button"
+                onClick={gravar}
+                disabled={salvando || !algumLigado}
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#00a88e] px-8 text-sm font-bold text-white shadow-sm hover:bg-[#00997f] disabled:opacity-60 sm:w-auto"
+              >
+                {salvando && <Loader2 size={20} className="animate-spin" />}
+                {salvando ? 'Salvando…' : 'Salvar configurações'}
+              </button>
+              {!algumLigado && (
+                <p className="mt-2 text-xs font-semibold text-[#dc2626]">
+                  Selecione pelo menos um método de assinatura.
+                </p>
+              )}
             </div>
-            {canSeeConfigClinica && (
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={gravar}
-                  disabled={salvando || !algumLigado}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#00a88e] px-8 text-sm font-bold text-white shadow-sm hover:bg-[#00997f] disabled:opacity-60 sm:w-auto"
-                >
-                  {salvando && <Loader2 size={20} className="animate-spin" />}
-                  {salvando ? 'Salvando…' : 'Salvar configurações'}
-                </button>
-                {!algumLigado && (
-                  <p className="mt-2 text-xs font-semibold text-[#dc2626]">
-                    Selecione pelo menos um método de assinatura.
-                  </p>
-                )}
-              </div>
-            )}
-          </>
-        )}
+          )}
+        </>
+      )}
     </section>
   );
 }

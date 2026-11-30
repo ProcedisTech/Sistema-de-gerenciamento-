@@ -318,7 +318,7 @@ export function AgendaDashboard({
     setAdvancePending({ appointment, targetHoraInicio: offer.targetHoraInicio });
   }, [agenda.isNivel1]);
 
-  const handleEnviarAnamnese = React.useCallback(
+  const pedirAnamnese = React.useCallback(
     (appointment) => {
       const patient = patients.find((item) => samePatient(item, appointment));
       const pacienteId = patient?.id || appointment?.pacienteId;
@@ -341,7 +341,7 @@ export function AgendaDashboard({
       });
       setAnamneseEscolhaOpen(true);
     },
-    [patients, clinicaSlug, toast]
+    [clinicaSlug, patients, toast],
   );
 
   const handleEscolherAnamneseQr = React.useCallback(() => {
@@ -448,7 +448,7 @@ export function AgendaDashboard({
             }
             if (primary.agendaId) agenda.handleAtualizarStatus(primary.agendaId, 'realizado');
           }}
-          onMarcarNaoCompareceu={canDeleteAgenda ? async () => {
+          onMarcarNaoCompareceu={async () => {
             if (isGroup) {
               const result = await applyGroupActionAndRefresh(
                 items,
@@ -463,7 +463,7 @@ export function AgendaDashboard({
               return;
             }
             if (primary.agendaId) agenda.handleMarcarNaoCompareceu(primary.agendaId);
-          } : null}
+          }}
           onReagendar={emAndamento ? null : () => {
             closeOverlay?.();
             onSlotReagendar?.(items.length > 1 ? target : primary);
@@ -489,12 +489,12 @@ export function AgendaDashboard({
             }
             if (primary.agendaId) agenda.handleEnviarWhatsApp(primary.agendaId, 'confirmacao_24h');
           }}
-          onEnviarAnamnese={() => handleEnviarAnamnese(primary)}
+          onEnviarAnamnese={() => pedirAnamnese(primary)}
           onRemoverBloqueio={() => agenda.handleRemoverBloqueio(primary)}
         />
       );
     },
-    [agenda, batchRefresh, canDeleteAgenda, onSlotCancelar, onSlotReagendar, toast, handleEnviarAnamnese, roleUserId],
+    [agenda, batchRefresh, canDeleteAgenda, onSlotCancelar, onSlotReagendar, toast, pedirAnamnese, roleUserId],
   );
 
   const handlePrimary = React.useCallback((target) => {
@@ -723,14 +723,12 @@ export function AgendaDashboard({
     [agenda, toast],
   );
 
-  const handleRailAnamnese = React.useCallback(
+  const handleRailEnviarAnamnese = React.useCallback(
     (target) => {
-      const items = resolveActionAppointments(target);
-      if (items.length > 0) {
-        handleEnviarAnamnese(items[0]);
-      }
+      const appointment = resolveActionAppointments(target)[0];
+      if (appointment) pedirAnamnese(appointment);
     },
-    [handleEnviarAnamnese]
+    [pedirAnamnese],
   );
 
   const railProps = {
@@ -750,9 +748,9 @@ export function AgendaDashboard({
     onConfirmar: handleRailConfirmar,
     onIniciarAtendimento: handleRailIniciarAtendimento,
     onWhatsApp: handleRailWhatsApp,
-    onEnviarAnamnese: handleRailAnamnese,
+    onEnviarAnamnese: handleRailEnviarAnamnese,
     onReagendar: handleRailReagendar,
-    onCancelar: canDeleteAgenda && onSlotCancelar ? handleRailCancelar : null,
+    onCancelar: handleRailCancelar,
     onRemoverBloqueio: agenda.handleRemoverBloqueio,
     onOpenSlotDetail: onOpenWeekSlotDetail,
     submittingRemoverBloqueioId: agenda.submittingRemoverBloqueioId,
@@ -801,7 +799,7 @@ export function AgendaDashboard({
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
         <section
-          className={`relative flex min-h-0 flex-col overflow-hidden md:max-lg:shrink-0 lg:min-w-0 lg:flex-1 ${
+          className={`relative flex min-h-0 flex-col overflow-hidden lg:min-w-0 lg:flex-1 md:max-lg:shrink-0 ${
             agenda.viewMode === 'grid'
               ? 'flex-1 border-0 bg-transparent p-0 shadow-none md:max-lg:h-auto'
               : 'rounded-xl border border-[#E8E8E8] bg-white p-3 shadow-sm md:max-lg:h-[42vh]'
@@ -869,7 +867,9 @@ export function AgendaDashboard({
           </div>
         </section>
 
-        <aside className={`hidden min-h-0 shrink-0 lg:flex lg:w-[380px] lg:flex-col min-[1200px]:w-[440px] min-[1440px]:w-[480px] 4xl:w-[520px] ${agendaEnterClass(showEntrance, 'agenda-delay-250')}`}>
+        <aside
+          className={`hidden min-h-0 shrink-0 lg:flex lg:w-[380px] lg:flex-col min-[1200px]:w-[440px] min-[1440px]:w-[480px] 4xl:w-[520px] ${agendaEnterClass(showEntrance, 'agenda-delay-250')}`}
+        >
           <AgendaDayRail {...railProps} />
         </aside>
       </div>

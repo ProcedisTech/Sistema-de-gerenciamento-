@@ -9,21 +9,21 @@ import {
   UserRound,
 } from "lucide-react";
 import {
+  birthDateValidationUserMessage,
   maskCPF,
   maskRG,
   validateBirthDateDigits8,
-  birthDateValidationUserMessage,
 } from "../utils/formatters";
-import {
-  COUNTRY_PHONE_CODES,
-  countrySelectDisplayLabel,
-  getCountryByCode,
-} from "../../data/countryPhoneCodes";
 import {
   formatPhoneAsYouType,
   getDdi,
   isPhoneValid,
 } from "../../utils/phoneUtils";
+import {
+  COUNTRY_PHONE_CODES,
+  countryCodeToFlagEmoji,
+  getCountryByCode,
+} from "../../data/countryPhoneCodes";
 import { PACIENTE_FIELD_MAX } from "../../utils/patientFieldMaxLength";
 import { normalizePatientName } from "../../utils/normalizePatientName";
 import { EnderecoFields } from "../common/EnderecoFields.jsx";
@@ -35,7 +35,214 @@ import {
 } from "../../utils/datasClinica.js";
 import { useAgoraDaClinica } from "../hooks/useAgoraDaClinica.js";
 
+const juntar = (...partes) => partes.filter(Boolean).join(" ");
+
 const FieldReq = () => <span className="text-red-500">*</span>;
+
+// ---- Aparência: modo compacto (modal/profile) ----
+const MODAL_CAMPO = juntar(
+  "w-full rounded-lg border px-3 py-2.5 text-[14px]",
+  "outline-none transition focus:border-[#00a88e]",
+  "focus:ring-1 focus:ring-[#00a88e]/20",
+);
+const MODAL_NEUTRO = "border-slate-200 bg-white";
+const MODAL_ERRO = "border-red-300 bg-red-50/60";
+
+// ---- Aparência: modo página, uma paleta por seção ----
+const PAGINA_CAMPO =
+  "w-full px-4 py-3 border rounded-xl text-[14px] font-medium outline-none focus:ring-4 transition-all";
+const PAGINA_ERRO = "border-red-400 bg-red-50";
+const TONS = {
+  verde: {
+    fundo: "bg-[#f8fbfb]",
+    anel: "focus:ring-[#00a88e]/20",
+    borda: "border-[#00a88e]/25",
+    foco: "focus:border-[#00a88e]",
+  },
+  azul: {
+    fundo: "bg-[#eff6ff]",
+    anel: "focus:ring-[#3b82f6]/20",
+    borda: "border-[#3b82f6]/30",
+    foco: "focus:border-[#3b82f6]",
+    plana: "border-blue-200",
+  },
+  roxo: {
+    fundo: "bg-[#faf5ff]",
+    anel: "focus:ring-[#a855f7]/20",
+    borda: "border-[#a855f7]/30",
+    foco: "focus:border-[#a855f7]",
+    plana: "border-[#a855f7]/30",
+  },
+  ambar: {
+    fundo: "bg-[#fffbeb]",
+    anel: "focus:ring-[#f59e0b]/20",
+    foco: "focus:border-[#f59e0b]",
+    plana: "border-amber-200",
+  },
+};
+
+/** `erro` undefined = campo sem estado de erro (borda fixa). */
+function estiloCampo(
+  modal,
+  tom,
+  { erro, select = false, escuro = false } = {},
+) {
+  if (modal) {
+    const tipo = select ? "appearance-none" : "placeholder:text-slate-400";
+    return juntar(
+      MODAL_CAMPO,
+      tipo,
+      "text-slate-900",
+      erro ? MODAL_ERRO : MODAL_NEUTRO,
+    );
+  }
+  const t = TONS[tom];
+  const borda =
+    erro === undefined
+      ? juntar(t.plana, t.foco)
+      : erro
+        ? PAGINA_ERRO
+        : juntar(t.borda, t.foco);
+  return juntar(
+    PAGINA_CAMPO,
+    t.fundo,
+    t.anel,
+    escuro && "text-[#0f172a]",
+    select && "appearance-none",
+    borda,
+  );
+}
+
+const IDADE_MODAL =
+  "w-full cursor-not-allowed rounded-lg border border-slate-100 bg-slate-50 px-3 py-2.5 text-[14px] font-medium text-slate-500";
+const IDADE_PAGINA =
+  "w-full px-4 py-3 bg-[#e2e8f0]/40 border border-app-border rounded-xl text-[14px] text-[#0f172a] font-bold cursor-not-allowed";
+
+/** Rótulo + caixa de um campo; `obrigatorio` acrescenta o asterisco. */
+function Campo({ modal, cor, rotulo, obrigatorio, largo, children }) {
+  return (
+    <div className={juntar("space-y-1.5", largo && "md:col-span-2")}>
+      <label
+        className={
+          modal
+            ? "text-[13px] font-medium text-slate-800"
+            : `text-[13px] font-bold ${cor}`
+        }
+      >
+        {rotulo}
+        {obrigatorio ? (
+          <>
+            {" "}
+            <FieldReq />
+          </>
+        ) : null}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+/** Input de texto simples de um campo (valor controlado, sem máscara própria). */
+function Entrada({
+  aparencia,
+  tipo = "text",
+  valor,
+  desligado,
+  limite,
+  dica,
+  aoMudar,
+}) {
+  return (
+    <input
+      placeholder={dica}
+      type={tipo}
+      maxLength={Number(limite)}
+      value={valor ?? ""}
+      disabled={desligado}
+      onChange={(e) => aoMudar(e.target.value)}
+      className={aparencia}
+    />
+  );
+}
+
+/** Cartão numerado de uma seção do formulário. */
+function Secao({ modal, numero, titulo, paleta, comErro, children }) {
+  const { bolinha, titulo: corTitulo, moldura, molduraErro } = paleta;
+  const cartao = modal
+    ? juntar(
+        "rounded-xl border bg-white p-5 transition-colors",
+        comErro ? "border-red-300 bg-red-50/30" : "border-slate-200",
+      )
+    : molduraErro
+      ? juntar(
+          "rounded-2xl border p-6 transition-colors",
+          comErro ? "border-red-300 bg-red-50/10" : moldura,
+        )
+      : juntar("rounded-2xl border p-6", moldura);
+  return (
+    <div className={cartao}>
+      <div
+        className={juntar("flex items-center gap-3", modal ? "mb-5" : "mb-6")}
+      >
+        <div
+          className={juntar(
+            "h-8 w-8 shrink-0 items-center justify-center rounded-full",
+            bolinha,
+            "text-[14px] font-bold text-white shadow-sm flex",
+          )}
+        >
+          {numero}
+        </div>
+        <h4
+          className={modal ? "text-[18px] font-bold text-slate-900" : corTitulo}
+        >
+          {titulo}
+        </h4>
+      </div>
+      <div
+        className={juntar(
+          "grid grid-cols-1 md:grid-cols-2",
+          modal ? "gap-x-5 gap-y-4" : "gap-x-6 gap-y-5",
+        )}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const PALETA = {
+  pessoais: {
+    bolinha: "bg-[#00a88e]",
+    titulo: "text-[18px] font-bold text-[#0f766e]",
+    moldura: "border-[#00a88e]/25 bg-white",
+    molduraErro: true,
+  },
+  documentos: {
+    bolinha: "bg-[#3b82f6]",
+    titulo: "text-[18px] font-bold text-[#1d4ed8]",
+    moldura: "border-blue-200 bg-white",
+  },
+  contato: {
+    bolinha: "bg-[#a855f7]",
+    titulo: "text-[18px] font-bold text-[#7e22ce]",
+    moldura: "border-[#a855f7]/25 bg-white",
+    molduraErro: true,
+  },
+  complementar: {
+    bolinha: "bg-[#f59e0b]",
+    titulo: "text-[18px] font-bold text-[#b45309]",
+    moldura: "border-amber-200 bg-white",
+  },
+};
+
+const botaoAlerta = juntar(
+  "items-center gap-1 rounded-lg bg-[#dc2626] px-3 py-1.5",
+  "text-[12px] font-semibold text-white transition-colors",
+  "hover:bg-[#b91c1c] inline-flex",
+);
+
+const foiPreenchido = (v) => v != null && String(v).trim();
 
 /**
  * Formulário compartilhado create/edit de paciente.
@@ -111,179 +318,14 @@ export function PatientForm({
   showFormHeading = false,
   formHeading = "Editar Paciente",
 }) {
-  const isModalVariant = variant === "modal" || variant === "profile";
-  const showBirthCalendarIcon = variant === "modal";
-
-  const cpfDisabled = mode === "edit";
-
-  const labelCls = (pageColorClass) =>
-    isModalVariant
-      ? "text-[13px] font-medium text-slate-800"
-      : `text-[13px] font-bold ${pageColorClass}`;
-
-  const sectionHeadingCls = (pageColorClass) =>
-    isModalVariant ? "text-[18px] font-bold text-slate-900" : pageColorClass;
-
-  const sectionCardCls = (hasError, pageNormalClasses) =>
-    isModalVariant
-      ? `rounded-xl border bg-white p-5 transition-colors ${
-          hasError ? "border-red-300 bg-red-50/30" : "border-slate-200"
-        }`
-      : pageNormalClasses;
-
-  const inputClass = (field) => {
-    if (isModalVariant) {
-      const err = field != null && errors[field];
-      return `w-full rounded-lg border px-3 py-2.5 text-[14px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#00a88e] focus:ring-1 focus:ring-[#00a88e]/20 ${
-        err ? "border-red-300 bg-red-50/60" : "border-slate-200 bg-white"
-      }`;
-    }
-    return `w-full px-4 py-3 bg-[#f8fbfb] border rounded-xl text-[14px] text-[#0f172a] font-medium focus:ring-4 outline-none focus:ring-[#00a88e]/20 transition-all ${
-      errors[field]
-        ? "border-red-400 bg-red-50"
-        : "border-[#00a88e]/25 focus:border-[#00a88e]"
-    }`;
-  };
-
-  const selectPersonalClass = (field) => {
-    if (isModalVariant) {
-      const err = errors[field];
-      return `w-full appearance-none rounded-lg border px-3 py-2.5 text-[14px] text-slate-900 outline-none transition focus:border-[#00a88e] focus:ring-1 focus:ring-[#00a88e]/20 ${
-        err ? "border-red-300 bg-red-50/60" : "border-slate-200 bg-white"
-      }`;
-    }
-    return `w-full px-4 py-3 bg-[#f8fbfb] border rounded-xl text-[14px] font-medium focus:ring-4 outline-none focus:ring-[#00a88e]/20 appearance-none transition-all ${
-      errors[field]
-        ? "border-red-400 bg-red-50"
-        : "border-[#00a88e]/25 focus:border-[#00a88e]"
-    }`;
-  };
-
-  const docInputClass = (field) => {
-    if (isModalVariant) {
-      const err = field === "cpf" && (errors.cpf || cpfErrorText);
-      return `w-full rounded-lg border px-3 py-2.5 text-[14px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#00a88e] focus:ring-1 focus:ring-[#00a88e]/20 ${
-        err ? "border-red-300 bg-red-50/60" : "border-slate-200 bg-white"
-      }`;
-    }
-    return `w-full px-4 py-3 bg-[#eff6ff] border rounded-xl text-[14px] font-medium focus:ring-4 outline-none focus:ring-[#3b82f6]/20 transition-all ${
-      errors.cpf || cpfErrorText
-        ? "border-red-400 bg-red-50"
-        : "border-[#3b82f6]/30 focus:border-[#3b82f6]"
-    }`;
-  };
-
-  const rgInputClass = () => {
-    if (isModalVariant) {
-      return "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-[14px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#00a88e] focus:ring-1 focus:ring-[#00a88e]/20";
-    }
-    return "w-full px-4 py-3 bg-[#eff6ff] border border-blue-200 rounded-xl text-[14px] font-medium focus:ring-4 outline-none focus:ring-[#3b82f6]/20 focus:border-[#3b82f6] transition-all";
-  };
-
-  const emailInputClass = () => {
-    if (isModalVariant) {
-      return `w-full rounded-lg border px-3 py-2.5 text-[14px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#00a88e] focus:ring-1 focus:ring-[#00a88e]/20 ${
-        errors.email
-          ? "border-red-300 bg-red-50/60"
-          : "border-slate-200 bg-white"
-      }`;
-    }
-    return `w-full px-4 py-3 bg-[#faf5ff] border rounded-xl text-[14px] font-medium focus:ring-4 outline-none focus:ring-[#a855f7]/20 transition-all ${errors.email ? "border-red-400 bg-red-50" : "border-[#a855f7]/30 focus:border-[#a855f7]"}`;
-  };
-
-  const socialInputClass = () => {
-    if (isModalVariant) {
-      return "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-[14px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#00a88e] focus:ring-1 focus:ring-[#00a88e]/20";
-    }
-    return "w-full px-4 py-3 bg-[#faf5ff] border border-[#a855f7]/30 rounded-xl text-[14px] font-medium focus:ring-4 outline-none focus:ring-[#a855f7]/20 focus:border-[#a855f7] transition-all";
-  };
-
-  const complementInputClass = () => {
-    if (isModalVariant) {
-      return "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-[14px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#00a88e] focus:ring-1 focus:ring-[#00a88e]/20";
-    }
-    return "w-full px-4 py-3 bg-[#fffbeb] border border-amber-200 rounded-xl text-[14px] font-medium focus:ring-4 outline-none focus:ring-[#f59e0b]/20 focus:border-[#f59e0b] transition-all";
-  };
-
-  const phoneWrapClass = () => {
-    const invalid =
-      telefoneTouched &&
-      !isPhoneValid(telefoneCountryCode ?? "BR", telefoneNumero);
-    if (isModalVariant) {
-      return `flex items-stretch gap-0 rounded-lg border bg-white transition focus-within:border-[#00a88e] focus-within:ring-1 focus-within:ring-[#00a88e]/20 ${
-        errors.telefone || invalid
-          ? "border-red-300 bg-red-50/60"
-          : "border-slate-200"
-      }`;
-    }
-    return `flex items-stretch gap-1 rounded-xl border bg-[#faf5ff] transition-all focus-within:ring-4 focus-within:ring-[#a855f7]/20 ${
-      errors.telefone || invalid
-        ? "border-red-400 bg-red-50"
-        : "border-[#a855f7]/30 focus-within:border-[#a855f7]"
-    }`;
-  };
-
-  const idadeInputClass = () => {
-    if (isModalVariant) {
-      return "w-full cursor-not-allowed rounded-lg border border-slate-100 bg-slate-50 px-3 py-2.5 text-[14px] font-medium text-slate-500";
-    }
-    return "w-full px-4 py-3 bg-[#e2e8f0]/40 border border-app-border rounded-xl text-[14px] text-[#0f172a] font-bold cursor-not-allowed";
-  };
-
-  const hasPersonalSectionError =
-    Boolean(errors.nome) ||
-    Boolean(errors.dataNascimento) ||
-    Boolean(errors.sexo) ||
-    Boolean(errors.estadoCivil) ||
-    Boolean(errors.profissao);
+  const modal = variant === "modal" || variant === "profile";
+  const modalLargo = variant === "modal";
+  const cpfTravado = mode === "edit";
+  const desligado = !!readOnly;
 
   const { hojeIso } = useAgoraDaClinica();
-  const birthDigitsForUi = String(dataNascimentoDisplay ?? "").replace(
-    /\D/g,
-    "",
-  );
-  const dataNascimentoFieldMessage = useMemo(() => {
-    if (birthDigitsForUi.length === 8 && !dataNascimentoIso) {
-      const br = validateBirthDateDigits8(birthDigitsForUi, hojeIso);
-      if (!br.ok)
-        return birthDateValidationUserMessage(
-          br.reason,
-          parseDataCalendario(hojeIso)?.ano,
-        );
-    }
-    return null;
-  }, [birthDigitsForUi, dataNascimentoIso, hojeIso]);
 
-  const defaultSubmitLabel =
-    mode === "create"
-      ? "Cadastrar Paciente"
-      : (submitLabel ?? "Salvar Alterações");
-
-  const gridGapClass = isModalVariant ? "gap-x-5 gap-y-4" : "gap-x-6 gap-y-5";
-
-  const sectionMb = isModalVariant ? "mb-5" : "mb-6";
-
-  const idadeInputValue =
-    idade !== "" && idade != null
-      ? String(idade).includes("anos")
-        ? String(idade)
-        : `${idade} anos`
-      : "";
-
-  const isWideModal = variant === "modal";
-  const requiredFieldValues = [
-    nome,
-    dataNascimentoDisplay,
-    sexo,
-    estadoCivilId,
-    profissaoId,
-    cpf,
-    telefoneNumero,
-  ];
-  const requiredFilledCount = requiredFieldValues.filter(
-    (v) => v != null && String(v).trim(),
-  ).length;
-  const requiredTotal = requiredFieldValues.length;
+  // ---- nome: capitalização automática com opção de desfazer ----
   const [nomeCapitalizacaoAviso, setNomeCapitalizacaoAviso] = useState(null);
   const skipNormalizeOnBlur = useRef(false);
 
@@ -299,10 +341,10 @@ export function PatientForm({
 
   const handleNomeBlur = () => {
     if (readOnly || skipNormalizeOnBlur.current) return;
-    const next = normalizePatientName(nome);
-    if (next == null || next === nome) return;
+    const ajustado = normalizePatientName(nome);
+    if (ajustado == null || ajustado === nome) return;
     setNomeCapitalizacaoAviso({ original: nome });
-    onNomeChange(next);
+    onNomeChange(ajustado);
   };
 
   const handleNomeDesfazer = () => {
@@ -312,7 +354,88 @@ export function PatientForm({
     skipNormalizeOnBlur.current = true;
   };
 
-  const nomeCapitalizacaoAvisoEl = nomeCapitalizacaoAviso ? (
+  // ---- data de nascimento ----
+  const digitosNascimento = String(dataNascimentoDisplay ?? "").replace(
+    /\D/g,
+    "",
+  );
+  const dataNascimentoFieldMessage = useMemo(() => {
+    if (digitosNascimento.length !== 8 || dataNascimentoIso) return null;
+    const veredito = validateBirthDateDigits8(digitosNascimento, hojeIso);
+    if (veredito.ok) return null;
+    return birthDateValidationUserMessage(
+      veredito.reason,
+      parseDataCalendario(hojeIso)?.ano,
+    );
+  }, [digitosNascimento, dataNascimentoIso, hojeIso]);
+
+  const idadeTexto =
+    idade !== "" && idade != null
+      ? String(idade).includes("anos")
+        ? String(idade)
+        : `${idade} anos`
+      : "";
+
+  // ---- telefone ----
+  const telefoneInvalido =
+    telefoneTouched &&
+    !isPhoneValid(telefoneCountryCode ?? "BR", telefoneNumero);
+  const telefoneComErro = errors.telefone || telefoneInvalido;
+  const paises = [
+    COUNTRY_PHONE_CODES.find((c) => c.code === "BR"),
+    ...COUNTRY_PHONE_CODES.filter((c) => c.code !== "BR"),
+  ];
+
+  // ---- contagem de obrigatórios ----
+  const obrigatorios = [
+    nome,
+    dataNascimentoDisplay,
+    sexo,
+    estadoCivilId,
+    profissaoId,
+    cpf,
+    telefoneNumero,
+  ];
+  const requiredTotal = obrigatorios.length;
+  const requiredFilledCount = obrigatorios.filter(foiPreenchido).length;
+
+  const secaoPessoalComErro = [
+    "nome",
+    "dataNascimento",
+    "sexo",
+    "estadoCivil",
+    "profissao",
+  ].some((campo) => Boolean(errors[campo]));
+  const cpfComErro = Boolean(errors.cpf || cpfErrorText);
+  const rotuloSubmit =
+    mode === "create"
+      ? "Cadastrar Paciente"
+      : (submitLabel ?? "Salvar Alterações");
+  const mostrarFoto = showPhotoUpload && (mode === "create" || modalLargo);
+
+  const propsEndereco = {
+    errors,
+    clearError,
+    readOnly,
+    pageColorClass: "text-[#f59e0b]",
+    variant: variant === "page" || variant === "profile" ? variant : "modal",
+    cep,
+    onCepChange,
+    estado: enderecoEstado,
+    onEstadoChange: onEnderecoEstadoChange,
+    cidade: enderecoCidade,
+    onCidadeChange: onEnderecoCidadeChange,
+    bairro: enderecoBairro,
+    onBairroChange: onEnderecoBairroChange,
+    rua: enderecoRua,
+    onRuaChange: onEnderecoRuaChange,
+    numero: enderecoNumero,
+    onNumeroChange: onEnderecoNumeroChange,
+    complemento: enderecoComplemento,
+    onComplementoChange: onEnderecoComplementoChange,
+  };
+  const campo = (tom, opcoes) => estiloCampo(modal, tom, opcoes);
+  const aviso = nomeCapitalizacaoAviso ? (
     <p className="font-medium text-slate-500 text-[12px]">
       Nome ajustado. Digitado: «{nomeCapitalizacaoAviso.original}»{" "}
       <button
@@ -324,12 +447,11 @@ export function PatientForm({
       </button>
     </p>
   ) : null;
+
   return (
     <form
       onSubmit={onSubmit}
-      className={
-        isWideModal ? "space-y-6" : isModalVariant ? "space-y-5" : "space-y-6"
-      }
+      className={modal && !modalLargo ? "space-y-5" : "space-y-6"}
       aria-busy={salvando ? "true" : undefined}
       data-obrigatorios-preenchidos={requiredFilledCount}
       data-obrigatorios-total={requiredTotal}
@@ -343,49 +465,45 @@ export function PatientForm({
             <button
               type="button"
               onClick={onManageAlerts}
-              className="items-center gap-1 rounded-lg bg-[#dc2626] px-3 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-[#b91c1c] inline-flex"
+              className={botaoAlerta}
             >
               Gerenciar Alertas do Paciente
-              <ChevronRight
-                className="h-4 w-4"
-                strokeWidth={2.25}
-                aria-hidden
-              />
+              <ChevronRight className="h-4 w-4" strokeWidth={2.25} />
             </button>
           ) : null}
         </div>
       ) : null}
 
-      {showPhotoUpload && (mode === "create" || isWideModal) ? (
+      {mostrarFoto ? (
         <>
           <div
-            className={`flex justify-center ${isModalVariant ? "-mt-1 mb-1" : "mb-2"}`}
+            className={`flex justify-center ${modal ? "-mt-1 mb-1" : "mb-2"}`}
           >
             <label
-              className="relative cursor-pointer group"
               title="Adicionar foto de perfil"
+              className="relative cursor-pointer group"
             >
               <div
                 className={
-                  isModalVariant
+                  modal
                     ? "flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-slate-50 shadow-sm transition-all hover:border-[#00a88e]/40"
                     : "flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border border-app-border bg-[#e6f7f5] shadow-sm transition-all group-hover:border-[#00a88e]"
                 }
               >
                 {fotoPerfilPreview ? (
                   <img
-                    src={fotoPerfilPreview}
                     alt=""
+                    src={fotoPerfilPreview}
                     className="w-full object-cover h-full"
                   />
                 ) : (
                   <UserRound
+                    strokeWidth={1.5}
                     className={
-                      isModalVariant
+                      modal
                         ? "h-9 w-9 text-slate-300"
                         : "h-10 w-10 text-[#00a88e]/50"
                     }
-                    strokeWidth={1.5}
                   />
                 )}
               </div>
@@ -394,15 +512,15 @@ export function PatientForm({
               </div>
               <input
                 type="file"
-                accept="image/png,image/jpeg,image/webp"
                 className="hidden"
+                accept="image/png,image/jpeg,image/webp"
                 onChange={onFotoChange}
               />
             </label>
           </div>
           <p
             className={
-              isModalVariant
+              modal
                 ? "-mt-2 mb-1 text-center text-[12px] font-medium text-slate-500"
                 : "-mt-2 mb-2 text-center text-[12px] font-medium text-[#94a3b8]"
             }
@@ -415,14 +533,14 @@ export function PatientForm({
       {(Object.keys(errors).length > 0 || erroBanner) && (
         <div
           className={
-            isModalVariant
+            modal
               ? "flex items-start gap-2 rounded-lg border border-red-200 bg-red-50/80 px-3 py-2.5 text-[13px] font-semibold text-red-700"
               : "flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[14px] font-bold text-red-600"
           }
         >
           <AlertTriangle
-            className="h-5 w-5 shrink-0 mt-0.5"
             strokeWidth={2.5}
+            className="h-5 w-5 shrink-0 mt-0.5"
           />
           <span>
             {erroBanner ||
@@ -433,474 +551,398 @@ export function PatientForm({
         </div>
       )}
 
-      <div
-        className={sectionCardCls(
-          hasPersonalSectionError,
-          `rounded-2xl border p-6 transition-colors ${
-            hasPersonalSectionError
-              ? "border-red-300 bg-red-50/10"
-              : "border-[#00a88e]/25 bg-white"
-          }`,
-        )}
+      <Secao
+        modal={modal}
+        numero={1}
+        titulo="Dados Pessoais"
+        paleta={PALETA.pessoais}
+        comErro={secaoPessoalComErro}
       >
-        <div className={`flex items-center gap-3 ${sectionMb}`}>
-          <div className="h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#00a88e] text-[14px] font-bold text-white shadow-sm flex">
-            1
-          </div>
-          <h4
-            className={sectionHeadingCls(
-              "text-[18px] font-bold text-[#0f766e]",
-            )}
-          >
-            Dados Pessoais
-          </h4>
-        </div>
-        <div className={`grid grid-cols-1 md:grid-cols-2 ${gridGapClass}`}>
-          <div className="md:col-span-2 space-y-1.5">
-            <label className={labelCls("text-[#00a88e]")}>
-              Nome Completo <FieldReq />
-            </label>
+        <Campo
+          modal={modal}
+          cor="text-[#00a88e]"
+          rotulo="Nome Completo"
+          obrigatorio
+          largo
+        >
+          <input
+            type="text"
+            value={nome ?? ""}
+            disabled={desligado}
+            maxLength={PACIENTE_FIELD_MAX.nomeCompleto}
+            placeholder="Nome completo do paciente"
+            onChange={(e) => handleNomeChange(e.target.value)}
+            onBlur={handleNomeBlur}
+            className={campo("verde", {
+              erro: Boolean(errors.nome),
+              escuro: true,
+            })}
+          />
+          {aviso}
+        </Campo>
+
+        <Campo
+          modal={modal}
+          cor="text-[#00a88e]"
+          rotulo="Data de Nascimento"
+          obrigatorio
+        >
+          <div className="items-stretch gap-2 flex">
             <input
-              type={"text"}
-              value={nome ?? ""}
-              disabled={!!readOnly}
-              maxLength={PACIENTE_FIELD_MAX.nomeCompleto}
-              onChange={(e) => handleNomeChange(e.target.value)}
-              onBlur={handleNomeBlur}
-              placeholder="Nome completo do paciente"
-              className={inputClass("nome")}
-            />
-            {nomeCapitalizacaoAvisoEl}
-          </div>
-          <div className="space-y-1.5">
-            <label className={labelCls("text-[#00a88e]")}>
-              Data de Nascimento <FieldReq />
-            </label>
-            <div className="items-stretch gap-2 flex">
-              <input
-                type={"text"}
-                inputMode="numeric"
-                autoComplete="bday"
-                value={dataNascimentoDisplay ?? ""}
-                disabled={!!readOnly}
-                onChange={(e) => {
-                  onDataNascimentoDisplayChange(e.target.value);
-                  clearError?.("dataNascimento");
-                }}
-                placeholder={isModalVariant ? "dd/mm/aaaa" : "DD/MM/AAAA"}
-                maxLength={10}
-                className={`min-w-0 flex-1 ${inputClass("dataNascimento")}`}
-              />
-              {showBirthCalendarIcon ? (
-                <label className="w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#00a88e]/25 bg-white text-[#00a88e] flex">
-                  <Calendar className="h-4 w-4" strokeWidth={2} />
-                  <input
-                    type="date"
-                    aria-label="Calendário da data de nascimento"
-                    className="sr-only"
-                    disabled={!!readOnly}
-                    max={hojeIso || undefined}
-                    onChange={(e) => {
-                      const iso = e.target.value;
-                      if (!iso) return;
-                      onDataNascimentoDisplayChange(
-                        formatarDataCalendario(iso),
-                      );
-                      clearError?.("dataNascimento");
-                    }}
-                  />
-                </label>
-              ) : null}
-            </div>
-            {dataNascimentoFieldMessage ? (
-              <p className="font-bold text-red-600 text-[12px]" role="alert">
-                {dataNascimentoFieldMessage}
-              </p>
-            ) : null}
-          </div>
-          <div className="space-y-1.5">
-            <label className={labelCls("text-[#00a88e]")}>Idade</label>
-            <input
-              type={"text"}
-              value={idadeInputValue ?? ""}
-              placeholder="Calculada automaticamente"
-              disabled
-              className={idadeInputClass()}
-            />
-            {mode === "edit" ? (
-              <p className="font-medium text-slate-500 text-[12px]">
-                Calculada automaticamente.
-              </p>
-            ) : null}
-          </div>
-          <div className="space-y-1.5">
-            <label className={labelCls("text-[#00a88e]")}>
-              Sexo <FieldReq />
-            </label>
-            <select
-              value={sexo ?? ""}
-              disabled={!!readOnly}
+              type="text"
+              inputMode="numeric"
+              autoComplete="bday"
+              value={dataNascimentoDisplay ?? ""}
+              disabled={desligado}
+              maxLength={10}
+              placeholder={modal ? "dd/mm/aaaa" : "DD/MM/AAAA"}
               onChange={(e) => {
-                onSexoChange(e.target.value);
-                clearError?.("sexo");
+                onDataNascimentoDisplayChange(e.target.value);
+                clearError?.("dataNascimento");
               }}
-              className={selectPersonalClass("sexo")}
+              className={`min-w-0 flex-1 ${campo("verde", { erro: Boolean(errors.dataNascimento), escuro: true })}`}
+            />
+            {modalLargo ? (
+              <label className="w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#00a88e]/25 bg-white text-[#00a88e] flex">
+                <Calendar className="h-4 w-4" />
+                <input
+                  type="date"
+                  className="sr-only"
+                  aria-label="Calendário da data de nascimento"
+                  disabled={desligado}
+                  max={hojeIso || undefined}
+                  onChange={(e) => {
+                    const iso = e.target.value;
+                    if (!iso) return;
+                    onDataNascimentoDisplayChange(formatarDataCalendario(iso));
+                    clearError?.("dataNascimento");
+                  }}
+                />
+              </label>
+            ) : null}
+          </div>
+          {dataNascimentoFieldMessage ? (
+            <p className="font-bold text-red-600 text-[12px]" role="alert">
+              {dataNascimentoFieldMessage}
+            </p>
+          ) : null}
+        </Campo>
+
+        <Campo modal={modal} cor="text-[#00a88e]" rotulo="Idade">
+          <input
+            type="text"
+            value={idadeTexto}
+            disabled
+            placeholder="Calculada automaticamente"
+            className={modal ? IDADE_MODAL : IDADE_PAGINA}
+          />
+          {mode === "edit" ? (
+            <p className="font-medium text-slate-500 text-[12px]">
+              Calculada automaticamente.
+            </p>
+          ) : null}
+        </Campo>
+
+        <Campo modal={modal} cor="text-[#00a88e]" rotulo="Sexo" obrigatorio>
+          <select
+            value={sexo ?? ""}
+            disabled={desligado}
+            onChange={(e) => {
+              onSexoChange(e.target.value);
+              clearError?.("sexo");
+            }}
+            className={campo("verde", {
+              erro: Boolean(errors.sexo),
+              select: true,
+            })}
+          >
+            <option value="">Selecione...</option>
+            <option value="F">Feminino</option>
+            <option value="M">Masculino</option>
+            <option value="N">Prefiro não dizer</option>
+          </select>
+        </Campo>
+
+        <Campo
+          modal={modal}
+          cor="text-[#00a88e]"
+          rotulo="Estado Civil"
+          obrigatorio
+        >
+          <EstadoCivilSelect
+            id="patient-form-estado-civil"
+            value={estadoCivilId ?? ""}
+            disabled={desligado}
+            error={Boolean(errors.estadoCivil)}
+            onChange={(valor) => {
+              onEstadoCivilChange(valor);
+              clearError?.("estadoCivil");
+            }}
+            selectClassName={campo("verde", {
+              erro: Boolean(errors.estadoCivil),
+              select: true,
+            })}
+          />
+        </Campo>
+
+        <Campo
+          modal={modal}
+          cor="text-[#00a88e]"
+          rotulo="Profissão"
+          obrigatorio
+          largo
+        >
+          <ProfissaoSelect
+            value={profissaoId}
+            disabled={desligado}
+            error={Boolean(errors.profissao)}
+            onChange={(valor) => {
+              onProfissaoIdChange(valor);
+              clearError?.("profissao");
+            }}
+            variant={modal ? "modal" : "default"}
+          />
+        </Campo>
+      </Secao>
+
+      <Secao
+        modal={modal}
+        numero={2}
+        titulo="Documentos"
+        paleta={PALETA.documentos}
+        comErro={false}
+      >
+        <Campo modal={modal} cor="text-[#3b82f6]" rotulo="CPF" obrigatorio>
+          <input
+            id={cpfInputId}
+            type="text"
+            name="cpf"
+            value={cpf ?? ""}
+            readOnly={Boolean(cpfTravado)}
+            aria-readonly={cpfTravado ? "true" : undefined}
+            maxLength={Number(PACIENTE_FIELD_MAX.cpfFormatado)}
+            placeholder="000.000.000-00"
+            autoComplete="off"
+            onChange={(e) => {
+              if (cpfTravado) return;
+              onCpfChange(maskCPF(e.target.value));
+              clearError?.("cpf");
+            }}
+            onBlur={cpfTravado ? undefined : onCpfBlur}
+            aria-invalid={cpfComErro}
+            aria-describedby={cpfErrorText ? `${cpfInputId}-error` : undefined}
+            className={
+              cpfTravado || readOnly
+                ? modal
+                  ? IDADE_MODAL
+                  : IDADE_PAGINA
+                : campo("azul", { erro: cpfComErro })
+            }
+          />
+          {cpfTravado ? (
+            <p className="font-medium text-slate-500 text-[12px]">
+              O CPF não pode ser alterado após o cadastro.
+            </p>
+          ) : null}
+          {cpfErrorText ? (
+            <p
+              id={`${cpfInputId}-error`}
+              role="alert"
+              className="font-bold text-red-600 text-[12px]"
             >
-              <option value="">Selecione...</option>
-              <option value={"F"}>Feminino</option>
-              <option value={"M"}>Masculino</option>
-              <option value={"N"}>Prefiro não dizer</option>
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <label className={labelCls("text-[#00a88e]")}>
-              Estado Civil <FieldReq />
-            </label>
-            <EstadoCivilSelect
-              id="patient-form-estado-civil"
-              value={estadoCivilId ?? ""}
-              disabled={!!readOnly}
-              error={Boolean(errors?.estadoCivil)}
-              onChange={(value) => {
-                onEstadoCivilChange(value);
-                clearError?.("estadoCivil");
-              }}
-              selectClassName={selectPersonalClass("estadoCivil")}
-            />
-          </div>
-          <div className="md:col-span-2 space-y-1.5">
-            <label className={labelCls("text-[#00a88e]")}>
-              Profissão <FieldReq />
-            </label>
-            <ProfissaoSelect
-              value={profissaoId ?? null}
-              disabled={!!readOnly}
-              onChange={(uuid) => {
-                onProfissaoIdChange(uuid);
-                clearError?.("profissao");
-              }}
-              error={Boolean(errors?.profissao)}
-              variant={isModalVariant ? "modal" : "default"}
-            />
-          </div>
-        </div>
-      </div>
+              {cpfErrorText}
+            </p>
+          ) : null}
+        </Campo>
 
-      <div
-        className={sectionCardCls(
-          false,
-          "rounded-2xl border border-blue-200 bg-white p-6",
-        )}
+        <Campo modal={modal} cor="text-[#3b82f6]" rotulo="RG">
+          <Entrada
+            aparencia={campo("azul")}
+            valor={rg}
+            desligado={desligado}
+            limite={PACIENTE_FIELD_MAX.rgFormatado}
+            dica="00.000.000-0"
+            aoMudar={(v) => onRgChange(maskRG(v))}
+          />
+        </Campo>
+      </Secao>
+
+      <Secao
+        modal={modal}
+        numero={3}
+        titulo="Contato"
+        paleta={PALETA.contato}
+        comErro={Boolean(errors.telefone || errors.email)}
       >
-        <div className={`flex items-center gap-3 ${sectionMb}`}>
-          <div className="h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#3b82f6] text-[14px] font-bold text-white shadow-sm flex">
-            2
-          </div>
-          <h4
-            className={sectionHeadingCls(
-              "text-[18px] font-bold text-[#1d4ed8]",
-            )}
+        <Campo modal={modal} cor="text-[#a855f7]" rotulo="Telefone" obrigatorio>
+          <div
+            className={
+              modal
+                ? juntar(
+                    "flex items-stretch gap-0 rounded-lg border bg-white transition",
+                    "focus-within:border-[#00a88e] focus-within:ring-1 focus-within:ring-[#00a88e]/20",
+                    telefoneComErro ? MODAL_ERRO : "border-slate-200",
+                  )
+                : juntar(
+                    "flex items-stretch gap-1 rounded-xl border bg-[#faf5ff] transition-all",
+                    "focus-within:ring-4 focus-within:ring-[#a855f7]/20",
+                    telefoneComErro
+                      ? PAGINA_ERRO
+                      : "border-[#a855f7]/30 focus-within:border-[#a855f7]",
+                  )
+            }
           >
-            Documentos
-          </h4>
-        </div>
-        <div className={`grid grid-cols-1 md:grid-cols-2 ${gridGapClass}`}>
-          <div className="space-y-1.5">
-            <label className={labelCls("text-[#3b82f6]")}>
-              CPF <FieldReq />
-            </label>
-            <input
-              id={cpfInputId}
-              type={"text"}
-              name={"cpf"}
-              value={cpf ?? ""}
-              readOnly={Boolean(cpfDisabled)}
-              aria-readonly={cpfDisabled || undefined}
-              maxLength={Number(PACIENTE_FIELD_MAX.cpfFormatado)}
+            <select
+              value={telefoneCountryCode ?? ""}
+              disabled={desligado}
+              aria-label="País"
+              title={getCountryByCode(telefoneCountryCode).name}
               onChange={(e) => {
-                if (cpfDisabled) return;
-                onCpfChange(maskCPF(e.target.value));
-                clearError?.("cpf");
+                onTelefoneCountryChange(e.target.value);
+                clearError?.("telefone");
               }}
-              onBlur={cpfDisabled ? undefined : onCpfBlur}
-              placeholder="000.000.000-00"
-              autoComplete="off"
-              aria-invalid={Boolean(errors.cpf || cpfErrorText)}
-              aria-describedby={
-                cpfErrorText ? `${cpfInputId}-error` : undefined
-              }
               className={
-                cpfDisabled || readOnly
-                  ? idadeInputClass()
-                  : docInputClass("cpf")
+                modal
+                  ? "max-w-[7.5rem] min-w-0 shrink truncate rounded-l-lg border-0 bg-transparent py-2.5 pl-2 pr-1 text-[13px] font-medium text-slate-700 outline-none sm:max-w-[8.5rem]"
+                  : "max-w-[7.5rem] min-w-0 shrink truncate rounded-l-xl border-0 bg-transparent py-3 pl-2 pr-1 text-[13px] font-medium outline-none sm:max-w-[8.5rem]"
               }
-            />
-            {cpfDisabled ? (
-              <p className="font-medium text-slate-500 text-[12px]">
-                O CPF não pode ser alterado após o cadastro.
-              </p>
-            ) : null}
-            {cpfErrorText ? (
-              <p
-                id={`${cpfInputId}-error`}
-                className="font-bold text-red-600 text-[12px]"
-                role="alert"
+            >
+              {paises.map((c) => (
+                <option key={c.code} value={c.code} title={c.name}>
+                  {countryCodeToFlagEmoji(c.code)} {c.code} {c.ddi}
+                </option>
+              ))}
+            </select>
+            <div className="min-w-0 flex-1 items-stretch gap-0.5 flex">
+              <span
+                className={juntar(
+                  "flex shrink-0 items-center tabular-nums text-[13px] font-semibold",
+                  modal ? "text-slate-500" : "text-[#a855f7]",
+                )}
               >
-                {cpfErrorText}
-              </p>
-            ) : null}
-          </div>
-          <div className="space-y-1.5">
-            <label className={labelCls("text-[#3b82f6]")}>RG</label>
-            <input
-              type={"text"}
-              value={rg ?? ""}
-              disabled={!!readOnly}
-              maxLength={PACIENTE_FIELD_MAX.rgFormatado}
-              onChange={(e) => onRgChange(maskRG(e.target.value))}
-              placeholder="00.000.000-0"
-              className={rgInputClass()}
-            />
-          </div>
-        </div>
-      </div>
-
-      <div
-        className={sectionCardCls(
-          Boolean(errors.telefone || errors.email),
-          `rounded-2xl border p-6 transition-colors ${
-            errors.telefone || errors.email
-              ? "border-red-300 bg-red-50/10"
-              : "border-[#a855f7]/25 bg-white"
-          }`,
-        )}
-      >
-        <div className={`flex items-center gap-3 ${sectionMb}`}>
-          <div className="h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#a855f7] text-[14px] font-bold text-white shadow-sm flex">
-            3
-          </div>
-          <h4
-            className={sectionHeadingCls(
-              "text-[18px] font-bold text-[#7e22ce]",
-            )}
-          >
-            Contato
-          </h4>
-        </div>
-        <div className={`grid grid-cols-1 md:grid-cols-2 ${gridGapClass}`}>
-          <div className="space-y-1.5">
-            <label className={labelCls("text-[#a855f7]")}>
-              Telefone <FieldReq />
-            </label>
-            <div className={phoneWrapClass()}>
-              <select
-                value={telefoneCountryCode ?? ""}
-                disabled={!!readOnly}
-                title={getCountryByCode(telefoneCountryCode).name}
+                {getDdi(telefoneCountryCode)}
+              </span>
+              <input
+                type="tel"
+                autoComplete="tel-national"
+                value={telefoneNumero ?? ""}
+                disabled={desligado}
+                maxLength={Number(PACIENTE_FIELD_MAX.telefoneNumero)}
                 onChange={(e) => {
-                  onTelefoneCountryChange(e.target.value);
+                  onTelefoneNumeroChange(
+                    formatPhoneAsYouType(telefoneCountryCode, e.target.value),
+                  );
                   clearError?.("telefone");
                 }}
-                className={
-                  isModalVariant
-                    ? "max-w-[7.5rem] min-w-0 shrink truncate rounded-l-lg border-0 bg-transparent py-2.5 pl-2 pr-1 text-[13px] font-medium text-slate-700 outline-none sm:max-w-[8.5rem]"
-                    : "max-w-[7.5rem] min-w-0 shrink truncate rounded-l-xl border-0 bg-transparent py-3 pl-2 pr-1 text-[13px] font-medium outline-none sm:max-w-[8.5rem]"
+                onBlur={onTelefoneBlur}
+                placeholder={
+                  telefoneCountryCode === "BR" ? "(00) 00000-0000" : "Número"
                 }
-                aria-label="País"
-              >
-                {[
-                  COUNTRY_PHONE_CODES.find((c) => c.code === "BR"),
-                  ...COUNTRY_PHONE_CODES.filter((c) => c.code !== "BR"),
-                ]
-                  .filter(Boolean)
-                  .map((c) => (
-                    <option key={c.code} value={c.code} title={c.name}>
-                      {countrySelectDisplayLabel(c)}
-                    </option>
-                  ))}
-              </select>
-              <div className="min-w-0 flex-1 items-stretch gap-0.5 flex">
-                <span
-                  className={
-                    isModalVariant
-                      ? "flex shrink-0 items-center tabular-nums text-[13px] font-semibold text-slate-500"
-                      : "flex shrink-0 items-center tabular-nums text-[13px] font-semibold text-[#a855f7]"
-                  }
-                >
-                  {getDdi(telefoneCountryCode)}
-                </span>
-                <input
-                  type={"tel"}
-                  value={telefoneNumero ?? ""}
-                  disabled={!!readOnly}
-                  maxLength={PACIENTE_FIELD_MAX.telefoneNumero}
-                  autoComplete="tel-national"
-                  onChange={(e) => {
-                    onTelefoneNumeroChange(
-                      formatPhoneAsYouType(telefoneCountryCode, e.target.value),
-                    );
-                    clearError?.("telefone");
-                  }}
-                  onBlur={onTelefoneBlur}
-                  placeholder={
-                    telefoneCountryCode === "BR" ? "(00) 00000-0000" : "Número"
-                  }
-                  className={
-                    isModalVariant
-                      ? "min-w-0 flex-1 rounded-r-lg bg-transparent py-2.5 pr-3 text-[14px] font-medium text-slate-900 outline-none"
-                      : "min-w-0 flex-1 rounded-r-[9px] bg-transparent py-3 pr-3 text-[14px] font-medium outline-none"
-                  }
-                />
-              </div>
+                className={
+                  modal
+                    ? "min-w-0 flex-1 rounded-r-lg bg-transparent py-2.5 pr-3 text-[14px] font-medium text-slate-900 outline-none"
+                    : "min-w-0 flex-1 rounded-r-[9px] bg-transparent py-3 pr-3 text-[14px] font-medium outline-none"
+                }
+              />
             </div>
-            {telefoneTouched &&
-              !isPhoneValid(telefoneCountryCode ?? "BR", telefoneNumero) && (
-                <p className="font-bold text-red-600 text-[12px]">
-                  Número inválido para este país
-                </p>
-              )}
           </div>
-          <div className="space-y-1.5">
-            <label className={labelCls("text-[#a855f7]")}>E-mail</label>
-            <input
-              type={"email"}
-              value={email ?? ""}
-              disabled={!!readOnly}
-              maxLength={PACIENTE_FIELD_MAX.email}
-              onChange={(e) => {
-                onEmailChange(e.target.value);
-                clearError?.("email");
-              }}
-              placeholder="email@exemplo.com"
-              className={emailInputClass()}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className={labelCls("text-[#a855f7]")}>Instagram</label>
-            <input
-              type={"text"}
-              value={instagram ?? ""}
-              disabled={!!readOnly}
-              maxLength={PACIENTE_FIELD_MAX.instagram}
-              onChange={(e) =>
-                onInstagramChange(
-                  e.target.value.slice(0, PACIENTE_FIELD_MAX.instagram),
-                )
-              }
-              placeholder="@usuario"
-              className={socialInputClass()}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className={labelCls("text-[#a855f7]")}>TikTok</label>
-            <input
-              type={"text"}
-              value={tiktok ?? ""}
-              disabled={!!readOnly}
-              maxLength={PACIENTE_FIELD_MAX.tiktok}
-              onChange={(e) =>
-                onTiktokChange(
-                  e.target.value.slice(0, PACIENTE_FIELD_MAX.tiktok),
-                )
-              }
-              placeholder="@usuario"
-              className={socialInputClass()}
-            />
-          </div>
-        </div>
-      </div>
+          {telefoneInvalido && (
+            <p className="font-bold text-red-600 text-[12px]">
+              Número inválido para este país
+            </p>
+          )}
+        </Campo>
 
-      <div
-        className={sectionCardCls(
-          false,
-          "rounded-2xl border border-amber-200 bg-white p-6",
-        )}
+        <Campo modal={modal} cor="text-[#a855f7]" rotulo="E-mail">
+          <Entrada
+            tipo="email"
+            aparencia={campo("roxo", { erro: Boolean(errors.email) })}
+            valor={email}
+            desligado={desligado}
+            limite={PACIENTE_FIELD_MAX.email}
+            dica="email@exemplo.com"
+            aoMudar={(v) => {
+              onEmailChange(v);
+              clearError?.("email");
+            }}
+          />
+        </Campo>
+
+        <Campo modal={modal} cor="text-[#a855f7]" rotulo="Instagram">
+          <Entrada
+            aparencia={campo("roxo")}
+            valor={instagram}
+            desligado={desligado}
+            limite={PACIENTE_FIELD_MAX.instagram}
+            dica="@usuario"
+            aoMudar={(v) =>
+              onInstagramChange(v.slice(0, PACIENTE_FIELD_MAX.instagram))
+            }
+          />
+        </Campo>
+
+        <Campo modal={modal} cor="text-[#a855f7]" rotulo="TikTok">
+          <Entrada
+            aparencia={campo("roxo")}
+            valor={tiktok}
+            desligado={desligado}
+            limite={PACIENTE_FIELD_MAX.tiktok}
+            dica="@usuario"
+            aoMudar={(v) =>
+              onTiktokChange(v.slice(0, PACIENTE_FIELD_MAX.tiktok))
+            }
+          />
+        </Campo>
+      </Secao>
+
+      <Secao
+        modal={modal}
+        numero={4}
+        titulo="Informações Complementares"
+        paleta={PALETA.complementar}
+        comErro={false}
       >
-        <div className={`flex items-center gap-3 ${sectionMb}`}>
-          <div className="h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f59e0b] text-[14px] font-bold text-white shadow-sm flex">
-            4
-          </div>
-          <h4
-            className={sectionHeadingCls(
-              "text-[18px] font-bold text-[#b45309]",
-            )}
-          >
-            Informações Complementares
-          </h4>
+        <div className="md:col-span-2">
+          <EnderecoFields {...propsEndereco} />
         </div>
-        <div className={`grid grid-cols-1 md:grid-cols-2 ${gridGapClass}`}>
-          <div className="md:col-span-2">
-            <EnderecoFields
-              {...{
-                variant:
-                  variant === "page"
-                    ? "page"
-                    : variant === "profile"
-                      ? "profile"
-                      : "modal",
-                readOnly,
-                cep,
-                onCepChange,
-                rua: enderecoRua,
-                onRuaChange: onEnderecoRuaChange,
-                numero: enderecoNumero,
-                onNumeroChange: onEnderecoNumeroChange,
-                complemento: enderecoComplemento,
-                onComplementoChange: onEnderecoComplementoChange,
-                bairro: enderecoBairro,
-                onBairroChange: onEnderecoBairroChange,
-                cidade: enderecoCidade,
-                onCidadeChange: onEnderecoCidadeChange,
-                estado: enderecoEstado,
-                onEstadoChange: onEnderecoEstadoChange,
-                pageColorClass: "text-[#f59e0b]",
-                errors,
-                clearError,
-              }}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className={labelCls("text-[#f59e0b]")}>Nome da Mãe</label>
-            <input
-              type={"text"}
-              value={nomeMae ?? ""}
-              disabled={!!readOnly}
-              maxLength={PACIENTE_FIELD_MAX.nomeMae}
-              onChange={(e) => onNomeMaeChange(e.target.value)}
-              placeholder="Nome completo"
-              className={complementInputClass()}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className={labelCls("text-[#f59e0b]")}>Nome do Pai</label>
-            <input
-              type={"text"}
-              value={nomePai ?? ""}
-              disabled={!!readOnly}
-              maxLength={PACIENTE_FIELD_MAX.nomePai}
-              onChange={(e) => onNomePaiChange(e.target.value)}
-              placeholder="Nome completo"
-              className={complementInputClass()}
-            />
-          </div>
-          <div className="md:col-span-2 space-y-1.5">
-            <label className={labelCls("text-[#f59e0b]")}>Indicação</label>
-            <input
-              type={"text"}
-              value={indicacao ?? ""}
-              disabled={!!readOnly}
-              maxLength={Number(PACIENTE_FIELD_MAX.indicacao)}
-              onChange={(e) => onIndicacaoChange(e.target.value)}
-              placeholder={"Quem indicou o paciente?"}
-              className={complementInputClass()}
-            />
-          </div>
-        </div>
-      </div>
+
+        <Campo modal={modal} cor="text-[#f59e0b]" rotulo="Nome da Mãe">
+          <Entrada
+            aparencia={campo("ambar")}
+            valor={nomeMae}
+            desligado={desligado}
+            limite={PACIENTE_FIELD_MAX.nomeMae}
+            dica="Nome completo"
+            aoMudar={onNomeMaeChange}
+          />
+        </Campo>
+
+        <Campo modal={modal} cor="text-[#f59e0b]" rotulo="Nome do Pai">
+          <Entrada
+            aparencia={campo("ambar")}
+            valor={nomePai}
+            desligado={desligado}
+            limite={PACIENTE_FIELD_MAX.nomePai}
+            dica="Nome completo"
+            aoMudar={onNomePaiChange}
+          />
+        </Campo>
+
+        <Campo modal={modal} cor="text-[#f59e0b]" rotulo="Indicação" largo>
+          <Entrada
+            aparencia={campo("ambar")}
+            valor={indicacao}
+            desligado={desligado}
+            limite={PACIENTE_FIELD_MAX.indicacao}
+            dica="Quem indicou o paciente?"
+            aoMudar={onIndicacaoChange}
+          />
+        </Campo>
+      </Secao>
 
       <div
         className={
-          isModalVariant
+          modal
             ? "flex flex-col-reverse items-stretch justify-between gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center"
             : "flex flex-col-reverse items-stretch justify-between gap-3 border-t-[3px] border-[#00a88e]/15 pt-4 sm:flex-row sm:items-center"
         }
@@ -909,7 +951,7 @@ export function PatientForm({
           type="button"
           onClick={onCancel}
           className={
-            isModalVariant
+            modal
               ? "flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-5 py-2.5 text-[14px] font-semibold text-slate-700 outline-none transition hover:border-slate-300 hover:bg-slate-50 sm:w-auto"
               : "flex w-full items-center justify-center gap-2 rounded-xl border border-app-border bg-white px-6 py-3 text-[14px] font-bold text-[#00a88e] shadow-sm outline-none transition hover:border-[#00a88e] hover:bg-[#e6f7f5] sm:w-auto"
           }
@@ -921,7 +963,7 @@ export function PatientForm({
             type="submit"
             disabled={salvando === true}
             className={
-              isModalVariant
+              modal
                 ? "flex w-full items-center justify-center gap-2 rounded-lg border border-transparent bg-[#00a88e] px-5 py-2.5 text-[14px] font-semibold text-white outline-none transition hover:bg-[#00967f] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                 : "flex w-full items-center justify-center gap-2 rounded-xl border border-transparent bg-[#00a88e] px-6 py-3 text-[14px] font-bold text-white shadow-md outline-none transition hover:bg-[#00967f] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             }
@@ -931,7 +973,7 @@ export function PatientForm({
             ) : (
               <Save className="h-4 w-4" strokeWidth={2.5} />
             )}
-            {defaultSubmitLabel}
+            {rotuloSubmit}
           </button>
         )}
       </div>

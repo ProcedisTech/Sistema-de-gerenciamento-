@@ -7,7 +7,7 @@ import { isValidAdvanceOffer } from '../../utils/agendaAdvanceOffer.js';
 import { isAgendaNoShow } from '../../utils/agendaCancelamentoMotivo.js';
 import { getTimingBadge, getExecutionSummary } from '../../utils/agendaTimingBadges.js';
 import { getConsultaEmAndamento } from '../../utils/agendaCardActions.js';
-import { ConsultaEmAndamentoChip, ProfissionalSubstituidoBadge } from './AgendaRailCardActions.jsx';
+import { ConsultaEmAndamentoChip } from './AgendaRailCardActions.jsx';
 import {
   BLOQUEIO_HATCH_BG,
   bloqueioHoraFimLabel,
@@ -100,6 +100,15 @@ function showPrimaryActionButton(status, canStartAnamnese) {
 const BTN_ACTION =
   'inline-flex max-w-[min(100%,14rem)] shrink-0 justify-center whitespace-normal text-center leading-tight';
 
+/** Selo do profissional substituto: o mesmo marcador nas tres variantes do card. */
+function SeloSubstituido({ nomeOriginal }) {
+  return (
+    <span title={`Substituído (agendado originalmente com ${nomeOriginal})`}>
+      Substituído · era {nomeOriginal}
+    </span>
+  );
+}
+
 /**
  * Card de resumo de um slot (painel do dia, resumo de lista, detalhe modo Semana).
  */
@@ -113,8 +122,8 @@ export function AgendaAppointmentSummaryCard({
   appointment,
   onPrimary,
   renderSlotActions,
+  isNivel1,
   onVoltarConsulta,
-  isNivel1 = false,
   advanceOffer,
   onAdvanceClick,
   compact = false,
@@ -296,10 +305,7 @@ export function AgendaAppointmentSummaryCard({
                   <Stethoscope className="h-3.5 w-3.5 text-ink-400 shrink-0" />
                   <span className="truncate">{appointment.profissionalNome}</span>
                   {nomeOriginalDifere ? (
-                    <ProfissionalSubstituidoBadge
-                      profissionalOriginalNome={appointment.profissionalOriginalNome}
-                      motivoTrocaProfissional={appointment.motivoTrocaProfissional}
-                    />
+                    <SeloSubstituido nomeOriginal={nomeOriginal} />
                   ) : null}
                 </div>
               ) : null}
@@ -401,10 +407,7 @@ export function AgendaAppointmentSummaryCard({
 
           <p className="mt-0.5 truncate text-[11px] font-medium text-[#555]">{metaParts.join(' · ')}</p>
           {nomeOriginalDifere ? (
-            <ProfissionalSubstituidoBadge
-              profissionalOriginalNome={appointment.profissionalOriginalNome}
-              motivoTrocaProfissional={appointment.motivoTrocaProfissional}
-            />
+            <SeloSubstituido nomeOriginal={nomeOriginal} />
           ) : null}
 
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -523,10 +526,7 @@ export function AgendaAppointmentSummaryCard({
             <UserRound className="h-3.5 w-3.5 text-[#888888]" />
             <span>{appointment.profissionalNome}</span>
             {nomeOriginalDifere ? (
-              <ProfissionalSubstituidoBadge
-                profissionalOriginalNome={appointment.profissionalOriginalNome}
-                motivoTrocaProfissional={appointment.motivoTrocaProfissional}
-              />
+              <SeloSubstituido nomeOriginal={nomeOriginal} />
             ) : null}
           </div>
         </div>

@@ -46,7 +46,7 @@ graphify-out/
 docs_export/
 *.html
 
-# Playwright Test Artifacts
+# Relatorios de teste do Playwright
 playwright-report/
 test-results/
 

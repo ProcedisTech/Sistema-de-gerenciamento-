@@ -1,69 +1,53 @@
-import React from "react";
-import * as tela from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { StrictMode } from "react";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { HorarioSemanaEditor } from "./HorarioSemanaEditor.jsx";
 
-function semana() {
-  return Array.from({ length: 7 }, () => ({
-    ativo: false,
-    turnos: [{ horaInicio: "08:00", horaFim: "18:00" }],
+const faixa = (horaInicio, horaFim) => ({ horaInicio, horaFim });
+
+// Semana com tudo desligado, exceto os dias informados por índice.
+function montarDias(ligados) {
+  return [0, 1, 2, 3, 4, 5, 6].map((indice) => ({
+    ativo: indice in ligados,
+    turnos: [ligados[indice] ?? faixa("08:00", "18:00")],
   }));
 }
 
-describe("editor de semana: expediente da clínica", () => {
-  it("segunda mostra o expediente e o sábado ativo avisa que a clínica fechou", async () => {
-    const dias = semana();
-    dias[1] = {
-      ativo: true,
-      turnos: [{ horaInicio: "09:00", horaFim: "17:00" }],
-    };
-    dias[6] = {
-      ativo: true,
-      turnos: [{ horaInicio: "10:00", horaFim: "12:00" }],
-    };
-    tela.render(
-      <React.StrictMode>
-        <HorarioSemanaEditor
-          diasConfig={dias}
-          onChange={() => {}}
-          gradeClinica={[
-            {
-              diaSemana: 1,
-              horaInicio: "08:00",
-              horaFim: "18:00",
-              ativo: true,
-            },
-          ]}
-        />
-      </React.StrictMode>,
+const GRADE_SO_SEGUNDA = [
+  { diaSemana: 1, ativo: true, ...faixa("08:00", "18:00") },
+];
+
+function abrir(ligados) {
+  const props = { gradeClinica: GRADE_SO_SEGUNDA, onChange: vi.fn() };
+  return render(
+    <StrictMode>
+      <HorarioSemanaEditor diasConfig={montarDias(ligados)} {...props} />
+    </StrictMode>,
+  );
+}
+
+const marca = (id) => screen.getByTestId(id);
+
+describe("HorarioSemanaEditor comparado à grade da clínica", () => {
+  it("informa o expediente do dia aberto e sinaliza exceção no dia sem expediente", () => {
+    abrir({ 1: faixa("09:00", "17:00"), 6: faixa("10:00", "12:00") });
+
+    expect(marca("clinica-status-1")).toHaveTextContent(
+      "Expediente: 08:00 - 18:00",
     );
-    expect(
-      await tela.screen.findByTestId("clinica-status-1"),
-    ).toHaveTextContent("Expediente: 08:00 - 18:00");
-    expect(tela.screen.getByTestId("clinica-status-6")).toHaveTextContent(
-      "Clínica fechada",
-    );
-    expect(tela.screen.getByTestId("alerta-dia-fechado-6")).toHaveTextContent(
+    expect(marca("clinica-status-6")).toHaveTextContent("Clínica fechada");
+    expect(marca("alerta-dia-fechado-6")).toHaveTextContent(
       "Horário de exceção (clínica fechada)",
     );
+    expect(screen.queryByTestId("alerta-dia-fechado-1")).toBeNull();
+    expect(screen.queryByTestId("alerta-turno-fora-1-0")).toBeNull();
+    expect(screen.queryByTestId("alerta-turno-fora-6-0")).toBeNull();
   });
 
-  it("turno além do expediente marca alerta-turno-fora-1-0", () => {
-    const dias = semana();
-    dias[1] = {
-      ativo: true,
-      turnos: [{ horaInicio: "08:00", horaFim: "20:00" }],
-    };
-    tela.render(
-      <HorarioSemanaEditor
-        diasConfig={dias}
-        onChange={() => {}}
-        gradeClinica={[
-          { diaSemana: 1, horaInicio: "08:00", horaFim: "18:00", ativo: true },
-        ]}
-      />,
-    );
-    expect(tela.screen.getByTestId("alerta-turno-fora-1-0")).toHaveTextContent(
+  it("avisa no próprio turno quando ele passa do fim do expediente", () => {
+    abrir({ 1: faixa("08:00", "20:00") });
+
+    expect(marca("alerta-turno-fora-1-0")).toHaveTextContent(
       "Fora do expediente da clínica (08:00 - 18:00)",
     );
   });

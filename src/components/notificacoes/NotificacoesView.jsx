@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  ArrowLeftRight,
   CalendarClock,
   CalendarX2,
   CheckCircle2,
@@ -10,17 +9,18 @@ import {
   Stethoscope,
   Trash2,
   XCircle,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { notificacoesApi } from '../../services/api.js';
 import { useToast } from '../../contexts/useToast.js';
 import {
+  lerPayload,
   CHIP_FILTERS,
   GRUPO_LABELS,
   countByChip,
   formatarMensagemNotificacao,
   formatarTempoRelativo,
   groupNotificacoes,
-  lerPayload,
 } from '../../utils/notificacaoFormat.js';
 import { ConfigCardStackSkeleton } from '../shared/ConfigPanelSkeletons';
 import { useFusoClinica } from '../hooks/useFusoClinica.js';
@@ -52,10 +52,7 @@ const TIPO_META = {
     Icon: CalendarClock,
     iconClass: 'text-blue-600 bg-blue-50',
   },
-  agenda_profissional_transferido: {
-    Icon: ArrowLeftRight,
-    iconClass: 'text-amber-700 bg-amber-50',
-  },
+  agenda_profissional_transferido: { Icon: ArrowLeftRight, iconClass: 'text-amber-700 bg-amber-50' },
 };
 
 function getTipoMeta(tipo) {
@@ -72,6 +69,11 @@ function NotificacaoCard({ notificacao, onAction, onDelete, deletando }) {
   const unread = !notificacao.lida;
   const dados = lerPayload(notificacao.payload);
   const textoDoMotivo = String(dados.motivo || '').trim();
+  const chipMotivo = textoDoMotivo ? (
+    <span className="inline-flex items-center gap-1 rounded-md border border-amber-200/70 bg-amber-50 px-2 py-0.5 text-[11.5px] font-medium text-amber-800">
+      {`Motivo: ${textoDoMotivo}`}
+    </span>
+  ) : null;
 
   const handleDeleteClick = (e) => {
     e.stopPropagation();
@@ -105,11 +107,7 @@ function NotificacaoCard({ notificacao, onAction, onDelete, deletando }) {
         <p className="text-[14px] font-medium leading-snug text-[#0f172a]">
           {formatarMensagemNotificacao(notificacao)}
         </p>
-        {textoDoMotivo.length > 0 ? (
-          <span className="inline-flex items-center gap-1 rounded-md border border-amber-200/70 bg-amber-50 px-2 py-0.5 text-[11.5px] font-medium text-amber-800">
-            {['Motivo:', textoDoMotivo].join(' ')}
-          </span>
-        ) : null}
+        {chipMotivo}
         <p className="mt-1 text-[12px] text-[#64748b]">{formatarTempoRelativo(notificacao.criadoEm)}</p>
       </div>
       <span

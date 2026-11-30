@@ -1,386 +1,507 @@
-import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
-import DisponibilidadeProfissionalModal from './DisponibilidadeProfissionalModal';
+import React from "react";
+import * as RTL from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import DisponibilidadeProfissionalModal from "./DisponibilidadeProfissionalModal";
 
-const api = vi.hoisted(() => ({ buscar: vi.fn(), atualizar: vi.fn() }));
-const avisos = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
-const papel = vi.hoisted(() => ({ isDono: true }));
+const { cleanup, fireEvent, render, screen, waitFor } = RTL;
+const Janela = DisponibilidadeProfissionalModal;
+const esperar = waitFor;
 
-vi.mock('../../services/api.js', () => ({
+const mocks = vi.hoisted(() => ({
+  buscar: vi.fn(),
+  atualizar: vi.fn(),
+  sucesso: vi.fn(),
+  erro: vi.fn(),
+  papel: { isDono: true },
+}));
+
+vi.mock("../../services/api.js", () => ({
   disponibilidadeApi: {
-    buscar: (...args) => api.buscar(...args),
-    atualizar: (...args) => api.atualizar(...args),
+    buscar: (...args) => mocks.buscar(...args),
+    atualizar: (...args) => mocks.atualizar(...args),
   },
-  getApiErrorToastMessage: (erro, reserva) => erro?.message || reserva,
+  getApiErrorToastMessage: (falha, reserva) => falha?.message || reserva,
 }));
 
-vi.mock('../../hooks/usePapel.js', () => ({
-  usePapel: () => ({ isDono: papel.isDono }),
+vi.mock("../../hooks/usePapel.js", () => ({
+  usePapel: () => ({ isDono: mocks.papel.isDono }),
 }));
 
-vi.mock('../../contexts/useToast.js', () => ({
-  useToast: () => ({ success: avisos.success, error: avisos.error }),
+vi.mock("../../contexts/useToast.js", () => ({
+  useToast: () => ({ success: mocks.sucesso, error: mocks.erro }),
 }));
+
+const TEXTO_SALVAR = { name: "Salvar" };
+const AVISO_EXCECAO = "Disponibilidade salva (com exceções de atendimento)";
+
+const turno = (diaSemana, horaInicio, horaFim, ativo = true) => ({
+  diaSemana,
+  horaInicio,
+  horaFim,
+  ativo,
+});
+const grade = (...itens) => itens;
+const CORPO_SEGUIR = { seguirHorarioClinica: true, turnos: [] };
+const MSG_SEM_DIA = [
+  "Ative ao menos um dia de atendimento",
+  "ou marque 'Seguir o horário da clínica'",
+].join(" ");
+const semId = (item) => ({ ...item, id: null });
+const gravado = (turnos) => ({ seguirHorarioClinica: false, turnos });
+const comercial = grade(turno(1, "08:00", "18:00"));
+
+function resposta({ seguir = false, turnos = [], gradeClinica = [] } = {}) {
+  return { seguirHorarioClinica: seguir, turnos, gradeClinica };
+}
+
+function montar({ estrito = false, roleUserId = "prof-1", ...props } = {}) {
+  const aoFechar = props.onClose ?? vi.fn();
+  const aoSalvar = props.onSaved ?? vi.fn();
+  const Casca = estrito ? React.StrictMode : React.Fragment;
+  const tela = render(
+    <Casca>
+      <Janela
+        roleUserId={roleUserId}
+        nome={props.nome}
+        onClose={aoFechar}
+        onSaved={aoSalvar}
+      />
+    </Casca>,
+  );
+  return { ...tela, aoFechar, aoSalvar, roleUserId };
+}
+
+async function montarPronto(opcoes) {
+  const montado = montar(opcoes);
+  await screen.findByRole("button", TEXTO_SALVAR);
+  return montado;
+}
+
+const clicarSalvar = () =>
+  fireEvent.click(screen.getByRole("button", TEXTO_SALVAR));
+const ultimoCorpo = () => mocks.atualizar.mock.calls.at(-1)[1];
 
 beforeEach(() => {
-  papel.isDono = true;
-  api.buscar.mockReset().mockResolvedValue({ seguirHorarioClinica: true, turnos: [], gradeClinica: [] });
-  api.atualizar.mockReset().mockResolvedValue({});
-  avisos.success.mockReset();
-  avisos.error.mockReset();
+  mocks.papel.isDono = true;
+  mocks.buscar.mockReset().mockResolvedValue(resposta({ seguir: true }));
+  mocks.atualizar.mockReset().mockResolvedValue({});
+  mocks.sucesso.mockReset();
+  mocks.erro.mockReset();
 });
 
-function gradeSegunda(inicio, fim) {
-  return [{ diaSemana: 1, horaInicio: inicio, horaFim: fim, ativo: true }];
-}
-
-function abrir(extra = {}) {
-  const onClose = extra.onClose || vi.fn();
-  const onSaved = extra.onSaved || vi.fn();
-  const Moldura = extra.estrito ? React.StrictMode : React.Fragment;
-  const view = render(
-    <Moldura>
-      <DisponibilidadeProfissionalModal
-        tipoOrg="clinica"
-        roleUserId={extra.roleUserId || 'own'}
-        nome={extra.nome}
-        onClose={onClose}
-        onSaved={onSaved}
-      />
-    </Moldura>,
-  );
-  return { ...view, onClose, onSaved };
-}
-
-async function esperarBusca(id = 'own') {
-  await waitFor(() => expect(api.buscar).toHaveBeenCalledWith(id));
-  return screen.findByRole('button', { name: 'Salvar' });
-}
-
-it('salva com seguir ligado e chama onSaved antes de onClose', async () => {
-  const ordem = [];
-  abrir({
-    estrito: true,
-    onSaved: () => ordem.push('saved'),
-    onClose: () => ordem.push('close'),
-  });
-  await esperarBusca();
-  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-  await waitFor(() =>
-    expect(api.atualizar).toHaveBeenCalledWith('own', { seguirHorarioClinica: true, turnos: [] }),
-  );
-  expect(ordem).toEqual(['saved', 'close']);
+afterEach(() => {
+  cleanup();
 });
 
-it('seguir ligado mostra a grade da clínica e grava seguir verdadeiro', async () => {
-  api.buscar.mockResolvedValue({
-    seguirHorarioClinica: true,
-    turnos: [],
-    gradeClinica: gradeSegunda('08:00', '18:00'),
+describe("abertura", () => {
+  it("busca a disponibilidade do profissional e mostra título e nome", async () => {
+    await montarPronto({ roleUserId: "prof-9", nome: "Dra. Helena" });
+    expect(mocks.buscar).toHaveBeenCalledWith("prof-9");
+    expect(
+      screen.getByRole("heading", { name: "Disponibilidade do profissional" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Dra. Helena")).toBeTruthy();
   });
-  abrir();
-  await esperarBusca();
-  expect(screen.getByText('Segue o horário de funcionamento da clínica')).toBeTruthy();
-  expect(screen.getByText('Grade da clínica (somente leitura)')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-  await waitFor(() =>
-    expect(api.atualizar).toHaveBeenCalledWith('own', { seguirHorarioClinica: true, turnos: [] }),
-  );
-});
 
-it('não-Dono com turno fora da grade não grava', async () => {
-  papel.isDono = false;
-  api.buscar.mockResolvedValue({
-    seguirHorarioClinica: false,
-    turnos: [{ diaSemana: 1, horaInicio: '07:00', horaFim: '12:00', ativo: true }],
-    gradeClinica: gradeSegunda('08:00', '18:00'),
+  it("resposta nula abre sem dia ativo e sem seguir a clínica", async () => {
+    mocks.buscar.mockResolvedValue(null);
+    await montarPronto();
+    expect(
+      screen.getByRole("switch", { name: "Seguir o horário da clínica" }),
+    ).toHaveAttribute("aria-checked", "false");
+    clicarSalvar();
+    await esperar(() => expect(mocks.erro).toHaveBeenCalled());
+    expect(mocks.atualizar).not.toHaveBeenCalled();
   });
-  abrir({ roleUserId: 'prof-2' });
-  await esperarBusca('prof-2');
-  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-  await waitFor(() =>
-    expect(avisos.error).toHaveBeenCalledWith(expect.stringContaining('está fora do horário de funcionamento da clínica')),
-  );
-  expect(api.atualizar).not.toHaveBeenCalled();
-});
 
-it('Dono grava o turno fora da grade como exceção', async () => {
-  api.buscar.mockResolvedValue({
-    seguirHorarioClinica: false,
-    turnos: [{ diaSemana: 1, horaInicio: '07:00', horaFim: '12:00', ativo: true }],
-    gradeClinica: gradeSegunda('08:00', '18:00'),
-  });
-  abrir({ roleUserId: 'prof-dono' });
-  await esperarBusca('prof-dono');
-  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-  await waitFor(() => expect(avisos.success).toHaveBeenCalledWith('Disponibilidade salva (com exceções de atendimento)'));
-  expect(api.atualizar).toHaveBeenCalledWith('prof-dono', {
-    seguirHorarioClinica: false,
-    turnos: [{ id: null, diaSemana: 1, horaInicio: '07:00', horaFim: '12:00', ativo: true }],
+  it("as chaves aparecem de segunda a domingo, com o estado de cada dia", async () => {
+    mocks.buscar.mockResolvedValue(
+      resposta({
+        turnos: [turno(1, "08:00", "12:00"), turno(1, "14:00", "18:00")],
+      }),
+    );
+    await montarPronto();
+    const nomes = screen
+      .getAllByRole("switch")
+      .map((chave) => chave.getAttribute("aria-label"));
+    const dias = [
+      ..."Segunda Terça Quarta Quinta Sexta"
+        .split(" ")
+        .map((d) => `${d}-feira`),
+      "Sábado",
+      "Domingo",
+    ];
+    const esperados = dias.map((dia, i) => `${dia} ${i ? "inativo" : "ativo"}`);
+    expect(nomes).toEqual(["Seguir o horário da clínica", ...esperados]);
+    expect(
+      screen.getByLabelText("Segunda-feira, início do turno 2"),
+    ).toHaveValue("14:00");
   });
 });
 
-it('fecha pelo fundo e pelo Escape, e o clique interno não fecha', async () => {
-  const { onClose } = abrir();
-  await esperarBusca();
-  fireEvent.click(screen.getByRole('dialog', { name: 'Disponibilidade do profissional' }));
-  expect(onClose).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByTestId('disponibilidade-backdrop'));
-  expect(onClose).toHaveBeenCalledTimes(1);
-  onClose.mockClear();
-  abrir();
-  await screen.findByRole('button', { name: 'Salvar' });
-  fireEvent.keyDown(document, { key: 'Escape' });
-  expect(onClose).toHaveBeenCalledTimes(1);
-});
-
-it('durante a gravação trava o fechar e a falha não chama os callbacks', async () => {
-  let rejeitar;
-  api.atualizar.mockImplementation(() => new Promise((_, falha) => { rejeitar = falha; }));
-  const { onClose, onSaved } = abrir();
-  await esperarBusca();
-  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-  const salvando = await screen.findByRole('button', { name: 'Salvando...' });
-  expect(salvando).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Fechar' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Fechar disponibilidade' })).toBeDisabled();
-  fireEvent.click(screen.getByTestId('disponibilidade-backdrop'));
-  fireEvent.keyDown(document, { key: 'Escape' });
-  expect(onClose).not.toHaveBeenCalled();
-  rejeitar(new Error('Falha ao gravar'));
-  await waitFor(() => expect(avisos.error).toHaveBeenCalledWith('Falha ao gravar'));
-  expect(onSaved).not.toHaveBeenCalled();
-  expect(onClose).not.toHaveBeenCalled();
-});
-
-it('horário 18:00–08:00 impede gravar', async () => {
-  api.buscar.mockResolvedValue({
-    seguirHorarioClinica: false,
-    turnos: [{ diaSemana: 1, horaInicio: '18:00', horaFim: '08:00', ativo: true }],
-    gradeClinica: [],
+describe("fechar", () => {
+  it("o fundo fecha e o clique dentro da janela não fecha", async () => {
+    const { aoFechar } = await montarPronto();
+    fireEvent.click(
+      screen.getByRole("dialog", { name: "Disponibilidade do profissional" }),
+    );
+    expect(aoFechar).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("disponibilidade-backdrop"));
+    expect(aoFechar).toHaveBeenCalledTimes(1);
   });
-  abrir();
-  await esperarBusca();
-  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-  await waitFor(() =>
-    expect(avisos.error).toHaveBeenCalledWith('Horário final deve ser depois do horário inicial'),
-  );
-  expect(api.atualizar).not.toHaveBeenCalled();
-});
 
-it('volta só os turnos ativos, sem id', async () => {
-  api.buscar.mockResolvedValue([
-    { id: 'a', diaSemana: 1, horaInicio: '08:00:00', horaFim: '12:00:00', ativo: true },
-    { id: 'b', diaSemana: 3, horaInicio: '13:00:00', horaFim: '18:00:00', ativo: false },
-    { id: 'c', diaSemana: 4, horaInicio: '09:00:00', horaFim: '11:00:00', ativo: true },
-  ]);
-  abrir();
-  await esperarBusca();
-  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-  await waitFor(() =>
-    expect(api.atualizar).toHaveBeenCalledWith('own', {
-      seguirHorarioClinica: false,
-      turnos: [
-        { id: null, diaSemana: 1, horaInicio: '08:00', horaFim: '12:00', ativo: true },
-        { id: null, diaSemana: 4, horaInicio: '09:00', horaFim: '11:00', ativo: true },
-      ],
-    }),
-  );
-});
-
-it('ordena as chaves de segunda a domingo e o segundo turno começa 14:00', async () => {
-  api.buscar.mockResolvedValue({
-    seguirHorarioClinica: false,
-    turnos: [
-      { diaSemana: 1, horaInicio: '08:00', horaFim: '12:00', ativo: true },
-      { diaSemana: 1, horaInicio: '14:00', horaFim: '18:00', ativo: true },
-    ],
-    gradeClinica: [],
+  it("Escape no documento fecha", async () => {
+    const { aoFechar } = await montarPronto();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(aoFechar).toHaveBeenCalledTimes(1);
   });
-  abrir();
-  await esperarBusca();
-  const chaves = screen.getAllByRole('switch').map((el) => el.getAttribute('aria-label'));
-  expect(chaves).toEqual([
-    'Seguir o horário da clínica',
-    'Segunda-feira ativo',
-    'Terça-feira inativo',
-    'Quarta-feira inativo',
-    'Quinta-feira inativo',
-    'Sexta-feira inativo',
-    'Sábado inativo',
-    'Domingo inativo',
-  ]);
-  expect(screen.queryByRole('combobox')).toBeNull();
-  expect(screen.getByLabelText('Segunda-feira, início do turno 2')).toHaveValue('14:00');
-});
 
-it('desativar segunda e ativar domingo grava a carga plana sem id antigo', async () => {
-  api.buscar.mockResolvedValue({
-    seguirHorarioClinica: false,
-    turnos: [
-      { id: 'velho', diaSemana: 1, horaInicio: '09:00', horaFim: '12:00', ativo: true },
-      { id: 'velho-2', diaSemana: 2, horaInicio: '09:00', horaFim: '12:00', ativo: true },
-    ],
-    gradeClinica: [],
+  it("os dois botões de fechar chamam onClose", async () => {
+    const { aoFechar } = await montarPronto();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Fechar disponibilidade" }),
+    );
+    expect(aoFechar).toHaveBeenCalledTimes(2);
   });
-  abrir();
-  await esperarBusca();
-  fireEvent.click(screen.getByRole('switch', { name: 'Segunda-feira ativo' }));
-  fireEvent.click(screen.getByRole('switch', { name: 'Domingo inativo' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-  await waitFor(() => expect(api.atualizar).toHaveBeenCalled());
-  const corpo = api.atualizar.mock.calls.at(-1)[1];
-  expect(corpo.turnos.every((turno) => turno.id == null)).toBe(true);
-  expect(corpo.turnos.map((turno) => turno.diaSemana)).toEqual([0, 2]);
-});
 
-it('adiciona o almoço e o terceiro turno', async () => {
-  api.buscar.mockResolvedValue({
-    seguirHorarioClinica: false,
-    turnos: [{ diaSemana: 1, horaInicio: '08:00', horaFim: '18:00', ativo: true }],
-    gradeClinica: [],
+  it("a rolagem da página fica travada enquanto aberto e volta ao fechar", async () => {
+    document.body.style.overflow = "auto";
+    const { unmount } = await montarPronto();
+    expect(document.body.style.overflow).toBe("hidden");
+    unmount();
+    expect(document.body.style.overflow).toBe("auto");
+    document.body.style.overflow = "";
   });
-  abrir();
-  await esperarBusca();
-  const adicionar = screen.getAllByRole('button', { name: 'Adicionar turno' })[0];
-  fireEvent.click(adicionar);
-  fireEvent.click(screen.getAllByRole('button', { name: 'Adicionar turno' })[0]);
-  expect(screen.getAllByLabelText(/Segunda-feira, início do turno/).length).toBe(3);
 });
 
-it('copiar para todos replica o dia', async () => {
-  api.buscar.mockResolvedValue({
-    seguirHorarioClinica: false,
-    turnos: [{ diaSemana: 1, horaInicio: '08:00', horaFim: '12:00', ativo: true }],
-    gradeClinica: [],
+describe("salvar seguindo a clínica", () => {
+  it("grava a flag ligada sem turnos e avisa onSaved antes de onClose", async () => {
+    const ordem = [];
+    await montarPronto({
+      estrito: true,
+      onSaved: () => ordem.push("salvou"),
+      onClose: () => ordem.push("fechou"),
+    });
+    clicarSalvar();
+    await esperar(() => expect(ordem).toEqual(["salvou", "fechou"]));
+    expect(mocks.atualizar).toHaveBeenCalledWith("prof-1", CORPO_SEGUIR);
+    expect(mocks.sucesso).toHaveBeenCalledWith("Disponibilidade salva");
   });
-  abrir();
-  await esperarBusca();
-  fireEvent.click(screen.getAllByRole('button', { name: 'Copiar para todos' })[0]);
-  fireEvent.click(screen.getByRole('button', { name: 'Confirmar cópia' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-  await waitFor(() => expect(api.atualizar).toHaveBeenCalled());
-  const dias = api.atualizar.mock.calls.at(-1)[1].turnos.map((turno) => turno.diaSemana);
-  expect(dias).toEqual([0, 1, 2, 3, 4, 5, 6]);
-});
 
-it('sobreposição bloqueia e horário contíguo grava', async () => {
-  api.buscar.mockResolvedValue({
-    seguirHorarioClinica: false,
-    turnos: [
-      { diaSemana: 1, horaInicio: '08:00', horaFim: '12:00', ativo: true },
-      { diaSemana: 1, horaInicio: '11:00', horaFim: '15:00', ativo: true },
-    ],
-    gradeClinica: [],
+  it("mostra o aviso de que segue a clínica e a grade em somente leitura", async () => {
+    mocks.buscar.mockResolvedValue(
+      resposta({ seguir: true, gradeClinica: comercial }),
+    );
+    await montarPronto();
+    expect(
+      screen.getByText("Segue o horário de funcionamento da clínica"),
+    ).toBeTruthy();
+    expect(screen.getByText("Grade da clínica (somente leitura)")).toBeTruthy();
+    clicarSalvar();
+    await esperar(() => expect(mocks.atualizar).toHaveBeenCalled());
+    expect(ultimoCorpo()).toEqual(CORPO_SEGUIR);
   });
-  abrir();
-  await esperarBusca();
-  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-  await waitFor(() =>
-    expect(avisos.error).toHaveBeenCalledWith('Os turnos de um mesmo dia não podem se sobrepor'),
-  );
-  expect(api.atualizar).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText('Segunda-feira, início do turno 2'), { target: { value: '12:00' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-  await waitFor(() => expect(api.atualizar).toHaveBeenCalled());
 });
 
-it('no terceiro turno o botão trava e o Escape da cópia não fecha o modal', async () => {
-  api.buscar.mockResolvedValue({
-    seguirHorarioClinica: false,
-    turnos: [
-      { diaSemana: 1, horaInicio: '08:00', horaFim: '10:00', ativo: true },
-      { diaSemana: 1, horaInicio: '11:00', horaFim: '13:00', ativo: true },
-      { diaSemana: 1, horaInicio: '14:00', horaFim: '16:00', ativo: true },
-    ],
-    gradeClinica: [],
+describe("salvar com turnos próprios", () => {
+  it("lista antiga grava só os turnos ativos, sem id e sem os segundos", async () => {
+    mocks.buscar.mockResolvedValue([
+      {
+        id: "a",
+        diaSemana: 1,
+        horaInicio: "08:00:00",
+        horaFim: "12:00:00",
+        ativo: true,
+      },
+      {
+        id: "b",
+        diaSemana: 3,
+        horaInicio: "13:00:00",
+        horaFim: "18:00:00",
+        ativo: false,
+      },
+      {
+        id: "c",
+        diaSemana: 4,
+        horaInicio: "09:00:00",
+        horaFim: "11:00:00",
+        ativo: true,
+      },
+    ]);
+    await montarPronto();
+    clicarSalvar();
+    await esperar(() => expect(mocks.atualizar).toHaveBeenCalled());
+    expect(ultimoCorpo()).toEqual(
+      gravado([
+        semId(turno(1, "08:00", "12:00")),
+        semId(turno(4, "09:00", "11:00")),
+      ]),
+    );
   });
-  const { onClose } = abrir();
-  await esperarBusca();
-  const limite = screen.getAllByRole('button', { name: 'Limite de horários atingido' })[0];
-  expect(limite).toBeDisabled();
-  fireEvent.click(screen.getAllByRole('button', { name: 'Copiar para todos' })[0]);
-  expect(screen.getByRole('heading', { name: 'Copiar horário para todos os dias' })).toBeTruthy();
-  fireEvent.keyDown(window, { key: 'Escape' });
-  expect(screen.queryByRole('heading', { name: 'Copiar horário para todos os dias' })).toBeNull();
-  expect(onClose).not.toHaveBeenCalled();
-});
 
-it('Dono vê a faixa de sábado fechado e salva como exceção', async () => {
-  api.buscar.mockResolvedValue({
-    seguirHorarioClinica: false,
-    turnos: [{ diaSemana: 6, horaInicio: '08:00', horaFim: '12:00', ativo: true }],
-    gradeClinica: gradeSegunda('08:00', '18:00'),
+  it("ligar domingo e desligar segunda grava os dias novos sem os ids antigos", async () => {
+    mocks.buscar.mockResolvedValue(
+      resposta({
+        turnos: ["x1", "x2"].map((id, i) => ({
+          ...turno(i + 1, "09:00", "12:00"),
+          id,
+        })),
+      }),
+    );
+    await montarPronto();
+    fireEvent.click(
+      screen.getByRole("switch", { name: "Segunda-feira ativo" }),
+    );
+    fireEvent.click(screen.getByRole("switch", { name: "Domingo inativo" }));
+    clicarSalvar();
+    await esperar(() => expect(mocks.atualizar).toHaveBeenCalled());
+    const { turnos } = ultimoCorpo();
+    expect(turnos.map((t) => t.diaSemana)).toEqual([0, 2]);
+    expect(turnos.every((t) => t.id == null)).toBe(true);
   });
-  abrir();
-  await esperarBusca();
-  expect(screen.getByTestId('alerta-dia-fechado-6')).toBeTruthy();
-  expect(screen.getByTestId('aviso-excecao-clinica')).toHaveTextContent('Aviso: Horário extraordinário');
-  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-  await waitFor(() =>
-    expect(avisos.success).toHaveBeenCalledWith('Disponibilidade salva (com exceções de atendimento)'),
-  );
-});
 
-it('não-Dono vê o turno fora e o clique em Salvar não grava', async () => {
-  papel.isDono = false;
-  api.buscar.mockResolvedValue({
-    seguirHorarioClinica: false,
-    turnos: [{ diaSemana: 1, horaInicio: '07:00', horaFim: '12:00', ativo: true }],
-    gradeClinica: gradeSegunda('08:00', '18:00'),
+  it("adicionar turno duas vezes chega a três turnos no dia", async () => {
+    mocks.buscar.mockResolvedValue(
+      resposta({ turnos: [turno(1, "08:00", "18:00")] }),
+    );
+    await montarPronto();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Adicionar turno" })[0],
+    );
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Adicionar turno" })[0],
+    );
+    expect(
+      screen.getAllByLabelText(/Segunda-feira, início do turno/),
+    ).toHaveLength(3);
   });
-  abrir({ roleUserId: 'colab-1' });
-  await esperarBusca('colab-1');
-  expect(screen.getByTestId('alerta-turno-fora-1-0')).toBeTruthy();
-  expect(screen.getByTestId('bloqueio-clinica-fechada')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-  await waitFor(() => expect(avisos.error).toHaveBeenCalled());
-  expect(api.atualizar).not.toHaveBeenCalled();
-});
 
-it('sem dia ativo pede para ligar um dia ou seguir a clínica', async () => {
-  api.buscar.mockResolvedValue({ seguirHorarioClinica: false, turnos: [], gradeClinica: [] });
-  abrir();
-  await esperarBusca();
-  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-  await waitFor(() =>
-    expect(avisos.error).toHaveBeenCalledWith(
-      "Ative ao menos um dia de atendimento ou marque 'Seguir o horário da clínica'",
-    ),
-  );
-  expect(api.atualizar).not.toHaveBeenCalled();
-});
-
-it('turno dentro das janelas contíguas não mostra faixa e grava', async () => {
-  papel.isDono = false;
-  api.buscar.mockResolvedValue({
-    seguirHorarioClinica: false,
-    turnos: [{ diaSemana: 1, horaInicio: '10:00', horaFim: '15:00', ativo: true }],
-    gradeClinica: [
-      { diaSemana: 1, horaInicio: '08:00', horaFim: '12:00', ativo: true },
-      { diaSemana: 1, horaInicio: '12:00', horaFim: '18:00', ativo: true },
-    ],
+  it("com três turnos o botão de adicionar fica travado e o Escape da cópia não fecha a janela", async () => {
+    mocks.buscar.mockResolvedValue(
+      resposta({
+        turnos: [8, 11, 14].map((h) =>
+          turno(1, `${h}:00`.padStart(5, "0"), `${h + 2}:00`),
+        ),
+      }),
+    );
+    const { aoFechar } = await montarPronto();
+    expect(
+      screen.getAllByRole("button", { name: "Limite de horários atingido" })[0],
+    ).toBeDisabled();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Copiar para todos" })[0],
+    );
+    const titulo = { name: "Copiar horário para todos os dias" };
+    expect(screen.getByRole("heading", titulo)).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("heading", titulo)).toBeNull();
+    expect(aoFechar).not.toHaveBeenCalled();
   });
-  abrir({ roleUserId: 'colab-contiguo' });
-  await esperarBusca('colab-contiguo');
-  expect(screen.queryByTestId('bloqueio-clinica-fechada')).toBeNull();
-  expect(screen.queryByTestId('aviso-excecao-clinica')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-  await waitFor(() => expect(api.atualizar).toHaveBeenCalled());
+
+  it("copiar para todos replica o dia nos sete dias", async () => {
+    mocks.buscar.mockResolvedValue(
+      resposta({ turnos: [turno(1, "08:00", "12:00")] }),
+    );
+    await montarPronto();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Copiar para todos" })[0],
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar cópia" }));
+    clicarSalvar();
+    await esperar(() => expect(mocks.atualizar).toHaveBeenCalled());
+    expect(ultimoCorpo().turnos.map((t) => t.diaSemana)).toEqual([
+      0, 1, 2, 3, 4, 5, 6,
+    ]);
+  });
 });
 
-it('falha de busca esconde Salvar e Tentar novamente recarrega', async () => {
-  api.buscar.mockRejectedValueOnce(new Error('sem rede'));
-  api.buscar.mockResolvedValueOnce({ seguirHorarioClinica: true, turnos: [], gradeClinica: [] });
-  abrir();
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Não foi possível carregar a disponibilidade do profissional.',
-  );
-  expect(screen.queryByRole('button', { name: 'Salvar' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Fechar' })).toBeNull();
-  const antes = api.buscar.mock.calls.length;
-  fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
-  await waitFor(() => expect(api.buscar.mock.calls.length).toBeGreaterThan(antes));
-  expect(await screen.findByRole('button', { name: 'Salvar' })).toBeTruthy();
+describe("regras antes de gravar", () => {
+  it("sem nenhum dia ativo pede para ligar um dia ou seguir a clínica", async () => {
+    mocks.buscar.mockResolvedValue(resposta());
+    await montarPronto();
+    clicarSalvar();
+    await esperar(() => expect(mocks.erro).toHaveBeenCalledWith(MSG_SEM_DIA));
+    expect(mocks.atualizar).not.toHaveBeenCalled();
+  });
+
+  it("fim antes do início impede gravar", async () => {
+    mocks.buscar.mockResolvedValue(
+      resposta({ turnos: [turno(1, "18:00", "08:00")] }),
+    );
+    await montarPronto();
+    clicarSalvar();
+    await esperar(() =>
+      expect(mocks.erro).toHaveBeenCalledWith(
+        "Horário final deve ser depois do horário inicial",
+      ),
+    );
+    expect(mocks.atualizar).not.toHaveBeenCalled();
+  });
+
+  it("turnos sobrepostos bloqueiam e, ao encostar um no outro, grava", async () => {
+    mocks.buscar.mockResolvedValue(
+      resposta({
+        turnos: [turno(1, "08:00", "12:00"), turno(1, "11:00", "15:00")],
+      }),
+    );
+    await montarPronto();
+    clicarSalvar();
+    await esperar(() =>
+      expect(mocks.erro).toHaveBeenLastCalledWith(
+        "Os turnos de um mesmo dia não podem se sobrepor",
+      ),
+    );
+    expect(mocks.atualizar).not.toHaveBeenCalled();
+    fireEvent.change(
+      screen.getByLabelText("Segunda-feira, início do turno 2"),
+      { target: { value: "12:00" } },
+    );
+    clicarSalvar();
+    await esperar(() => expect(mocks.atualizar).toHaveBeenCalled());
+  });
+});
+
+describe("turno fora da grade da clínica", () => {
+  const foraDaGrade = () =>
+    mocks.buscar.mockResolvedValue(
+      resposta({
+        turnos: [turno(1, "07:00", "12:00")],
+        gradeClinica: comercial,
+      }),
+    );
+
+  it("quem não é Dono recebe o bloqueio e nada é gravado", async () => {
+    mocks.papel.isDono = false;
+    foraDaGrade();
+    await montarPronto({ roleUserId: "colab-1" });
+    expect(screen.getByTestId("alerta-turno-fora-1-0")).toBeTruthy();
+    expect(screen.getByTestId("bloqueio-clinica-fechada")).toBeTruthy();
+    clicarSalvar();
+    await esperar(() =>
+      expect(mocks.erro).toHaveBeenCalledWith(
+        expect.stringContaining(
+          "está fora do horário de funcionamento da clínica",
+        ),
+      ),
+    );
+    expect(mocks.atualizar).not.toHaveBeenCalled();
+  });
+
+  it("o Dono grava o mesmo turno como exceção de atendimento", async () => {
+    foraDaGrade();
+    await montarPronto({ roleUserId: "dono-1" });
+    expect(screen.getByTestId("aviso-excecao-clinica")).toBeTruthy();
+    clicarSalvar();
+    await esperar(() =>
+      expect(mocks.sucesso).toHaveBeenCalledWith(AVISO_EXCECAO),
+    );
+    expect(mocks.atualizar).toHaveBeenCalledWith(
+      "dono-1",
+      gravado([semId(turno(1, "07:00", "12:00"))]),
+    );
+  });
+
+  it("dia que a clínica não abre mostra a faixa de dia fechado e o aviso ao Dono", async () => {
+    mocks.buscar.mockResolvedValue(
+      resposta({
+        turnos: [turno(6, "08:00", "12:00")],
+        gradeClinica: comercial,
+      }),
+    );
+    await montarPronto();
+    expect(screen.getByTestId("alerta-dia-fechado-6")).toBeTruthy();
+    expect(screen.getByTestId("aviso-excecao-clinica")).toHaveTextContent(
+      "Aviso: Horário extraordinário",
+    );
+    clicarSalvar();
+    await esperar(() =>
+      expect(mocks.sucesso).toHaveBeenCalledWith(AVISO_EXCECAO),
+    );
+  });
+
+  it("turno que cabe em janelas contíguas da clínica não gera faixa e grava", async () => {
+    mocks.papel.isDono = false;
+    mocks.buscar.mockResolvedValue(
+      resposta({
+        turnos: [turno(1, "10:00", "15:00")],
+        gradeClinica: [turno(1, "08:00", "12:00"), turno(1, "12:00", "18:00")],
+      }),
+    );
+    await montarPronto({ roleUserId: "colab-2" });
+    expect(screen.queryByTestId("bloqueio-clinica-fechada")).toBeNull();
+    expect(screen.queryByTestId("aviso-excecao-clinica")).toBeNull();
+    clicarSalvar();
+    await esperar(() => expect(mocks.atualizar).toHaveBeenCalled());
+  });
+
+  it("sem grade da clínica não há desvio e quem não é Dono também grava", async () => {
+    mocks.papel.isDono = false;
+    mocks.buscar.mockResolvedValue(
+      resposta({ turnos: [turno(1, "07:00", "12:00")] }),
+    );
+    await montarPronto();
+    expect(screen.queryByTestId("bloqueio-clinica-fechada")).toBeNull();
+    clicarSalvar();
+    await esperar(() => expect(mocks.atualizar).toHaveBeenCalled());
+    expect(mocks.sucesso).toHaveBeenCalledWith("Disponibilidade salva");
+  });
+});
+
+describe("durante e depois da gravação", () => {
+  it("enquanto grava os botões e o fundo ficam travados, e a falha não chama os callbacks", async () => {
+    let falhar;
+    mocks.atualizar.mockImplementation(
+      () =>
+        new Promise((_, rejeitar) => {
+          falhar = rejeitar;
+        }),
+    );
+    const { aoFechar, aoSalvar } = await montarPronto();
+    clicarSalvar();
+    expect(
+      await screen.findByRole("button", { name: "Salvando..." }),
+    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Fechar" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Fechar disponibilidade" }),
+    ).toBeDisabled();
+    fireEvent.click(screen.getByTestId("disponibilidade-backdrop"));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(aoFechar).not.toHaveBeenCalled();
+    falhar(new Error("Falha ao gravar"));
+    await esperar(() =>
+      expect(mocks.erro).toHaveBeenCalledWith("Falha ao gravar"),
+    );
+    expect(aoSalvar).not.toHaveBeenCalled();
+    expect(aoFechar).not.toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: "Salvar" })).toBeEnabled();
+  });
+
+  it("falha sem mensagem usa o texto padrão de erro ao salvar", async () => {
+    mocks.atualizar.mockRejectedValue({});
+    await montarPronto();
+    clicarSalvar();
+    await esperar(() =>
+      expect(mocks.erro).toHaveBeenCalledWith("Erro ao salvar"),
+    );
+  });
+});
+
+describe("falha ao carregar", () => {
+  it("mostra o alerta, esconde Salvar e Fechar, e Tentar novamente busca de novo", async () => {
+    mocks.buscar.mockRejectedValueOnce(new Error("sem rede"));
+    mocks.buscar.mockResolvedValueOnce(resposta({ seguir: true }));
+    montar();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não foi possível carregar a disponibilidade do profissional.",
+    );
+    expect(mocks.erro).toHaveBeenCalledWith("sem rede");
+    expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Fechar" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByRole("button", TEXTO_SALVAR)).toBeTruthy();
+    expect(mocks.buscar).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });

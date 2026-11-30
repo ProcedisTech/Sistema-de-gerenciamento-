@@ -1,5 +1,4 @@
 import * as formatadores from './formatters.js';
-
 const agregadorDeFormatadores = formatadores;
 
 export const maskCPF = agregadorDeFormatadores.maskCPF;

@@ -372,7 +372,6 @@ async function request(path, { needsOrg = true, ...fetchOpts } = {}) {
     headers,
     credentials: 'omit',
   });
-
   let sessaoExpirada = false;
   if (res.status === 401) {
     if (fetchOpts.signal?.aborted) {
@@ -658,98 +657,73 @@ function buildPacientesListQuery(opts = {}) {
   return qs ? `?${qs}` : '';
 }
 
+/** Corpo JSON + método, no formato que `request` recebe. */
+const enviar = (metodo, dados) => ({ method: metodo, body: JSON.stringify(dados) });
+
+/** FormData com um único campo `file`. */
+function formComArquivo(arquivo) {
+  const fd = new FormData();
+  fd.append('file', arquivo);
+  return fd;
+}
+
+const idNaUrl = (id) => encodeURIComponent(String(id));
+
+function consultaInativos(opts) {
+  return new URLSearchParams({
+    page: String(opts.page ?? 0),
+    size: String(opts.size ?? 20),
+  }).toString();
+}
+
 export const pacientesApi = {
   /**
-   * Lista paginada (Spring Page). Mantém fallback se o backend ainda devolver array.
-   * Texto de busca: usar `search()` — esta rota não filtra por `q` no servidor atual.
-   * @param {{
-   *   page?: number,
-   *   size?: number,
-   *   order?: string,
-   *   sort?: string,
-   *   statusPlano?: 'sem_plano' | 'plano_ativo',
-   *   anamneseDesatualizada?: boolean,
-   *   semRetorno?: boolean,
-   *   semAgendamentoFuturo?: boolean
-   *   ehNovo?: boolean,
-   *   ehAniversariante?: boolean,
-   *   ehAniversarianteMes?: boolean,
-   * }} [opts]
+   * Lista paginada (Spring Page; se o backend devolver array, `normalizePacientesPage` ajusta).
+   * Filtros aceitos: page, size, order, sort, statusPlano, anamneseDesatualizada, semRetorno,
+   * semAgendamentoFuturo, ehNovo, ehAniversariante, ehAniversarianteMes. Texto de busca: `search()`.
    */
-  list: async (opts = {}) => {
-    const qs = buildPacientesListQuery(opts);
-    const raw = await request(`/api/v1/pacientes${qs}`);
-    return normalizePacientesPage(raw);
-  },
-  get: (id) => request(`/api/v1/pacientes/${encodeURIComponent(String(id))}`),
+  list: async (opts = {}) =>
+    normalizePacientesPage(await request(`/api/v1/pacientes${buildPacientesListQuery(opts)}`)),
+  get: (id) => request(`/api/v1/pacientes/${idNaUrl(id)}`),
   listarProcedimentosFeitosRaiz: (pacienteId) =>
     request(`/api/v1/pacientes/${pacienteId}/procedimentos-feitos-raiz`),
-  /** Busca textual (nome | CPF | telefone). Normaliza como `list` — array ou Page. */
-  search: async (q) => {
-    const raw = await request(`/api/v1/pacientes/search?q=${encodeURIComponent(q ?? '')}`);
-    return normalizePacientesPage(raw);
-  },
-  create: (data) => request('/api/v1/pacientes', { method: 'POST', body: JSON.stringify(data) }),
-  update: (id, data) => request(`/api/v1/pacientes/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  /** Busca por nome, CPF ou telefone; devolve no mesmo formato de `list`. */
+  search: async (q) =>
+    normalizePacientesPage(await request(`/api/v1/pacientes/search?q=${encodeURIComponent(q ?? '')}`)),
+  create: (dados) => request('/api/v1/pacientes', enviar('POST', dados)),
+  update: (id, dados) => request(`/api/v1/pacientes/${id}`, enviar('PUT', dados)),
   remove: (id) => request(`/api/v1/pacientes/${id}`, { method: 'DELETE' }),
-  /** Multipart `file` — backend normaliza para JPEG 480px; tipos jpeg/png/webp, limite ~5 MiB. */
-  uploadFotoPerfil: (pacienteId, file) => {
-    const fd = new FormData();
-    fd.append('file', file);
-    return requestForm(`/api/v1/pacientes/${pacienteId}/foto-perfil`, { method: 'POST', body: fd });
-  },
-  removeFotoPerfil: (pacienteId) =>
-    requestDelete(`/api/v1/pacientes/${pacienteId}/foto-perfil`),
+  /** Multipart com o campo `file` (o backend normaliza para JPEG). */
+  uploadFotoPerfil: (pacienteId, arquivo) =>
+    requestForm(`/api/v1/pacientes/${pacienteId}/foto-perfil`, {
+      method: 'POST',
+      body: formComArquivo(arquivo),
+    }),
+  removeFotoPerfil: (pacienteId) => requestDelete(`/api/v1/pacientes/${pacienteId}/foto-perfil`),
   /**
-   * GET foto de perfil com os mesmos headers que o restante da API (jwt + X-Org-Id).
-   * @param {string} pacienteId UUID
-   * @param {string} [fotoPerfilUrlHint] path (/api/v1/.../foto-perfil?v=…) ou URL absoluta do DTO
+   * Foto de perfil como blob. A dica pode ser um caminho (`/api/...`) ou uma URL absoluta; sem dica
+   * usa a rota padrão da foto.
    */
   getFotoPerfilBlob: (pacienteId, fotoPerfilUrlHint) => {
-    const hint = typeof fotoPerfilUrlHint === 'string' ? fotoPerfilUrlHint.trim() : '';
-    let path;
-    if (hint.startsWith('http://') || hint.startsWith('https://')) {
-      path = hint;
-    } else if (hint.startsWith('/')) {
-      path = hint;
-    } else {
-      path = `/api/v1/pacientes/${pacienteId}/foto-perfil`;
-    }
-    return requestBlob(path, { needsOrg: true });
+    const dica = typeof fotoPerfilUrlHint === 'string' ? fotoPerfilUrlHint.trim() : '';
+    const usaDica = /^(https?:\/\/|\/)/.test(dica);
+    const caminho = usaDica ? dica : `/api/v1/pacientes/${pacienteId}/foto-perfil`;
+    return requestBlob(caminho, { needsOrg: true });
   },
-  /** Body: `{ senha, motivo? }` */
-  inativar: (id, data) =>
-    request(`/api/v1/pacientes/${encodeURIComponent(String(id))}/inativar`, {
-      method: 'POST',
-      body: JSON.stringify(data ?? {}),
-    }),
-  /** Body: `{ senha }` */
-  reativar: (id, data) =>
-    request(`/api/v1/pacientes/${encodeURIComponent(String(id))}/reativar`, {
-      method: 'POST',
-      body: JSON.stringify(data ?? {}),
-    }),
-  /**
-   * Registra (bloqueante) o download da Ficha Clínica em PDF na auditoria.
-   * Sem corpo — roleUserId é inferido pelo backend via JWT. Deve ser chamada e
-   * ter sucesso ANTES de gerar o PDF no frontend (ver `generateFichaPacientePdf`).
-   */
+  /** Corpo: `{ senha, motivo? }`. */
+  inativar: (id, dados) =>
+    request(`/api/v1/pacientes/${idNaUrl(id)}/inativar`, enviar('POST', dados ?? {})),
+  /** Corpo: `{ senha }`. */
+  reativar: (id, dados) =>
+    request(`/api/v1/pacientes/${idNaUrl(id)}/reativar`, enviar('POST', dados ?? {})),
+  /** Registra no servidor que a ficha vai ser baixada (chamar antes de gerar o PDF). */
   registrarDownloadFicha: (id) =>
-    request(`/api/v1/pacientes/${encodeURIComponent(String(id))}/registrar-download-ficha`, {
-      method: 'POST',
-    }),
-  /** Documentos assinados do paciente (termos, etc.) — para a Ficha Clínica em PDF. */
-  getDocumentosAssinados: (id) =>
-    request(`/api/v1/pacientes/${encodeURIComponent(String(id))}/documentos-assinados`),
-  /** Pacientes inativos — mesma forma que `list`. */
-  listInativos: async (opts = {}) => {
-    const params = new URLSearchParams();
-    params.set('page', String(opts.page != null ? opts.page : 0));
-    params.set('size', String(opts.size != null ? opts.size : 20));
-    const raw = await request(`/api/v1/pacientes/inativos?${params.toString()}`);
-    return normalizePacientesPage(raw);
-  },
-  /** Alias para listInativos */
+    request(`/api/v1/pacientes/${idNaUrl(id)}/registrar-download-ficha`, { method: 'POST' }),
+  /** Documentos assinados do paciente. */
+  getDocumentosAssinados: (id) => request(`/api/v1/pacientes/${idNaUrl(id)}/documentos-assinados`),
+  /** Pacientes inativos, no mesmo formato de `list`. */
+  listInativos: async (opts = {}) =>
+    normalizePacientesPage(await request(`/api/v1/pacientes/inativos?${consultaInativos(opts)}`)),
   inativos: (opts) => pacientesApi.listInativos(opts),
 };
 
@@ -936,7 +910,6 @@ export const pacienteAlertasManuaisApi = {
     ),
 };
 
-
 // ── Notas do paciente ──────────────────────────────────────
 
 export const notasApi = {
@@ -947,11 +920,10 @@ export const notasApi = {
   remove: (id) => request(`/api/v1/notas-paciente/${id}`, { method: 'DELETE' }),
 };
 
+/** Permissões do usuário; `options` repassa needsOrg e opções de fetch (ex.: signal). */
 export const permissoesApi = {
-  // options repassa needsOrg e opções de fetch (ex.: signal para cancelar).
   list: (options = {}) => request('/api/v1/permissoes', options),
 };
-
 // ── Equipe / usuários ──────────────────────────────────────
 
 const enviaJson = (method, data) => ({ method, body: JSON.stringify(data) });
@@ -983,24 +955,22 @@ export const catalogosApi = {
   ativar: (id) => request(`/api/v1/catalogos/${id}/ativar`, { method: 'PATCH' }),
 };
 
+/** Catálogo de procedimentos filtrado por tipo (ex.: `PROC`). */
 export const catalogoApi = {
   listar: (tipoCodigo) => {
-    const qs = tipoCodigo ? `?tipoCodigo=${encodeURIComponent(tipoCodigo)}` : '';
-    return request(`/api/v1/catalogos/procedimentos${qs}`);
+    const filtro = tipoCodigo ? `?tipoCodigo=${encodeURIComponent(String(tipoCodigo))}` : '';
+    return request(`/api/v1/catalogos/procedimentos${filtro}`);
   },
 };
 
+/** Procedimentos que a clínica oferece (vínculo clínica x catálogo). */
 export const clinicaProcedimentoApi = {
   listar: () => request('/api/v1/clinica/procedimentos'),
   vincular: (catalogoProcedimentoId) =>
-    request('/api/v1/clinica/procedimentos', {
-      method: 'POST',
-      body: JSON.stringify({ catalogoProcedimentoId }),
-    }),
-  desvincular: (vinculoId) =>
-    request(`/api/v1/clinica/procedimentos/${vinculoId}`, { method: 'DELETE' }),
+    request('/api/v1/clinica/procedimentos', enviar('POST', { catalogoProcedimentoId })),
+  desvincular: (catalogoProcedimentoId) =>
+    request(`/api/v1/clinica/procedimentos/${catalogoProcedimentoId}`, { method: 'DELETE' }),
 };
-
 /**
  * Orientações pós-procedimento gravadas (leitura) + template por nome. F5b: a escrita das orientações é por item da
  * consulta (`atendimentosApi.alterarItem` com `orientacoes`); o encerrar grava no procedimento. GET template JSON
@@ -1013,129 +983,79 @@ export const orientacoesApi = {
 
 /** Perfil pessoal de quem está logado: cadastro, foto, assinatura padrão e templates de orientação. */
 export const perfilApi = {
-  // opts repassa opções de fetch (ex.: signal).
-  buscar: (opts = {}) => request('/api/v1/perfil', opts),
-  atualizar: (data) => request('/api/v1/perfil', { method: 'PUT', body: JSON.stringify(data) }),
-  uploadFoto: (arquivo) => {
-    const fd = new FormData();
-    fd.append('file', arquivo);
-    return requestForm('/api/v1/perfil/foto', { method: 'POST', body: fd });
-  },
+  // opcoes repassa opções de fetch (ex.: signal).
+  buscar: (opcoes = {}) => request('/api/v1/perfil', opcoes),
+  atualizar: (dados) => request('/api/v1/perfil', enviar('PUT', dados)),
+  uploadFoto: (arquivo) =>
+    requestForm('/api/v1/perfil/foto', { method: 'POST', body: formComArquivo(arquivo) }),
   buscarAssinatura: () => request('/api/v1/perfil/assinatura'),
   salvarAssinatura: (assinaturaPadrao) =>
-    request('/api/v1/perfil/assinatura', { method: 'PUT', body: JSON.stringify({ assinaturaPadrao }) }),
-  getOrientacoesTemplate: (procedimentoNome) => {
-    const q = encodeURIComponent(String(procedimentoNome || '').trim());
-    return request(`/api/v1/perfil/orientacoes-template?procedimentoNome=${q}`);
-  },
+    request('/api/v1/perfil/assinatura', enviar('PUT', { assinaturaPadrao })),
+  getOrientacoesTemplate: (procedimentoNome) =>
+    request(
+      `/api/v1/perfil/orientacoes-template?procedimentoNome=${encodeURIComponent(String(procedimentoNome || '').trim())}`,
+    ),
   salvarOrientacoesTemplate: (procedimentoNome, itens) =>
-    request('/api/v1/perfil/orientacoes-template', {
-      method: 'PUT',
-      body: JSON.stringify({
+    request(
+      '/api/v1/perfil/orientacoes-template',
+      enviar('PUT', {
         procedimentoNome: String(procedimentoNome || '').trim(),
         itens: Array.isArray(itens) ? itens : [],
       }),
-    }),
+    ),
 };
 
 // ── Agenda ─────────────────────────────────────────────────
 
+const FORCAR = '?forcar=true';
+const querForcar = (opts) => (opts.forcar ? FORCAR : '');
+
 export const agendasApi = {
   get: (id) => request(`/api/v1/agendas/${id}`),
   byDate: (date) => request(`/api/v1/agendas/by-date?date=${date}`),
+  /**
+   * Agenda do período. Opções: `profissionalRoleUserId` (filtra o profissional), `excluirCancelado`
+   * (true: o servidor não devolve cancelados; só vai na query quando verdadeiro) e `signal`.
+   */
   byRange: (start, end, opts = {}) => {
     let url = `/api/v1/agendas/by-range?start=${start}&end=${end}`;
     if (opts?.profissionalRoleUserId) {
       url += `&profissionalRoleUserId=${encodeURIComponent(String(opts.profissionalRoleUserId).trim())}`;
     }
-    if (opts?.excluirCancelado) {
-      url += `&excluirCancelado=true`;
-    }
-    return request(url, { signal: opts.signal });
+    if (opts?.excluirCancelado) url += '&excluirCancelado=true';
+    return request(url, { signal: opts?.signal });
   },
+  /** Ocupações do período para um profissional. */
   ocupacoes: (start, end, profissionalRoleUserId) =>
-    request(`/api/v1/agendas/ocupacoes?start=${start}&end=${end}&profissionalRoleUserId=${encodeURIComponent(String(profissionalRoleUserId).trim())}`),
+    request(
+      `/api/v1/agendas/ocupacoes?start=${start}&end=${end}&profissionalRoleUserId=${encodeURIComponent(String(profissionalRoleUserId))}`,
+    ),
   byProfissional: (roleUserId, date) =>
     request(`/api/v1/agendas/by-profissional?roleUserId=${roleUserId}&date=${date}`),
-  create: (data, opts = {}) => {
-    const qs = opts.forcar ? '?forcar=true' : '';
-    return request(`/api/v1/agendas${qs}`, { method: 'POST', body: JSON.stringify(data) });
-  },
-  /**
-   * Bloqueia período cancelando conflitos na mesma transação (N-cancel).
-   * @returns {Promise<{ bloqueio: object, quantidadeCancelada: number, idsCancelados: string[] }>}
-   */
-  bloquearPeriodo: (data, opts = {}) => {
-    const qs = opts.forcar ? '?forcar=true' : '';
-    return request(`/api/v1/agendas/bloquear-periodo${qs}`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  },
-  update: (id, data, opts = {}) => {
-    const qs = opts.forcar ? '?forcar=true' : '';
-    return request(`/api/v1/agendas/${id}${qs}`, { method: 'PUT', body: JSON.stringify(data) });
-  },
-  /**
-   * Cancela um slot da agenda com motivo (Onda 4).
-   * @param {string} id UUID da agenda
-   * @param {{ motivoCancelamentoId: string, motivoCancelamentoTexto?: string }} payload
-   */
-  cancelar: (id, payload) =>
-    request(`/api/v1/agendas/${id}/cancelar`, {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    }),
-
-  /**
-   * Atualiza status do slot (confirmado | realizado).
-   * @param {string} id UUID do slot
-   * @param {'confirmado'|'realizado'} codigo
-   * @param {{ horaInicio?: string, horaFim?: string }} [payload]
-   */
+  create: (dados, opts = {}) => request(`/api/v1/agendas${querForcar(opts)}`, enviar('POST', dados)),
+  /** Bloqueia o período cancelando os conflitos na mesma transação. */
+  bloquearPeriodo: (dados, opts = {}) =>
+    request(`/api/v1/agendas/bloquear-periodo${querForcar(opts)}`, enviar('POST', dados)),
+  update: (id, dados, opts = {}) =>
+    request(`/api/v1/agendas/${id}${querForcar(opts)}`, enviar('PUT', dados)),
+  /** Cancela o slot; corpo `{ motivoCancelamentoId, motivoCancelamentoTexto? }`. */
+  cancelar: (id, payload) => request(`/api/v1/agendas/${id}/cancelar`, enviar('PATCH', payload)),
+  /** Status do slot (`confirmado` | `realizado`); `payload` pode levar horaInicio e horaFim. */
   atualizarStatus: (id, codigo, payload = {}) =>
-    request(`/api/v1/agendas/${id}/status`, {
+    request(`/api/v1/agendas/${id}/status`, enviar('PATCH', { codigo, ...payload })),
+  /** Troca o profissional responsável pelo slot. */
+  trocarProfissional: (id, dados, opts = {}) =>
+    request(`/api/v1/agendas/${id}/profissional${querForcar(opts)}`, enviar('PATCH', dados)),
+  /** Move o agendamento e marca o original como reagendado. */
+  reagendar: (id, payload, opts = {}) =>
+    request(`/api/v1/agendas/${id}/reagendar${querForcar(opts)}`, enviar('POST', payload)),
+  /** Adianta o início do slot para uma hora (HH:MM) do mesmo dia. */
+  adiantar: (id, novaHoraInicio) => {
+    const hora = encodeURIComponent(String(novaHoraInicio || '').trim());
+    return request(`/api/v1/agendas/${encodeURIComponent(String(id))}/adiantar?novaHoraInicio=${hora}`, {
       method: 'PATCH',
-      body: JSON.stringify({ codigo, ...payload }),
-    }),
-
-  /**
-   * Substitui o profissional titular do agendamento com registro de auditoria e notificação.
-   * @param {string} id UUID da agenda
-   * @param {{ novoProfissionalRoleUserId: string, motivo: string }} payload
-   * @param {{ forcar?: boolean }} [opts]
-   */
-  trocarProfissional: (id, payload, opts = {}) => {
-    const qs = opts?.forcar ? '?forcar=true' : '';
-    return request(`/api/v1/agendas/${id}/profissional${qs}`, {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
     });
   },
-
-  /**
-   * Reagenda um slot (V30): move o agendamento e marca o original como reagendado.
-   * @param {string} id UUID do slot original
-   * @param {{ novaData: string, novaHoraInicio: string, novaHoraFim: string, observacao?: string }} payload
-   */
-  reagendar: (id, payload, opts = {}) => {
-    const qs = opts.forcar ? '?forcar=true' : '';
-    return request(`/api/v1/agendas/${id}/reagendar${qs}`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  /**
-   * Adianta início do slot para nova hora no mesmo dia (PATCH).
-   * @param {string} id UUID da agenda
-   * @param {string} novaHoraInicio HH:MM (local)
-   */
-  adiantar: (id, novaHoraInicio) =>
-    request(
-      `/api/v1/agendas/${encodeURIComponent(String(id))}/adiantar?novaHoraInicio=${encodeURIComponent(String(novaHoraInicio || '').trim())}`,
-      { method: 'PATCH' },
-    ),
 };
 
 function buildDisponibilidadeQuery(params) {
@@ -1208,26 +1128,23 @@ export const confirmacaoPublicaApi = {
 
 export const procedimentosApi = {
   byPaciente: (pid) => request(`/api/v1/procedimentos/paciente/${pid}`),
-  create: (data) => request('/api/v1/procedimentos', { method: 'POST', body: JSON.stringify(data) }),
-  iniciar: (data) => request('/api/v1/procedimentos/iniciar', { method: 'POST', body: JSON.stringify(data) }),
-  iniciarLote: (dtos) => request('/api/v1/procedimentos/lote', { method: 'POST', body: JSON.stringify(dtos) }),
-  registrarManual: (pacienteId, data) =>
-    request(`/api/v1/procedimentos/paciente/${pacienteId}/manual`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
+  create: (dados) => request('/api/v1/procedimentos', enviar('POST', dados)),
+  iniciar: (dados) => request('/api/v1/procedimentos/iniciar', enviar('POST', dados)),
+  /** Inicia vários procedimentos de uma vez. */
+  iniciarLote: (dados) => request('/api/v1/procedimentos/lote', enviar('POST', dados)),
+  registrarManual: (pacienteId, dados) =>
+    request(`/api/v1/procedimentos/paciente/${pacienteId}/manual`, enviar('POST', dados)),
   patchStatus: (id, statusId) =>
     request(`/api/v1/procedimentos/${id}/status?statusId=${encodeURIComponent(statusId)}`, {
       method: 'PATCH',
     }),
   finalizar: (id) => request(`/api/v1/procedimentos/${id}/finalizar`, { method: 'PATCH' }),
   deletar: (id) => request(`/api/v1/procedimentos/${id}`, { method: 'DELETE' }),
-
   atualizarObservacao: (id, observacao) =>
-    request(`/api/v1/procedimentos/${id}/observacao`, {
-      method: 'PATCH',
-      body: JSON.stringify({ observacao: String(observacao ?? '').trim() }),
-    }),
+    request(
+      `/api/v1/procedimentos/${id}/observacao`,
+      enviar('PATCH', { observacao: String(observacao ?? '').trim() }),
+    ),
 };
 
 // ── Consulta (atendimento) ─────────────────────────────────
@@ -1331,21 +1248,15 @@ export const atendimentosApi = {
     }),
 };
 
-export const criarRelatoAcompanhamento = (dados) =>
-  request('/api/relatos-acompanhamento', { method: 'POST', body: JSON.stringify(dados) });
+// ── Relatos de acompanhamento (rota fora de /v1) ──────────────
 
-export const buscarRelatoPorSessao = (procedimentoFeitoId) =>
-  request(`/api/relatos-acompanhamento/procedimento/${procedimentoFeitoId}`);
+const RELATOS = '/api/relatos-acompanhamento';
 
-export const listarRelatosPorPaciente = (pacienteId) =>
-  request(`/api/relatos-acompanhamento/paciente/${pacienteId}`);
-
-export const atualizarRelatoAcompanhamento = (relatoAcompanhamentoId, dados) =>
-  request(`/api/relatos-acompanhamento/${relatoAcompanhamentoId}`, {
-    method: 'PUT',
-    body: JSON.stringify(dados),
-  });
-
+export const criarRelatoAcompanhamento = (dados) => request(RELATOS, enviar('POST', dados));
+export const atualizarRelatoAcompanhamento = (id, dados) =>
+  request(`${RELATOS}/${id}`, enviar('PUT', dados));
+export const buscarRelatoPorSessao = (sessaoId) => request(`${RELATOS}/procedimento/${sessaoId}`);
+export const listarRelatosPorPaciente = (pacienteId) => request(`${RELATOS}/paciente/${pacienteId}`);
 // ── Mapas de Aplicação ─────────────────────────────────────
 
 export const mapasApi = {
@@ -1434,81 +1345,54 @@ export const ufApi = {
 export const anamneseApi = {
   listarFichas: () => request('/api/v1/anamnese/fichas'),
   listCategorias: () => request('/api/v1/anamnese/categorias'),
-  createCategoria: (data) =>
-    request('/api/v1/anamnese/categorias', { method: 'POST', body: JSON.stringify(data) }),
+  createCategoria: (dados) => request('/api/v1/anamnese/categorias', enviar('POST', dados)),
   updateCategoria: (id, { nome, sexoAplicavel }) =>
-    request(`/api/v1/anamnese/categorias/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify({ nome, sexoAplicavel: sexoAplicavel || null }),
-    }),
-  deleteCategoria: (id) =>
-    request(`/api/v1/anamnese/categorias/${id}`, { method: 'DELETE' }),
+    request(
+      `/api/v1/anamnese/categorias/${id}`,
+      enviar('PUT', { nome, sexoAplicavel: sexoAplicavel || null }),
+    ),
+  deleteCategoria: (id) => request(`/api/v1/anamnese/categorias/${id}`, { method: 'DELETE' }),
 
-  listHabitos: (catId) =>
-    request(`/api/v1/anamnese/habitos?categoriaId=${catId}`),
+  listHabitos: (categoriaId) => request(`/api/v1/anamnese/habitos?categoriaId=${categoriaId}`),
+  /** Hábitos de todas as categorias; categoria que falha conta como vazia. */
   listAllHabitos: async () => {
-    const cats = await request('/api/v1/anamnese/categorias');
-    if (!Array.isArray(cats) || cats.length === 0) return [];
-    const results = await Promise.all(
-      cats.map((c) =>
-        request(`/api/v1/anamnese/habitos?categoriaId=${c.id}`).catch(() => [])
-      )
+    const categorias = await request('/api/v1/anamnese/categorias');
+    if (!Array.isArray(categorias) || categorias.length === 0) return [];
+    const porCategoria = await Promise.all(
+      categorias.map((c) => request(`/api/v1/anamnese/habitos?categoriaId=${c.id}`).catch(() => [])),
     );
-    return results.flat();
+    return porCategoria.flat();
   },
-  /** Inclui `prioridade` ('NORMAL' | 'ALERTA'); padrão NORMAL se omitido. */
-  createHabito: (data) =>
-    request('/api/v1/anamnese/habitos', {
-      method: 'POST',
-      body: JSON.stringify({ prioridade: 'NORMAL', ...data }),
-    }),
-  /** Body: categoriaId, tipoRespostaId, descricao, prioridade; opcional alternativas (sync quando enviado). */
-  updateHabito: (id, body) =>
-    request(`/api/v1/anamnese/habitos/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify({ prioridade: 'NORMAL', ...body }),
-    }),
-  deleteHabito: (id) =>
-    request(`/api/v1/anamnese/habitos/${id}`, { method: 'DELETE' }),
+  /** `prioridade` ('NORMAL' | 'ALERTA') vale NORMAL se não vier. */
+  createHabito: (dados) =>
+    request('/api/v1/anamnese/habitos', enviar('POST', { prioridade: 'NORMAL', ...dados })),
+  updateHabito: (id, dados) =>
+    request(`/api/v1/anamnese/habitos/${id}`, enviar('PUT', { prioridade: 'NORMAL', ...dados })),
+  deleteHabito: (id) => request(`/api/v1/anamnese/habitos/${id}`, { method: 'DELETE' }),
   reordenarAlternativas: (habitoId, ordens) =>
-    request(`/api/v1/anamnese/habitos/${habitoId}/alternativas/reordenar`, {
-      method: 'PATCH',
-      body: JSON.stringify(ordens),
-    }),
-
-  addAlternativas: (habitoId, data) =>
-    request(`/api/v1/anamnese/habitos/${habitoId}/alternativas`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
+    request(`/api/v1/anamnese/habitos/${habitoId}/alternativas/reordenar`, enviar('PATCH', ordens)),
+  addAlternativas: (habitoId, dados) =>
+    request(`/api/v1/anamnese/habitos/${habitoId}/alternativas`, enviar('POST', dados)),
 
   listFichas: () => request('/api/v1/anamnese/fichas'),
   getFichaBasica: () => request('/api/v1/anamnese/fichas/basica'),
   getFicha: (id) => request(`/api/v1/anamnese/fichas/${id}`),
-  createFicha: (data) => request('/api/v1/anamnese/fichas', { method: 'POST', body: JSON.stringify(data) }),
-  updateFicha: (id, data) => request(`/api/v1/anamnese/fichas/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  createFicha: (dados) => request('/api/v1/anamnese/fichas', enviar('POST', dados)),
+  updateFicha: (id, dados) => request(`/api/v1/anamnese/fichas/${id}`, enviar('PUT', dados)),
   removeFicha: (id) => request(`/api/v1/anamnese/fichas/${id}`, { method: 'DELETE' }),
 
   salvarDocumento: (id, payload) =>
-    request(`/api/v1/anamnese/fichas/${id}/documento`, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    }),
-  duplicarFicha: (id) =>
-    request(`/api/v1/anamnese/fichas/${id}/duplicar`, { method: 'POST' }),
+    request(`/api/v1/anamnese/fichas/${id}/documento`, enviar('PUT', payload)),
+  duplicarFicha: (id) => request(`/api/v1/anamnese/fichas/${id}/duplicar`, { method: 'POST' }),
   destacarPergunta: (fichaId, perguntaId) =>
-    request(`/api/v1/anamnese/fichas/${fichaId}/perguntas/${perguntaId}/destacar`, {
-      method: 'POST',
-    }),
+    request(`/api/v1/anamnese/fichas/${fichaId}/perguntas/${perguntaId}/destacar`, { method: 'POST' }),
   listStarters: () => request('/api/v1/anamnese/starters'),
   getStarterDocumento: (codigo) =>
     request(`/api/v1/anamnese/fichas/starters/${encodeURIComponent(codigo)}/documento`, {
       needsOrg: false,
     }),
   fromStarter: (codigo) =>
-    request(`/api/v1/anamnese/fichas/from-starter/${encodeURIComponent(codigo)}`, {
-      method: 'POST',
-    }),
+    request(`/api/v1/anamnese/fichas/from-starter/${encodeURIComponent(codigo)}`, { method: 'POST' }),
   getGravada: (pacienteId, preenchimentoId) =>
     request(`/api/v1/anamnese/paciente/${pacienteId}/${preenchimentoId}/gravada`),
   getDocumento: (pacienteId, preenchimentoId) =>
@@ -1520,23 +1404,18 @@ export const anamneseApi = {
 
   listPaciente: (pid) => request(`/api/v1/anamnese/paciente/${pid}`),
   getPaciente: (pid, aid) => request(`/api/v1/anamnese/paciente/${pid}/${aid}`),
-  createPaciente: (pid, roleId, data) =>
-    request(`/api/v1/anamnese/paciente/${pid}?roleUserId=${roleId}`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
+  createPaciente: (pid, roleId, dados) =>
+    request(`/api/v1/anamnese/paciente/${pid}?roleUserId=${roleId}`, enviar('POST', dados)),
+  /** Edita uma anamnese já preenchida do paciente. */
+  editPaciente: (pid, aid, roleId, dados) =>
+    request(`/api/v1/anamnese/paciente/${pid}/${aid}?roleUserId=${roleId}`, enviar('PUT', dados)),
   atualizarObservacoesAnamnese: (pacienteId, preenchimentoId, observacoes) =>
-    request(`/api/v1/anamnese/paciente/${pacienteId}/${preenchimentoId}/observacoes`, {
-      method: 'PATCH',
-      body: JSON.stringify({ observacoes }),
-    }),
+    request(
+      `/api/v1/anamnese/paciente/${pacienteId}/${preenchimentoId}/observacoes`,
+      enviar('PATCH', { observacoes }),
+    ),
   finalizarPaciente: (pid, aid) =>
     request(`/api/v1/anamnese/paciente/${pid}/${aid}/finalizar`, { method: 'PATCH' }),
-  editPaciente: (pid, aid, roleId, data) =>
-    request(`/api/v1/anamnese/paciente/${pid}/${aid}?roleUserId=${roleId}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    }),
 };
 
 export const anamneseEnvioApi = {
@@ -1550,17 +1429,11 @@ export const anamneseEnvioApi = {
     request(`/api/v1/anamnese/envios/${envioId}/cancelar`, { method: 'POST' }),
 };
 
-  // 🟨🟨 Configurações de Acesso Público 🟨🟨
-  export const acessoPublicoApi = {
-    buscar: () => request('/api/v1/configuracoes/acesso-publico'),
-    atualizar: (payload) =>
-      request('/api/v1/configuracoes/acesso-publico', {
-        method: 'PUT',
-        body: JSON.stringify(payload),
-      }),
-  };
-
-  // 🟨🟨 Termos (LGPD e Outros) 🟨🟨─────────────────────────────────────────────
+/** Configuração do acesso público da clínica. */
+export const acessoPublicoApi = {
+  buscar: () => request('/api/v1/configuracoes/acesso-publico'),
+  atualizar: (dados) => request('/api/v1/configuracoes/acesso-publico', enviar('PUT', dados)),
+};
 export const termosApi = {
   list: () => request('/api/v1/termos'),
   create: (data) => request('/api/v1/termos', { method: 'POST', body: JSON.stringify(data) }),
@@ -1652,17 +1525,11 @@ export const organizacaoApi = {
     }),
 };
 
-// ── Clinica ────────────────────────────────────────────────
+/** Cadastro da clínica atual. */
 export const clinicaApi = {
   buscar: () => request('/api/v1/clinica'),
-  atualizar: (payload) =>
-    request('/api/v1/clinica', {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    }),
+  atualizar: (dados) => request('/api/v1/clinica', enviar('PUT', dados)),
 };
-
-
 // ── Configurações da Clínica ──────
 export const configuracoesClinicaApi = {
   /**
@@ -1811,52 +1678,36 @@ export const notificacoesApi = {
 };
 
 // ── Disponibilidade do Profissional ───────────────────────
-export const disponibilidadeApi = {
-  /**
-   * @param {string} roleUserId
-   * @returns {Promise<Array<{id?: string, diaSemana: number, horaInicio: string, horaFim: string, ativo: boolean}>>}
-   */
-  buscar: (roleUserId, opts = {}) =>
-    request(`/api/v1/equipe/${encodeURIComponent(roleUserId)}/disponibilidade`, opts),
+const caminhoDisponibilidade = (roleUserId) =>
+  `/api/v1/equipe/${encodeURIComponent(String(roleUserId))}/disponibilidade`;
 
+export const disponibilidadeApi = {
+  /** `opcoes` repassa needsOrg e opções de fetch (ex.: signal). */
+  buscar: (roleUserId, opcoes) => request(caminhoDisponibilidade(roleUserId), opcoes),
   /**
-   * Replace-all de intervalos por profissional (suporta lista ou envelope { seguirHorarioClinica, turnos }).
-   * @param {string} roleUserId
-   * @param {Array|object} payload
+   * `turnos` pode ser a lista de turnos (então segue o horário próprio, `seguirHorarioClinica: false`)
+   * ou o objeto `{ seguirHorarioClinica, turnos }`, enviado como está.
    */
-  atualizar: (roleUserId, payload) => {
-    const body = Array.isArray(payload)
-      ? { seguirHorarioClinica: false, turnos: payload }
-      : payload;
-    return request(`/api/v1/equipe/${encodeURIComponent(roleUserId)}/disponibilidade`, {
-      method: 'PUT',
-      body: JSON.stringify(body),
-    });
+  atualizar: (roleUserId, turnos) => {
+    const corpo = Array.isArray(turnos) ? { seguirHorarioClinica: false, turnos } : turnos;
+    return request(caminhoDisponibilidade(roleUserId), enviar('PUT', corpo));
   },
 };
 
 // ── Auditoria ──────────────────────────────────────────────
 export const auditoriaApi = {
+  /** Lista paginada; vão na query `page`, `size`, `roleUserId` e `search`, nessa ordem. */
   list: (opts = {}) => {
     const params = new URLSearchParams();
     if (opts.page != null) params.set('page', String(opts.page));
     if (opts.size != null) params.set('size', String(opts.size));
-    if (opts.roleUserId) params.set('roleUserId', opts.roleUserId);
-    if (opts.search) params.set('search', opts.search);
-    if (opts.suspeito !== undefined) params.set('suspeito', String(opts.suspeito));
+    if (opts.roleUserId) params.set('roleUserId', String(opts.roleUserId));
+    if (opts.search) params.set('search', String(opts.search));
     const qs = params.toString();
     return request(`/api/v1/auditoria${qs ? `?${qs}` : ''}`);
   },
-  /**
-   * Registra (bloqueante) a exportação do relatório de auditoria em PDF.
-   * Deve ser chamada e ter sucesso ANTES de gerar o PDF no frontend.
-   */
-  registrarExportacao: () =>
-    request('/api/v1/auditoria/registrar-exportacao', {
-      method: 'POST',
-    }),
+  registrarExportacao: () => request('/api/v1/auditoria/registrar-exportacao', { method: 'POST' }),
 };
-
 // ── Perfil Clínico do Paciente ─────────────────────────────
 /**
  * Perfil clínico persistente do paciente (alergias, medicamentos, antecedentes).

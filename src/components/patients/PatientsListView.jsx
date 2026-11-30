@@ -31,7 +31,7 @@ import { PatientFiltersPopover } from './PatientFiltersPopover.jsx';
 import { PatientActiveFilterChips } from './PatientActiveFilterChips.jsx';
 import { getConsultaEmAndamento, getRailCardActions } from '../../utils/agendaCardActions.js';
 import { linhasDoCard, loteDasLinhas } from '../../utils/loteAgendasDoPaciente.js';
-import { AgendaRailCardActions } from '../agenda/AgendaRailCardActions.jsx';
+import { usePapel } from '../../hooks/usePapel.js';
 import { agendaEnterClass } from '../agenda/agendaEnterClasses.js';
 import {
   countActivePatientFilters,
@@ -42,7 +42,7 @@ import {
   deactivateFilterByKpiCardId,
 } from './patientListFilters.js';
 import { PatientListPagination } from './PatientListPagination.jsx';
-import { usePapel } from '../../hooks/usePapel';
+import { AgendaRailCardActions } from '../agenda/AgendaRailCardActions.jsx';
 import { anamneseApi, procedimentosApi } from '../../services/api';
 import { usePlanosPaciente } from '../planos/usePlanosPaciente.js';
 import { useAlertasClinicos } from '../../hooks/useAlertasClinicos.js';
@@ -89,7 +89,6 @@ const SORT_OPTIONS = [
   { value: 'visita-asc', label: 'Última visita (antiga)' },
   { value: 'birthday-asc', label: 'Aniversário (mais próximo)' },
 ];
-
 function applyQuickFilter(items, filter) {
   return applyPatientQuickFilter(items, filter);
 }
@@ -99,18 +98,21 @@ function applyQuickFilter(items, filter) {
  * B-42 F2: `linhas` = as agendas do card clicado; o lote leva só elas (nunca o dia inteiro).
  */
 function buildAgendaSlotOptions(slot, linhas) {
+  const { tipoProcedimentoCodigo, procedimentoFeitoOrigemId } = slot;
+  const doCard = Array.isArray(linhas) && linhas.length > 0 ? linhas : [slot];
+  const ehRetorno = String(tipoProcedimentoCodigo ?? '').toLowerCase() === 'retorno';
   return {
+    fromAgendaSlot: true,
     agendaId: slot.agendaId,
     data: slot.data,
-    horaInicio: slot.horaInicio,
-    fromAgendaSlot: true,
-    procedimentoNome: slot.procedimentoNome,
+    horaInicio: slot?.horaInicio,
+    procedimentoNome: slot?.procedimentoNome,
     catalogoProcedimentoSaudeId: slot.catalogoProcedimentoSaudeId,
+    tipoProcedimentoCodigo,
+    procedimentoFeitoOrigemId,
     planejamentoItemId: slot.planejamentoItemId ?? null,
-    tipoProcedimentoCodigo: slot.tipoProcedimentoCodigo,
-    procedimentoFeitoOrigemId: slot.procedimentoFeitoOrigemId,
-    isAgendaRetorno: String(slot.tipoProcedimentoCodigo || '').toLowerCase() === 'retorno',
-    lote: loteDasLinhas(Array.isArray(linhas) && linhas.length > 0 ? linhas : [slot]),
+    isAgendaRetorno: ehRetorno,
+    lote: loteDasLinhas(doCard),
   };
 }
 
@@ -522,8 +524,8 @@ export function PatientPreviewPanel({
   onVoltarConsulta,
   previewAnamneseLoading = false,
   captureProfileNavSnapshot,
+  previewAgendaSlot = null,
   agendaSchedule,
-  previewAgendaSlot,
   entradasHoje,
   onSolicitarAnamnese,
   onSlotCancelar,
@@ -565,13 +567,16 @@ export function PatientPreviewPanel({
   );
 
   const goToPacienteProntuario = () => {
-    if (!canSeeProntuario) return;
+    if (!canSeeProntuario) {
+      return;
+    }
     if (selectedPatient?.cpf) captureProfileNavSnapshot?.(selectedPatient.cpf);
     irPara(caminhos.paciente(selectedPatient.id, 'prontuario'));
   };
-
   const handleIniciarAtendimentoClick = () => {
-    if (!canStartAnamnese || previewAnamneseLoading || typeof onStartAttendance !== 'function') return;
+    if (!canStartAnamnese) {
+      return;
+    }
     onStartAttendance(selectedPatient, previewAgendaSlot ? opcoesDoSlotDaPrevia() : {});
   };
 
@@ -659,7 +664,7 @@ export function PatientPreviewPanel({
       <NotasDrawerBlock patient={selectedPatient} />
 
       <div className="grid grid-cols-2 gap-2">
-        {canStartAnamnese && (
+        {canStartAnamnese ? (
           <button
             type="button"
             onClick={handleIniciarAtendimentoClick}
@@ -674,7 +679,7 @@ export function PatientPreviewPanel({
             )}
             <span className="truncate">Iniciar Atendimento</span>
           </button>
-        )}
+        ) : null}
 
         <button
           type="button"
@@ -692,9 +697,9 @@ export function PatientPreviewPanel({
         </button>
       </div>
 
-      {previewAgendaSlot && !isNivel1 ? (
-        <div className="flex flex-col gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4">
-          <h4 className="text-[13px] font-bold text-[#0f172a]">Agendamento de Hoje</h4>
+      {previewAgendaSlot && !isNivel1 && (
+        <div className="flex flex-col gap-2">
+          <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-700">Agendamento de Hoje</h4>
           <AgendaRailCardActions
             appointment={previewAgendaSlot}
             actions={getRailCardActions(
@@ -702,37 +707,37 @@ export function PatientPreviewPanel({
               canStartAnamnese,
               Boolean(canDeleteAgenda && onSlotCancelar),
               getConsultaEmAndamento([previewAgendaSlot], roleUserId),
-              {
-                isTitular:
-                  !roleUserId ||
-                  !previewAgendaSlot?.profissionalRoleUserId ||
-                  String(previewAgendaSlot.profissionalRoleUserId) === String(roleUserId),
-              },
+              { isTitular: !previewAgendaSlot.profissionalRoleUserId || previewAgendaSlot.profissionalRoleUserId === roleUserId },
             )}
             compact={false}
             onVoltarConsulta={onVoltarConsulta}
-            onConfirmar={() => agendaSchedule?.handleAtualizarStatus(previewAgendaSlot.agendaId, 'confirmado')}
+            onConfirmar={() => agendaSchedule?.handleAtualizarStatus?.(previewAgendaSlot.agendaId, 'confirmado')}
             onIniciarAtendimento={() => onStartAttendance?.(selectedPatient, opcoesDoSlotDaPrevia())}
-            onWhatsApp={() => agendaSchedule?.handleEnviarWhatsApp(previewAgendaSlot.agendaId)}
+            onWhatsApp={() => agendaSchedule?.handleEnviarWhatsApp?.(previewAgendaSlot.agendaId)}
             onEnviarAnamnese={() => onSolicitarAnamnese?.(previewAgendaSlot)}
-            onReagendar={() => agendaSchedule?.openReagendarModal(previewAgendaSlot, [previewAgendaSlot])}
-            onCancelar={canDeleteAgenda && onSlotCancelar ? () => onSlotCancelar?.(previewAgendaSlot) : null}
+            onReagendar={() =>
+              agendaSchedule?.openReagendarModal?.(
+                previewAgendaSlot,
+                linhasDoCard(entradasHoje, previewAgendaSlot.agendaId, previewAgendaSlot),
+              )
+            }
+            onCancelar={canDeleteAgenda && onSlotCancelar ? () => onSlotCancelar(previewAgendaSlot) : undefined}
             className="w-full"
           />
         </div>
-      ) : null}
+      )}
 
       <div className="min-w-0">
         <ProcedureTimelineHeading title="Linha do Tempo de Procedimentos" />
         {!canSeeProntuario ? (
-          <div className="rounded-xl border border-rose-100 bg-rose-50/50 p-4 text-center">
-            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-rose-100 text-rose-600">
-              <Shield className="h-5 w-5" />
+          <div className="mt-2 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-rose-800">
+            <Shield className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" strokeWidth={2.25} aria-hidden />
+            <div className="min-w-0">
+              <h4 className="text-[12px] font-bold">Visualização Limitada</h4>
+              <p className="mt-0.5 text-[12px] font-medium leading-snug">
+                Você não possui permissão para ver os procedimentos deste paciente.
+              </p>
             </div>
-            <h4 className="mt-2 text-sm font-bold text-slate-800">Visualização Limitada</h4>
-            <p className="mt-1 text-xs text-slate-500 max-w-[280px] mx-auto leading-relaxed">
-              Você não possui permissão para ver os procedimentos deste paciente.
-            </p>
           </div>
         ) : loadingPreviewProcedures ? (
           <ProcedureTimelineLoading message="Carregando procedimentos…" />
@@ -771,8 +776,8 @@ export function PatientPreviewPanel({
                         timeLabel={timeLabel}
                         procedureName={nomeProc}
                         professionalName={root.profissionalNome || root.profissional || '—'}
-                        profissionalAgendadoNome={root.profissionalAgendadoNome || null}
-                        motivoTrocaProfissional={root.motivoTrocaProfissional || null}
+                        profissionalAgendadoNome={root.profissionalAgendadoNome ?? null}
+                        motivoTrocaProfissional={root.motivoTrocaProfissional ?? null}
                         depth={0}
                         retornoCount={retornoCount}
                         isRetoque={Boolean(root.isRetoque)}
@@ -817,8 +822,8 @@ export function PatientPreviewPanel({
                               timeLabel={childHora}
                               procedureName={childNome}
                               professionalName={child.profissionalNome || child.profissional || '—'}
-                              profissionalAgendadoNome={child.profissionalAgendadoNome || null}
-                              motivoTrocaProfissional={child.motivoTrocaProfissional || null}
+                              profissionalAgendadoNome={child.profissionalAgendadoNome ?? null}
+                              motivoTrocaProfissional={child.motivoTrocaProfissional ?? null}
                               depth={1}
                               retornoCount={0}
                               isRetoque={Boolean(child.isRetoque)}
@@ -857,7 +862,7 @@ export function PatientPreviewPanel({
 }
 
 export function PatientsListView({
-  patients,
+  patients = [],
   patientListItems = [],
   patientListPage: _patientListPage,
   setPatientListPage,
@@ -865,16 +870,16 @@ export function PatientsListView({
   patientListMeta,
   patientListSortBy,
   setPatientListSortBy,
-  patientSearchQuery,
+  patientSearchQuery = '',
   setPatientSearchQuery,
   setSelectedPatientCpf,
   rota,
   irPara,
   getPatientInitials,
-  onCreatePatient,
+  agendaSchedule,
   onStartAttendance,
   onVoltarConsulta,
-  isRecepcionista: _isRecepcionista,
+  onCreatePatient,
   statusPlanoFilter = '',
   setStatusPlanoFilter,
   anamneseDesatualizadaFilter = false,
@@ -892,11 +897,11 @@ export function PatientsListView({
   patientQuickFilter = 'todos',
   setPatientQuickFilter,
   captureProfileNavSnapshot,
-  agendaSchedule,
+  isRecepcionista: _isRecepcionista,
   clinicaInfo = null,
   onSlotCancelar,
+
 }) {
-  const { isNivel1: _isNivel1, canCreatePacientes } = usePapel();
   const toast = useToast();
   const [anamneseEscolhaOpen, setAnamneseEscolhaOpen] = useState(false);
   const [anamneseSolicitacao, setAnamneseSolicitacao] = useState(null);
@@ -913,17 +918,19 @@ export function PatientsListView({
   const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
   const filterButtonRef = useRef(null);
   const desktopTitleId = 'patient-detail-title';
+  const { canCreatePacientes } = usePapel();
   const [previewProcedures, setPreviewProcedures] = useState([]);
-  const [previewAgendaSlot, setPreviewAgendaSlot] = useState(null);
   const [loadingPreviewProcedures, setLoadingPreviewProcedures] = useState(false);
+  /** Agendamento de hoje escolhido na tira de hoje; só vale enquanto o resumo daquele paciente está aberto. */
+  const [previewAgendaSlot, setPreviewAgendaSlot] = useState(null);
   /** Paciente cujo fetch de anamnese do preview terminou; `null` = nenhum / resetado. */
   const [previewAnamneseListOwnerId, setPreviewAnamneseListOwnerId] = useState(null);
   const [showEntrance, setShowEntrance] = useState(true);
 
   useEffect(() => {
     if (!showEntrance) return undefined;
-    const id = window.setTimeout(() => setShowEntrance(false), 1800);
-    return () => window.clearTimeout(id);
+    const timer = setTimeout(() => setShowEntrance(false), 1800);
+    return () => clearTimeout(timer);
   }, [showEntrance]);
 
   const activeFiltersCount = useMemo(
@@ -984,13 +991,13 @@ export function PatientsListView({
     ]
   );
 
-  /**
-   * `def`/`willBeActive` chegam de quem chamou activate/deactivate no mesmo evento — usar isso
-   * em vez de reler `filterCtx` evita resolver com o valor antigo (o setState do toggle ainda não
-   * foi commitado quando este callback roda). `def` null = "limpar tudo" (handleClearAll).
-   */
-  const onFilterChange = (def, willBeActive) => {
-    setActiveKpiCard(def ? resolveActiveKpiCardAfterToggle(filterCtx, def, willBeActive) : null);
+  /** Marcar/desmarcar um filtro no popover, na folha ou nos chips; o cartão de KPI ativo acompanha. */
+  const onFilterChange = (def, marcado) => {
+    if (!def) {
+      setActiveKpiCard(null);
+      return;
+    }
+    setActiveKpiCard(resolveActiveKpiCardAfterToggle(filterCtx, def, marcado));
   };
 
   const handleActivateFilter = (cardId) => {
@@ -1024,29 +1031,30 @@ export function PatientsListView({
         (previewPatientSeed && mesmoId(previewPatientSeed) ? previewPatientSeed : null))) ||
     null;
   const previewPatientId = previewPatient?.id ?? null;
-
   /* eslint-disable react-hooks/set-state-in-effect -- reset ao fechar / carregar procedimentos do preview */
   useEffect(() => {
-    if (!previewPatientId) {
-      setPreviewProcedures([]);
+    if (previewPatientId === null) {
       setLoadingPreviewProcedures(false);
+      setPreviewProcedures([]);
       return undefined;
     }
-    let cancelled = false;
-    setLoadingPreviewProcedures(true);
-    procedimentosApi
-      .byPaciente(previewPatientId)
-      .then((data) => {
-        if (!cancelled) setPreviewProcedures(Array.isArray(data) ? data : []);
-      })
-      .catch(() => {
-        if (!cancelled) setPreviewProcedures([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingPreviewProcedures(false);
-      });
+    let cancelado = false;
+    const carregar = async () => {
+      setLoadingPreviewProcedures(true);
+      let lista = [];
+      try {
+        const resposta = await procedimentosApi.byPaciente(previewPatientId);
+        if (Array.isArray(resposta)) lista = resposta;
+      } catch {
+        lista = [];
+      }
+      if (cancelado) return;
+      setPreviewProcedures(lista);
+      setLoadingPreviewProcedures(false);
+    };
+    carregar();
     return () => {
-      cancelled = true;
+      cancelado = true;
     };
   }, [previewPatientId]);
   /* eslint-enable react-hooks/set-state-in-effect */
@@ -1085,6 +1093,7 @@ export function PatientsListView({
     setSelectedPatientCpf(null);
     irParaResumo(null);
     setPreviewProcedures([]);
+    setLoadingPreviewProcedures(false);
     setPreviewAgendaSlot(null);
   };
 
@@ -1099,13 +1108,22 @@ export function PatientsListView({
     setPreviewAgendaSlot(agendaSlot);
   };
 
-  /** PulseSidebar só tem o slot cru (kpi.agendamentosHoje) — resolve o paciente completo antes de iniciar. */
+  /** Faixa de hoje: abre o resumo do paciente do agendamento clicado. */
+  const handleSelectAgendamentoHoje = (appointment) => {
+    const pool = [...(patients || []), ...(patientListItems || [])];
+    const patient = pool.find(
+      (p) => appointment?.pacienteId != null && String(p.id) === String(appointment.pacienteId),
+    );
+    if (patient) openPatientPreview(patient, { agendaSlot: appointment });
+  };
+
+  /** Início de atendimento a partir de um slot de agenda (sidebar). */
   const handleStartAttendanceFromSlot = (slot, linhas) => {
-    if (!slot?.pacienteId || typeof onStartAttendance !== 'function') return;
-    const pid = String(slot.pacienteId);
-    const fullPatient =
-      patients.find((p) => String(p.id) === pid) || patientListItems.find((p) => String(p.id) === pid);
-    if (!fullPatient) return;
+    const pool = [...(patients || []), ...(patientListItems || [])];
+    const fullPatient = pool.find(
+      (p) => slot?.pacienteId != null && String(p.id) === String(slot.pacienteId),
+    );
+    if (!fullPatient || typeof onStartAttendance !== 'function') return;
     onStartAttendance(fullPatient, buildAgendaSlotOptions(slot, linhas));
   };
 
@@ -1186,20 +1204,7 @@ export function PatientsListView({
           onActivateFilter={handleActivateFilter}
         />
 
-        <PatientsTodayStrip
-          kpi={kpi}
-          loading={kpiLoading}
-          onSelectPatient={(agendaSlot) => {
-            if (!agendaSlot?.pacienteId) return;
-            const pid = String(agendaSlot.pacienteId);
-            const fullPatient =
-              patients.find((p) => String(p.id) === pid) ||
-              patientListItems.find((p) => String(p.id) === pid);
-            if (fullPatient) {
-              openPatientPreview(fullPatient, { fromSidebar: true, agendaSlot });
-            }
-          }}
-        />
+        <PatientsTodayStrip kpi={kpi} loading={kpiLoading} onSelectPatient={handleSelectAgendamentoHoje} />
       </div>
 
       <div className="flex w-full min-w-0 flex-col gap-5 lg:flex-row lg:items-start lg:gap-5">
@@ -1383,8 +1388,9 @@ export function PatientsListView({
                     </li>
                   );
                 })
-              )}
+            )}
             </ul>
+            </div>
             </div>
             <PatientListPagination
               page={meta.number}
@@ -1394,7 +1400,7 @@ export function PatientsListView({
               last={meta.last}
               onPageChange={setPatientListPage}
             />
-          </div>
+            {/* fim da coluna da lista */}
         </div>
         {/* ─── Coluna direita: PulseSidebar (sem preview) ou drawer overlay (com preview) ─── */}
         {previewPatient ? (
@@ -1527,3 +1533,4 @@ export function PatientsListView({
     </div>
   );
 }
+

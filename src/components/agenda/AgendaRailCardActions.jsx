@@ -51,6 +51,7 @@ export function ProfissionalSubstituidoBadge({
     </span>
   );
 }
+
 /**
  * Botões do rail. Em compromisso multi-procedimento, o pai deve passar callbacks que
  * recebem o entry/group (ex.: onConfirmar={() => onConfirmar(group)}), não confiar
@@ -111,14 +112,14 @@ export function AgendaRailCardActions({
           {secondary.includes('anamnese') ? (
             <button
               type="button"
-              title="Anamnese"
-              aria-label="Enviar Anamnese"
               className={compact === true ? BTN_SECONDARY_COMPACT : BTN_SECONDARY}
               onClick={function enviarAnamneseDoTrilho() {
                 if (typeof onEnviarAnamnese === 'function') {
                   onEnviarAnamnese(appointment);
                 }
               }}
+              title="Anamnese"
+              aria-label="Enviar Anamnese"
             >
               <MessageCircle className="h-3 w-3 shrink-0" aria-hidden />
               {compact === true ? null : ['Anamnese'].join('')}

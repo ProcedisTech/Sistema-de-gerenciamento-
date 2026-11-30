@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useToast } from "../../contexts/useToast.js";
+import PrototypeIcon from "./PrototypeIcon";
 import { useEstadosCivis } from "../../hooks/useEstadosCivis.js";
 import { useAgoraDaClinica } from "../hooks/useAgoraDaClinica.js";
 import {
@@ -35,25 +36,56 @@ import {
   contarPreenchidos,
   validarConvite,
 } from "./validacaoConvite";
-import PrototypeIcon from "./PrototypeIcon";
 
-const DADOS_INICIAIS = {
-  ...Object.fromEntries(
-    ["nome", "email", "senha", "cpf", "roleId", "perfilAcessoId"].map((c) => [
-      c,
-      "",
-    ]),
-  ),
-  ...Object.fromEntries(
-    ["dataNascimento", "estadoCivilId", "cep", "logradouro", "numero"].map(
-      (c) => [c, ""],
-    ),
-  ),
-  ...Object.fromEntries(
-    ["complemento", "bairro", "cidade", "uf"].map((c) => [c, ""]),
-  ),
+const CHAVES_DO_FORM = [
+  "nome",
+  "email",
+  "senha",
+  "cpf",
+  "roleId",
+  "perfilAcessoId",
+  "dataNascimento",
+  "estadoCivilId",
+  "cep",
+  "logradouro",
+  "numero",
+  "complemento",
+  "bairro",
+  "cidade",
+  "uf",
+];
+const FORM_VAZIO = {
+  ...Object.fromEntries(CHAVES_DO_FORM.map((chave) => [chave, ""])),
   especialidades: [],
 };
+
+// Campos de texto do bloco "Informações Pessoais e de Acesso" que seguem o mesmo molde.
+// `erro` é a chave usada na validação e ao sair do campo.
+const CAMPOS_PESSOAIS = [
+  {
+    chave: "nome",
+    rotulo: "Nome Completo",
+    id: "invite-nome",
+    type: "text",
+    autoComplete: "off",
+  },
+  {
+    chave: "email",
+    rotulo: "E-mail",
+    id: "invite-email",
+    type: "email",
+    autoComplete: "off",
+  },
+  {
+    chave: "cpf",
+    rotulo: "CPF",
+    id: "invite-cpf",
+    type: "text",
+    inputMode: "numeric",
+    maxLength: 14,
+    placeholder: "000.000.000-00",
+  },
+];
 
 // Campos do endereço que seguem o mesmo molde (o CEP tem máscara e busca, por isso fica de fora).
 const CAMPOS_ENDERECO = [
@@ -65,117 +97,121 @@ const CAMPOS_ENDERECO = [
   { chave: "uf", rotulo: "Estado", maxLength: 2, maiusculas: true },
 ];
 
-const SELETOR_FOCAVEL =
+const ALVOS_DO_TAB =
   'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 // Só o que está visível entra na ordem do Tab (o endereço recolhido fica escondido).
-function itensDoTab(raiz) {
-  return [...raiz.querySelectorAll(SELETOR_FOCAVEL)].filter(
+const focaveisVisiveis = (raiz) =>
+  Array.from(raiz.querySelectorAll(ALVOS_DO_TAB)).filter(
     (el) => !el.closest("[hidden]"),
   );
-}
 
-const ANEL_BOTAO =
-  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent";
+const juntar = (...partes) => partes.filter(Boolean).join(" ");
+
+const FOCO_DO_BOTAO = juntar(
+  "focus-visible:outline-app-accent",
+  "focus-visible:outline",
+  "focus-visible:outline-2",
+  "focus-visible:outline-offset-2",
+);
 
 // Em tela de toque (< 1024px ou ponteiro grosso): caixa mais alta e fonte 16px (evita o zoom do iOS).
-const CAIXA_BASE =
-  "h-10 rounded-[10px] border px-3 text-[13.5px] text-app-ink focus:[outline:none] focus:ring-[3px] focus:ring-app-accent/[.12] toque:h-11 toque:text-base";
+const MOLDE_DA_CAIXA = juntar(
+  "h-10 rounded-[10px] border px-3 text-[13.5px] text-app-ink",
+  "toque:h-11 toque:text-base",
+  "focus:[outline:none] focus:ring-[3px] focus:ring-app-accent/[.12]",
+);
 
-function aparenciaDaCaixa(invalido) {
-  return invalido
+const corDaCaixa = (invalido) =>
+  invalido
     ? "border-red-500 bg-[#FFFAFA]"
     : "border-slate-200 bg-white focus:border-app-accent";
-}
 
-function Entrada({ invalido = false, className = "w-full", ...resto }) {
+function CaixaTexto({ invalido = false, className = "w-full", ...props }) {
   return (
     <input
-      {...resto}
+      {...props}
       data-invalido={invalido ? "true" : undefined}
-      className={`${CAIXA_BASE} leading-[1.45] ${aparenciaDaCaixa(invalido)} ${className}`}
+      className={juntar(
+        MOLDE_DA_CAIXA,
+        "leading-[1.45]",
+        corDaCaixa(invalido),
+        className,
+      )}
     />
   );
 }
 
-function Selecao({
+function CaixaSelecao({
   invalido = false,
   className = "w-full",
   children,
-  ...resto
+  ...props
 }) {
   return (
     <select
-      {...resto}
+      {...props}
       data-invalido={invalido ? "true" : undefined}
-      className={`${CAIXA_BASE} leading-[normal] ${aparenciaDaCaixa(invalido)} ${className}`}
+      className={juntar(
+        MOLDE_DA_CAIXA,
+        "leading-[normal]",
+        corDaCaixa(invalido),
+        className,
+      )}
     >
       {children}
     </select>
   );
 }
 
-const TEXTO_OPCIONAL = "text-xs font-normal leading-[1.45] text-slate-400";
+const NOTA_DISCRETA = "text-xs font-normal leading-[1.45] text-slate-400";
 
-function GrupoCampo({
-  id,
-  rotulo,
-  obrigatorio,
-  opcional,
-  erro,
-  largo,
-  children,
-}) {
+function BlocoCampo({ id, rotulo, obrigatorio, erro, largo, children }) {
   return (
-    <div className={`flex flex-col ${largo ? "min-[769px]:col-span-2" : ""}`}>
+    <div className={juntar("flex flex-col", largo && "min-[769px]:col-span-2")}>
       <label
-        className="mb-[5px] block text-[13px] font-semibold leading-[1.45] text-slate-800"
         htmlFor={id}
+        className="mb-[5px] block text-[13px] font-semibold leading-[1.45] text-slate-800"
       >
         {rotulo}
-        {obrigatorio ? (
+        {obrigatorio && (
           <span className="text-red-500" aria-hidden="true">
             {" *"}
           </span>
-        ) : null}
-        {opcional ? (
-          <span className={TEXTO_OPCIONAL}>{" (Opcional)"}</span>
-        ) : null}
+        )}
       </label>
       {children}
-      {erro ? (
+      {erro && (
         <p className="mt-1 text-xs leading-[1.45] text-red-500">{erro}</p>
-      ) : null}
+      )}
     </div>
   );
 }
 
-function GradeDeCampos({ children }) {
-  return (
-    <div className="grid grid-cols-1 gap-[14px] min-[769px]:grid-cols-2">
-      {children}
-    </div>
-  );
-}
+const Grade = ({ children }) => (
+  <div className="grid grid-cols-1 gap-[14px] min-[769px]:grid-cols-2">
+    {children}
+  </div>
+);
 
-function CabecalhoDaSecao({ icone, titulo, subtitulo, children }) {
+function TituloDaSecao({ icone, titulo, subtitulo, children }) {
   return (
     <div className="mb-3">
       <h3 className="flex items-center gap-2 text-[15px] font-bold leading-[1.45] text-app-ink">
-        {icone ? <PrototypeIcon name={icone} /> : null}
+        {icone && <PrototypeIcon name={icone} />}
         {titulo}
         {children}
       </h3>
-      {subtitulo ? (
+      {subtitulo && (
         <p className="mt-0.5 text-[13px] leading-[1.45] text-slate-500">
           {subtitulo}
         </p>
-      ) : null}
+      )}
     </div>
   );
 }
 
-function Cabecalho({ aoFechar }) {
+function Topo({ aoFechar }) {
   return (
     <div className="flex items-center gap-[14px] border-b border-slate-200 px-4 py-[18px] min-[769px]:px-[26px]">
       <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#E6F6F2] text-[#007F6B]">
@@ -194,9 +230,13 @@ function Cabecalho({ aoFechar }) {
       </div>
       <button
         type="button"
-        className={`grid size-9 shrink-0 place-items-center rounded-[10px] border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 hover:text-app-ink ${ANEL_BOTAO}`}
         aria-label="Fechar convite"
         onClick={aoFechar}
+        className={juntar(
+          "grid size-9 shrink-0 place-items-center rounded-[10px] border border-slate-200 bg-white text-slate-500",
+          "hover:bg-slate-100 hover:text-app-ink",
+          FOCO_DO_BOTAO,
+        )}
       >
         <PrototypeIcon name="x" />
       </button>
@@ -204,7 +244,7 @@ function Cabecalho({ aoFechar }) {
   );
 }
 
-function CartaoProgresso({ preenchidos, total, porcentagem }) {
+function Progresso({ preenchidos, total, porcentagem }) {
   return (
     <div className="rounded-xl border border-app-accent/[.22] bg-[#F2FBF9] px-[14px] py-[10px]">
       <div className="flex items-center justify-between gap-3">
@@ -217,26 +257,26 @@ function CartaoProgresso({ preenchidos, total, porcentagem }) {
         </span>
       </div>
       <div
-        className="mt-2 h-1.5 overflow-hidden rounded-full bg-app-accent/[.16]"
         role="progressbar"
         aria-label="Campos obrigatórios preenchidos"
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={porcentagem}
+        className="mt-2 h-1.5 overflow-hidden rounded-full bg-app-accent/[.16]"
       >
         <div
-          className="h-1.5 rounded-full bg-app-accent transition-[width] duration-[250ms]"
           style={{ width: `${porcentagem}%` }}
+          className="h-1.5 rounded-full bg-app-accent transition-[width] duration-[250ms]"
         />
       </div>
     </div>
   );
 }
 
-const BOTAO_RODAPE =
-  "flex h-10 items-center justify-center gap-1.5 rounded-[10px] border px-5 text-[14px] leading-[1.45] toque:h-11";
+const MOLDE_DO_BOTAO_FINAL =
+  "flex h-10 toque:h-11 items-center justify-center gap-1.5 rounded-[10px] border px-5 text-[14px] leading-[1.45]";
 
-function Rodape({ aoCancelar, gravando, bloqueado }) {
+function Base({ aoCancelar, gravando, bloqueado }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-4 min-[769px]:px-[26px]">
       <span className="flex items-center gap-1.5 text-xs leading-[1.45] text-slate-500">
@@ -246,15 +286,24 @@ function Rodape({ aoCancelar, gravando, bloqueado }) {
       <div className="flex items-center gap-2.5">
         <button
           type="button"
-          className={`${BOTAO_RODAPE} border-slate-200 bg-white font-semibold text-slate-800 hover:bg-slate-100 ${ANEL_BOTAO}`}
           onClick={aoCancelar}
+          className={juntar(
+            MOLDE_DO_BOTAO_FINAL,
+            "border-slate-200 bg-white font-semibold text-slate-800 hover:bg-slate-100",
+            FOCO_DO_BOTAO,
+          )}
         >
           Cancelar
         </button>
         <button
           type="submit"
-          className={`${BOTAO_RODAPE} border-app-accent bg-app-accent font-bold text-white enabled:hover:bg-[#00977F] disabled:cursor-not-allowed disabled:opacity-60 ${ANEL_BOTAO}`}
           disabled={bloqueado}
+          className={juntar(
+            MOLDE_DO_BOTAO_FINAL,
+            "border-app-accent bg-app-accent font-bold text-white",
+            "enabled:hover:bg-[#00977F] disabled:cursor-not-allowed disabled:opacity-60",
+            FOCO_DO_BOTAO,
+          )}
         >
           {gravando ? (
             <>
@@ -278,10 +327,10 @@ export function InviteModal({
   roles: cargosRecebidos = [],
   perfisAcesso: perfisRecebidos = [],
   permissoes: permissoesDoUsuario,
-  especialidadesList: listaEspecialidades = [],
-  onClose: fecharModal,
-  onSuccess: aoConcluir,
-  fetchHeaders: obterCabecalhos,
+  especialidadesList: especialidades = [],
+  onClose: aoFechar,
+  onSuccess: aoCriar,
+  fetchHeaders: cabecalhosRecebidos,
   // Recebidos e sem efeito: a casca antiga também os ignorava. O rascunho (initialDraft) morreu junto.
   canEditConfigPerfil: _canEditConfigPerfil = false,
   onEditarPerfilNaAba: _onEditarPerfilNaAba,
@@ -289,531 +338,522 @@ export function InviteModal({
 }) {
   const toast = useToast();
   const { estadosCivis } = useEstadosCivis();
-  const cabecalhosDaApi = useMemo(
-    () => obterCabecalhos || (async () => ({})),
-    [obterCabecalhos],
+  const cabecalhos = useMemo(
+    () => cabecalhosRecebidos || (async () => ({})),
+    [cabecalhosRecebidos],
   );
   const gov = useGovernancaPerfil({
     permissoes: permissoesDoUsuario,
-    fetchHeaders: cabecalhosDaApi,
+    fetchHeaders: cabecalhos,
   });
   const { hojeIso } = useAgoraDaClinica(60000);
 
-  const [dados, setDados] = useState(DADOS_INICIAIS);
-  const [paisTel, setPaisTel] = useState("BR");
-  const [numeroTel, setNumeroTel] = useState("");
-  const [visitados, setVisitados] = useState({});
-  const [tentouEnviar, setTentouEnviar] = useState(false);
-  const [senhaVisivel, setSenhaVisivel] = useState(false);
+  const [form, setForm] = useState(FORM_VAZIO);
+  const [pais, setPais] = useState("BR");
+  const [telefone, setTelefone] = useState("");
+  const [tocados, setTocados] = useState({});
+  const [jaTentou, setJaTentou] = useState(false);
+  const [mostrarSenha, setMostrarSenha] = useState(false);
   const [gravando, setGravando] = useState(false);
-  const [cpfDuplicado, setCpfDuplicado] = useState("");
-  const [perfilEscolhidoNaMao, setPerfilEscolhidoNaMao] = useState(false);
-  const [seletorVisivel, setSeletorVisivel] = useState(false);
-  const [enderecoVisivel, setEnderecoVisivel] = useState(false);
-  const [propostaPerfil, setPropostaPerfil] = useState(null);
+  const [erroDoCpf, setErroDoCpf] = useState("");
+  const [perfilManual, setPerfilManual] = useState(false);
+  const [listaAberta, setListaAberta] = useState(false);
+  const [enderecoAberto, setEnderecoAberto] = useState(false);
+  const [proposta, setProposta] = useState(null);
 
-  const caixaRef = useRef(null);
-  // Entrada: nasce transparente e, um quadro depois, a troca de estado dispara a transição.
-  const [entrou, setEntrou] = useState(false);
-  useEffect(() => {
-    const quadro = requestAnimationFrame(() => setEntrou(true));
-    return () => cancelAnimationFrame(quadro);
-  }, []);
+  const janelaRef = useRef(null);
   const painelPerfilRef = useRef(null);
   // Segura um segundo envio enquanto o primeiro ainda corre (o botão desabilitado só chega no próximo render).
-  const emVooRef = useRef(false);
-  const janelaDoPerfilAberta = propostaPerfil !== null;
+  const ocupadoRef = useRef(false);
 
+  // Entrada: nasce transparente e, um quadro depois, a troca de estado dispara a transição.
+  const [visivel, setVisivel] = useState(false);
+  useEffect(() => {
+    const quadro = requestAnimationFrame(() => setVisivel(true));
+    return () => cancelAnimationFrame(quadro);
+  }, []);
+
+  const salvandoPerfil = proposta !== null;
   const oferta = useMemo(
     () => ofertaDePerfis(perfisRecebidos),
     [perfisRecebidos],
   );
-  const perfilEscolhido =
-    oferta.todos.find((p) => String(p.id) === dados.perfilAcessoId) || null;
-  const cargos = useMemo(() => {
-    const posicao = (r) =>
-      ROLE_DISPLAY_ORDER[String(r.nome ?? "").toUpperCase()] ?? 99;
-    return [...cargosRecebidos].sort((a, b) => posicao(a) - posicao(b));
+  const perfilAtual =
+    oferta.todos.find((p) => String(p.id) === form.perfilAcessoId) || null;
+  const cargosOrdenados = useMemo(() => {
+    const ordem = (c) =>
+      ROLE_DISPLAY_ORDER[String(c.nome ?? "").toUpperCase()] ?? 99;
+    return [...cargosRecebidos].sort((a, b) => ordem(a) - ordem(b));
   }, [cargosRecebidos]);
-  const cargoEscolhido =
-    cargosRecebidos.find((r) => String(r.id) === dados.roleId) || null;
-  const sugerido =
-    !!perfilEscolhido &&
-    !perfilEscolhidoNaMao &&
-    String(cargoEscolhido?.perfilAcessoPadraoId ?? "") === dados.perfilAcessoId;
+  const cargoAtual =
+    cargosRecebidos.find((c) => String(c.id) === form.roleId) || null;
+  const perfilVeioDoCargo =
+    !!perfilAtual &&
+    !perfilManual &&
+    String(cargoAtual?.perfilAcessoPadraoId ?? "") === form.perfilAcessoId;
 
   const erros = useMemo(
     () =>
       validarConvite({
-        form: dados,
-        telefonePais: paisTel,
-        telefoneNumero: numeroTel,
+        form,
+        telefonePais: pais,
+        telefoneNumero: telefone,
         hojeIso,
         equipeMembros: membros,
-        erroCpfServidor: cpfDuplicado,
+        erroCpfServidor: erroDoCpf,
       }),
-    [dados, paisTel, numeroTel, hojeIso, membros, cpfDuplicado],
+    [form, pais, telefone, hojeIso, membros, erroDoCpf],
   );
   const preenchidos = contarPreenchidos(erros);
-  const porcentagem = Math.round(
+  const percentual = Math.round(
     (preenchidos / CAMPOS_OBRIGATORIOS.length) * 100,
   );
-  const erroDe = (campo) =>
-    visitados[campo] || tentouEnviar ? erros[campo] : "";
+  const erroVisivel = (chave) =>
+    tocados[chave] || jaTentou ? erros[chave] : "";
 
-  const marcarVisitado = (campo) =>
-    setVisitados((v) => (v[campo] ? v : { ...v, [campo]: true }));
-  const definir = (campo, valor) => setDados((d) => ({ ...d, [campo]: valor }));
+  const tocar = (chave) =>
+    setTocados((atual) => (atual[chave] ? atual : { ...atual, [chave]: true }));
+  const atribuir = (chave, valor) =>
+    setForm((atual) => ({ ...atual, [chave]: valor }));
+  const aoSairDe = (chave) => () => tocar(chave);
 
   // Ao abrir: guarda o foco de quem chamou, trava a rolagem e foca a janela; ao fechar, devolve os dois.
   useEffect(() => {
-    const focoAnterior = document.activeElement;
-    const overflowAnterior = document.body.style.overflow;
+    const quemChamou = document.activeElement;
+    const rolagemAntes = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    caixaRef.current?.focus();
+    janelaRef.current?.focus();
     return () => {
-      document.body.style.overflow = overflowAnterior;
-      focoAnterior?.focus?.();
+      document.body.style.overflow = rolagemAntes;
+      quemChamou?.focus?.();
     };
   }, []);
 
   // Fechar o convite também recolhe o módulo aberto.
-  function encerrar() {
+  function fechar() {
     gov.recolherModulo();
-    fecharModal?.();
+    aoFechar?.();
   }
 
   // Escape fecha só a camada de cima; Tab fica preso na camada de cima.
   useEffect(() => {
-    function aoPressionar(e) {
-      if (e.key === "Escape") {
-        if (janelaDoPerfilAberta) setPropostaPerfil(null);
-        else if (seletorVisivel) setSeletorVisivel(false);
-        else encerrar();
+    function aoTeclar(evento) {
+      if (evento.key === "Escape") {
+        if (salvandoPerfil) setProposta(null);
+        else if (listaAberta) setListaAberta(false);
+        else fechar();
         return;
       }
-      if (e.key !== "Tab") return;
-      const topo = janelaDoPerfilAberta
+      if (evento.key !== "Tab") return;
+      const camada = salvandoPerfil
         ? painelPerfilRef.current
-        : caixaRef.current;
-      if (!topo) return;
-      const ordem = itensDoTab(topo);
-      if (!ordem.length) return;
-      const ativo = document.activeElement;
-      const estaDentro = topo.contains(ativo) && ativo !== topo;
-      if (e.shiftKey && (!estaDentro || ativo === ordem[0])) {
-        e.preventDefault();
-        ordem[ordem.length - 1].focus();
-      } else if (
-        !e.shiftKey &&
-        (!estaDentro || ativo === ordem[ordem.length - 1])
+        : janelaRef.current;
+      if (!camada) return;
+      const itens = focaveisVisiveis(camada);
+      if (itens.length === 0) return;
+      const primeiro = itens[0];
+      const ultimo = itens[itens.length - 1];
+      const foco = document.activeElement;
+      const dentro = camada.contains(foco) && foco !== camada;
+      if (
+        evento.shiftKey
+          ? !dentro || foco === primeiro
+          : !dentro || foco === ultimo
       ) {
-        e.preventDefault();
-        ordem[0].focus();
+        evento.preventDefault();
+        (evento.shiftKey ? ultimo : primeiro).focus();
       }
     }
-    document.addEventListener("keydown", aoPressionar);
-    return () => document.removeEventListener("keydown", aoPressionar);
-  }, [janelaDoPerfilAberta, seletorVisivel, fecharModal]);
+    document.addEventListener("keydown", aoTeclar);
+    return () => document.removeEventListener("keydown", aoTeclar);
+  }, [salvandoPerfil, listaAberta, aoFechar]);
 
-  function escolherPerfil(perfilId) {
-    definir("perfilAcessoId", perfilId);
-    setPerfilEscolhidoNaMao(perfilId !== "");
-    setSeletorVisivel(false);
-    marcarVisitado("perfilAcessoId");
+  function aoEscolherPerfil(perfilId) {
+    atribuir("perfilAcessoId", perfilId);
+    setPerfilManual(perfilId !== "");
+    setListaAberta(false);
+    tocar("perfilAcessoId");
     gov.carregar(perfilId);
   }
 
   // Trocar o cargo sugere o perfil padrão dele, a menos que o perfil já tenha sido escolhido à mão.
-  function trocarCargo(roleId) {
-    marcarVisitado("roleId");
-    if (perfilEscolhidoNaMao) {
-      definir("roleId", roleId);
+  function aoEscolherCargo(roleId) {
+    tocar("roleId");
+    if (perfilManual) {
+      atribuir("roleId", roleId);
       return;
     }
-    const padraoId = cargosRecebidos.find(
-      (r) => String(r.id) === roleId,
+    const padrao = cargosRecebidos.find(
+      (c) => String(c.id) === roleId,
     )?.perfilAcessoPadraoId;
-    const sugestao = oferta.todos.find(
+    const sugerido = oferta.todos.find(
       (p) =>
-        padraoId != null &&
-        String(p.id) === String(padraoId) &&
-        p.ativo !== false,
+        padrao != null && String(p.id) === String(padrao) && p.ativo !== false,
     );
-    const perfilAcessoId = sugestao ? String(sugestao.id) : "";
-    setDados((d) => ({ ...d, roleId, perfilAcessoId }));
+    const perfilAcessoId = sugerido ? String(sugerido.id) : "";
+    setForm((atual) => ({ ...atual, roleId, perfilAcessoId }));
     gov.carregar(perfilAcessoId);
   }
 
-  function trocarCpf(valor) {
-    definir("cpf", maskCPF(valor));
-    setCpfDuplicado("");
+  function aoDigitarCpf(valor) {
+    atribuir("cpf", maskCPF(valor));
+    setErroDoCpf("");
   }
 
-  function trocarPais(pais) {
-    setPaisTel(pais);
-    setNumeroTel((n) => formatPhoneAsYouType(pais, n));
+  function aoTrocarPais(codigo) {
+    setPais(codigo);
+    setTelefone((atual) => formatPhoneAsYouType(codigo, atual));
   }
 
   function alternarEspecialidade(id) {
-    setDados((d) => ({
-      ...d,
-      especialidades: d.especialidades.includes(id)
-        ? d.especialidades.filter((x) => x !== id)
-        : [...d.especialidades, id],
-    }));
+    setForm((atual) => {
+      const marcadas = atual.especialidades;
+      return {
+        ...atual,
+        especialidades: marcadas.includes(id)
+          ? marcadas.filter((outra) => outra !== id)
+          : [...marcadas, id],
+      };
+    });
   }
 
-  async function preencherPeloCep(cep8) {
+  async function buscarEndereco(cep8) {
     try {
-      const resposta = await fetch(`https://viacep.com.br/ws/${cep8}/json/`);
-      const achado = await resposta.json();
-      if (achado.erro) return;
-      setDados((d) =>
-        d.cep !== cep8
-          ? d
+      const retorno = await fetch(`https://viacep.com.br/ws/${cep8}/json/`);
+      const endereco = await retorno.json();
+      if (endereco.erro) return;
+      setForm((atual) =>
+        atual.cep !== cep8
+          ? atual
           : {
-              ...d,
-              logradouro: achado.logradouro || "",
-              bairro: achado.bairro || "",
-              cidade: achado.localidade || "",
-              uf: achado.uf || "",
+              ...atual,
+              logradouro: endereco.logradouro || "",
+              bairro: endereco.bairro || "",
+              cidade: endereco.localidade || "",
+              uf: endereco.uf || "",
             },
       );
       document.getElementById("invite-numero")?.focus();
-    } catch (e) {
-      console.error("Falha ao consultar o CEP", e);
+    } catch (falha) {
+      console.error("Falha ao consultar o CEP", falha);
     }
   }
 
-  function trocarCep(valor) {
+  function aoDigitarCep(valor) {
     const digitos = onlyDigitsCep(valor);
-    definir("cep", digitos);
-    if (digitos.length === 8) preencherPeloCep(digitos);
+    atribuir("cep", digitos);
+    if (digitos.length === 8) buscarEndereco(digitos);
   }
 
-  function focarNoCampo(campo) {
-    const id = ID_DO_CAMPO[campo];
-    const alvo = id
-      ? document.getElementById(id)
+  function focar(chave) {
+    const idDoCampo = ID_DO_CAMPO[chave];
+    const elemento = idDoCampo
+      ? document.getElementById(idDoCampo)
       : document.getElementById("emptyProfileBtn") ||
         document.querySelector(".btn-change-profile");
-    alvo?.focus();
+    elemento?.focus();
   }
 
-  function montarPayload() {
+  function dadosParaApi() {
+    const { nome, email, ...resto } = form;
     return {
-      nome: dados.nome.trim(),
-      email: dados.email.trim(),
-      senha: dados.senha,
-      cpf: dados.cpf,
-      dataNascimento: dados.dataNascimento,
-      estadoCivilId: dados.estadoCivilId,
-      telefone: formatPhoneForApi(paisTel, numeroTel),
-      cep: normalizeCepForApi(dados.cep),
-      logradouro: dados.logradouro,
-      numero: dados.numero,
-      complemento: dados.complemento,
-      bairro: dados.bairro,
-      cidade: dados.cidade,
-      uf: dados.uf,
-      especialidades: dados.especialidades,
-      roleId: dados.roleId,
+      nome: nome.trim(),
+      email: email.trim(),
+      senha: resto.senha,
+      cpf: resto.cpf,
+      dataNascimento: resto.dataNascimento,
+      estadoCivilId: resto.estadoCivilId,
+      telefone: formatPhoneForApi(pais, telefone),
+      cep: normalizeCepForApi(resto.cep),
+      logradouro: resto.logradouro,
+      numero: resto.numero,
+      complemento: resto.complemento,
+      bairro: resto.bairro,
+      cidade: resto.cidade,
+      uf: resto.uf,
+      especialidades: resto.especialidades,
+      roleId: resto.roleId,
     };
   }
 
   // Falha que não é o CPF repetido: toast e erro sobem (ver criarAcessoConvite).
-  async function gravarAcesso(perfilAcessoId) {
-    emVooRef.current = true;
+  async function criarAcesso(perfilAcessoId) {
+    ocupadoRef.current = true;
     setGravando(true);
     try {
-      const { cpfRepetido } = await criarAcessoConvite({
-        dados: montarPayload(),
+      const resultado = await criarAcessoConvite({
+        dados: dadosParaApi(),
         perfilAcessoId,
         toast,
       });
-      if (cpfRepetido) {
-        setCpfDuplicado(cpfRepetido);
-        marcarVisitado("cpf");
-        focarNoCampo("cpf");
-        toast.error(cpfRepetido);
+      if (resultado.cpfRepetido) {
+        setErroDoCpf(resultado.cpfRepetido);
+        tocar("cpf");
+        focar("cpf");
+        toast.error(resultado.cpfRepetido);
         return;
       }
       toast.success("Acesso criado com sucesso!");
-      aoConcluir?.();
+      aoCriar?.();
     } finally {
-      emVooRef.current = false;
+      ocupadoRef.current = false;
       setGravando(false);
     }
   }
 
-  function proporPerfilPersonalizado() {
-    const cargo = formatCargoLabel(cargoEscolhido?.nome);
-    setPropostaPerfil({
-      nome: `${cargo || perfilEscolhido?.nome || ""} Personalizado`,
-      descricao: `Perfil personalizado na clínica com base em ${perfilEscolhido?.nome ?? ""} (${gov.marcados.length} funções liberadas).`,
+  function abrirSalvarPerfil() {
+    const cargo = formatCargoLabel(cargoAtual?.nome);
+    const base = perfilAtual?.nome ?? "";
+    setProposta({
+      nome: `${cargo || base} Personalizado`,
+      descricao: `Perfil personalizado na clínica com base em ${base} (${gov.marcados.length} funções liberadas).`,
     });
   }
 
   async function aoEnviar(evento) {
     evento.preventDefault();
-    if (emVooRef.current) return;
-    setTentouEnviar(true);
-    const primeiroComErro = CAMPOS_OBRIGATORIOS.find((c) => erros[c]);
-    if (primeiroComErro) {
-      focarNoCampo(primeiroComErro);
-      toast.error(erros[primeiroComErro]);
+    if (ocupadoRef.current) return;
+    setJaTentou(true);
+    const invalido = CAMPOS_OBRIGATORIOS.find((chave) => erros[chave]);
+    if (invalido) {
+      focar(invalido);
+      toast.error(erros[invalido]);
       return;
     }
     if (gov.customizado) {
-      proporPerfilPersonalizado();
+      abrirSalvarPerfil();
       return;
     }
     // Sem try/catch de propósito, como sempre foi: falha do passo 1, 2 ou 3 vira rejeição solta (🔴 herdado).
-    await gravarAcesso(dados.perfilAcessoId);
+    await criarAcesso(form.perfilAcessoId);
   }
 
-  function restaurarPermissoes() {
+  function voltarAoModelo() {
     gov.restaurar();
     toast.success("Permissões restauradas para o modelo base.");
   }
 
-  const bloqueado = gravando || gov.carregando || gov.erro;
+  const travado = gravando || gov.carregando || gov.erro;
   const paises = [
-    COUNTRY_PHONE_CODES.find((c) => c.code === "BR"),
-    ...COUNTRY_PHONE_CODES.filter((c) => c.code !== "BR"),
+    COUNTRY_PHONE_CODES.find((p) => p.code === "BR"),
+    ...COUNTRY_PHONE_CODES.filter((p) => p.code !== "BR"),
   ].filter(Boolean);
+
+  const campoPessoal = ({ chave, rotulo, id, ...atributos }) => (
+    <BlocoCampo
+      key={chave}
+      id={id}
+      rotulo={rotulo}
+      obrigatorio
+      erro={erroVisivel(chave)}
+    >
+      <CaixaTexto
+        {...atributos}
+        id={id}
+        aria-label={rotulo}
+        invalido={!!erroVisivel(chave)}
+        value={form[chave]}
+        onChange={(e) =>
+          chave === "cpf"
+            ? aoDigitarCpf(e.target.value)
+            : atribuir(chave, e.target.value)
+        }
+        onBlur={aoSairDe(chave)}
+      />
+    </BlocoCampo>
+  );
 
   return createPortal(
     <div className="font-sans text-[14px] leading-[1.45] text-app-ink">
       <div
-        className={`fixed inset-0 z-[70] grid grid-cols-1 items-center bg-app-ink/55 p-4 backdrop-blur-[3px] transition-opacity duration-200 ease-[cubic-bezier(0,0,0.58,1)] ${entrou ? "opacity-100" : "opacity-0"}`}
+        className={juntar(
+          "fixed inset-0 z-[70] grid grid-cols-1 items-center bg-app-ink/55 p-4 backdrop-blur-[3px]",
+          "transition-opacity duration-200 ease-[cubic-bezier(0,0,0.58,1)]",
+          visivel ? "opacity-100" : "opacity-0",
+        )}
       >
         <button
           type="button"
           tabIndex={-1}
           aria-hidden="true"
-          onClick={encerrar}
+          onClick={fechar}
           className="absolute inset-0 cursor-default border-0 bg-transparent p-0"
         />
         <form
-          ref={caixaRef}
+          ref={janelaRef}
           role="dialog"
           aria-modal="true"
+          tabIndex={-1}
           aria-labelledby="invite-titulo"
           aria-describedby="invite-descricao"
-          tabIndex={-1}
           noValidate
-          className={`relative z-[71] flex max-h-[90vh] w-full max-w-[930px] flex-col justify-self-center overflow-hidden rounded-[20px] bg-white font-sans text-[14px] leading-[1.45] text-app-ink shadow-[0_30px_80px_0_rgba(15,23,42,0.3)] transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0,0,0.58,1)] ${entrou ? "scale-100 opacity-100" : "scale-[.96] opacity-0"}`}
           onSubmit={aoEnviar}
+          className={juntar(
+            "relative z-[71] flex max-h-[90vh] w-full max-w-[930px] flex-col justify-self-center overflow-hidden",
+            "rounded-[20px] bg-white font-sans text-[14px] leading-[1.45] text-app-ink",
+            "shadow-[0_30px_80px_0_rgba(15,23,42,0.3)]",
+            "transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0,0,0.58,1)]",
+            visivel ? "scale-100 opacity-100" : "scale-[.96] opacity-0",
+          )}
         >
-          <Cabecalho aoFechar={encerrar} />
-
+          <Topo aoFechar={fechar} />
           <div className="flex flex-1 flex-col gap-[18px] overflow-auto px-4 py-[18px] min-[769px]:px-[26px] min-[769px]:py-[22px]">
-            <CartaoProgresso
+            <Progresso
               preenchidos={preenchidos}
               total={CAMPOS_OBRIGATORIOS.length}
-              porcentagem={porcentagem}
+              porcentagem={percentual}
             />
-
             <section>
-              <CabecalhoDaSecao
+              <TituloDaSecao
                 icone="users"
                 titulo="Informações Pessoais e de Acesso"
                 subtitulo="Dados de identificação e a senha com que a pessoa entra pela primeira vez."
               />
-              <GradeDeCampos>
-                <GrupoCampo
-                  id="invite-nome"
-                  rotulo="Nome Completo"
-                  obrigatorio
-                  erro={erroDe("nome")}
-                >
-                  <Entrada
-                    id="invite-nome"
-                    type="text"
-                    aria-label="Nome Completo"
-                    invalido={!!erroDe("nome")}
-                    value={dados.nome}
-                    onChange={(e) => definir("nome", e.target.value)}
-                    onBlur={() => marcarVisitado("nome")}
-                    autoComplete="off"
-                  />
-                </GrupoCampo>
-                <GrupoCampo
-                  id="invite-email"
-                  rotulo="E-mail"
-                  obrigatorio
-                  erro={erroDe("email")}
-                >
-                  <Entrada
-                    id="invite-email"
-                    type="email"
-                    aria-label="E-mail"
-                    invalido={!!erroDe("email")}
-                    value={dados.email}
-                    onChange={(e) => definir("email", e.target.value)}
-                    onBlur={() => marcarVisitado("email")}
-                    autoComplete="off"
-                  />
-                </GrupoCampo>
-                <GrupoCampo
-                  id="invite-cpf"
-                  rotulo="CPF"
-                  obrigatorio
-                  erro={erroDe("cpf")}
-                >
-                  <Entrada
-                    id="invite-cpf"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={14}
-                    aria-label="CPF"
-                    invalido={!!erroDe("cpf")}
-                    value={dados.cpf}
-                    onChange={(e) => trocarCpf(e.target.value)}
-                    onBlur={() => marcarVisitado("cpf")}
-                    placeholder="000.000.000-00"
-                  />
-                </GrupoCampo>
-                <GrupoCampo
+              <Grade>
+                {CAMPOS_PESSOAIS.slice(0, 3).map(campoPessoal)}
+                <BlocoCampo
                   id="invite-senha"
                   rotulo="Senha inicial"
                   obrigatorio
-                  erro={erroDe("senha")}
+                  erro={erroVisivel("senha")}
                 >
                   <div className="relative">
-                    <Entrada
+                    <CaixaTexto
                       id="invite-senha"
-                      type={senhaVisivel ? "text" : "password"}
                       aria-label="Senha inicial"
+                      type={mostrarSenha ? "text" : "password"}
                       className="w-full pl-3 pr-11"
-                      invalido={!!erroDe("senha")}
-                      value={dados.senha}
-                      onChange={(e) => definir("senha", e.target.value)}
-                      onBlur={() => marcarVisitado("senha")}
+                      invalido={!!erroVisivel("senha")}
+                      value={form.senha}
+                      onChange={(e) => atribuir("senha", e.target.value)}
+                      onBlur={aoSairDe("senha")}
                       autoComplete="new-password"
                     />
                     <button
                       type="button"
-                      className={`absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-app-ink ${ANEL_BOTAO}`}
                       aria-label={
-                        senhaVisivel ? "Ocultar senha" : "Mostrar senha"
+                        mostrarSenha ? "Ocultar senha" : "Mostrar senha"
                       }
-                      onClick={() => setSenhaVisivel((v) => !v)}
+                      onClick={() => setMostrarSenha((v) => !v)}
+                      className={juntar(
+                        "absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-slate-500",
+                        "hover:bg-slate-100 hover:text-app-ink",
+                        FOCO_DO_BOTAO,
+                      )}
                     >
-                      {senhaVisivel ? <EyeOff size={16} /> : <Eye size={16} />}
+                      {mostrarSenha ? <EyeOff size={16} /> : <Eye size={16} />}
                     </button>
                   </div>
-                </GrupoCampo>
-                <GrupoCampo
+                </BlocoCampo>
+                <BlocoCampo
                   id="invite-data-nascimento"
                   rotulo="Data de Nascimento"
                   obrigatorio
-                  erro={erroDe("dataNascimento")}
+                  erro={erroVisivel("dataNascimento")}
                 >
-                  <Entrada
+                  <CaixaTexto
                     id="invite-data-nascimento"
-                    type="date"
                     aria-label="Data de Nascimento"
-                    invalido={!!erroDe("dataNascimento")}
-                    value={dados.dataNascimento}
-                    onChange={(e) => definir("dataNascimento", e.target.value)}
-                    onBlur={() => marcarVisitado("dataNascimento")}
+                    type="date"
                     min="1900-01-01"
                     max={hojeIso ?? undefined}
+                    invalido={!!erroVisivel("dataNascimento")}
+                    value={form.dataNascimento}
+                    onChange={(e) => atribuir("dataNascimento", e.target.value)}
+                    onBlur={aoSairDe("dataNascimento")}
                   />
-                </GrupoCampo>
-                <GrupoCampo
+                </BlocoCampo>
+                <BlocoCampo
                   id="invite-estado-civil"
                   rotulo="Estado Civil"
                   obrigatorio
-                  erro={erroDe("estadoCivil")}
+                  erro={erroVisivel("estadoCivil")}
                 >
-                  <Selecao
+                  <CaixaSelecao
                     id="invite-estado-civil"
                     aria-label="Estado Civil"
-                    invalido={!!erroDe("estadoCivil")}
-                    value={dados.estadoCivilId}
-                    onChange={(e) => definir("estadoCivilId", e.target.value)}
-                    onBlur={() => marcarVisitado("estadoCivil")}
+                    invalido={!!erroVisivel("estadoCivil")}
+                    value={form.estadoCivilId}
+                    onChange={(e) => atribuir("estadoCivilId", e.target.value)}
+                    onBlur={aoSairDe("estadoCivil")}
                   >
                     <option value="">Selecione</option>
-                    {estadosCivis.map((ec) => (
-                      <option key={ec.id} value={ec.id}>
-                        {ec.nome}
+                    {estadosCivis.map((estado) => (
+                      <option key={estado.id} value={estado.id}>
+                        {estado.nome}
                       </option>
                     ))}
-                  </Selecao>
-                  {estadosCivis.length === 0 ? (
-                    <span className={TEXTO_OPCIONAL}>
+                  </CaixaSelecao>
+                  {estadosCivis.length === 0 && (
+                    <span className={NOTA_DISCRETA}>
                       Nenhum estado civil cadastrado no sistema.
                     </span>
-                  ) : null}
-                </GrupoCampo>
-                <GrupoCampo
+                  )}
+                </BlocoCampo>
+                <BlocoCampo
                   id="invite-telefone"
                   rotulo="Telefone Celular"
                   obrigatorio
                   largo
-                  erro={erroDe("telefone")}
+                  erro={erroVisivel("telefone")}
                 >
                   <div className="flex items-center gap-2">
-                    <Selecao
+                    <CaixaSelecao
                       aria-label="País"
                       className="w-[140px] flex-none"
-                      value={paisTel}
-                      onChange={(e) => trocarPais(e.target.value)}
+                      value={pais}
+                      onChange={(e) => aoTrocarPais(e.target.value)}
                     >
-                      {paises.map((c) => (
-                        <option key={c.code} value={c.code} title={c.name}>
-                          {countrySelectDisplayLabel(c)}
+                      {paises.map((p) => (
+                        <option key={p.code} value={p.code} title={p.name}>
+                          {countrySelectDisplayLabel(p)}
                         </option>
                       ))}
-                    </Selecao>
+                    </CaixaSelecao>
                     <span className="m-0 text-[13px] font-semibold leading-[1.45] text-slate-800">
-                      {getDdi(paisTel)}
+                      {getDdi(pais)}
                     </span>
-                    <Entrada
+                    <CaixaTexto
                       id="invite-telefone"
-                      type="tel"
                       aria-label="Telefone Celular"
+                      type="tel"
                       className="min-w-0 flex-1"
-                      invalido={!!erroDe("telefone")}
-                      value={numeroTel}
+                      invalido={!!erroVisivel("telefone")}
+                      value={telefone}
                       onChange={(e) =>
-                        setNumeroTel(
-                          formatPhoneAsYouType(paisTel, e.target.value),
-                        )
+                        setTelefone(formatPhoneAsYouType(pais, e.target.value))
                       }
-                      onBlur={() => marcarVisitado("telefone")}
+                      onBlur={aoSairDe("telefone")}
                       autoComplete="tel-national"
-                      placeholder={
-                        paisTel === "BR" ? "(00) 00000-0000" : "Número"
-                      }
+                      placeholder={pais === "BR" ? "(00) 00000-0000" : "Número"}
                     />
                   </div>
-                </GrupoCampo>
-              </GradeDeCampos>
+                </BlocoCampo>
+              </Grade>
             </section>
-
-            {listaEspecialidades.length > 0 ? (
+            {especialidades.length > 0 && (
               <section>
-                <CabecalhoDaSecao titulo="Especialidades Clínicas">
-                  <span className={TEXTO_OPCIONAL}>(Opcional)</span>
-                </CabecalhoDaSecao>
+                <TituloDaSecao titulo="Especialidades Clínicas">
+                  <span className={NOTA_DISCRETA}>(Opcional)</span>
+                </TituloDaSecao>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2">
-                  {listaEspecialidades.map((esp) => {
-                    const marcada = dados.especialidades.includes(esp.id);
+                  {especialidades.map((esp) => {
+                    const ligada = form.especialidades.includes(esp.id);
                     return (
                       <label
                         key={esp.id}
-                        className={`flex min-h-10 cursor-pointer toque:min-h-11 items-center gap-2 rounded-[10px] border px-3 py-2 text-[12.5px] font-semibold leading-[1.45] ${marcada ? "border-app-accent bg-[#E6F6F2] text-[#007F6B]" : "border-slate-200 bg-[#F5F8FA] text-app-ink"}`}
+                        className={juntar(
+                          "flex min-h-10 toque:min-h-11 cursor-pointer items-center gap-2 rounded-[10px] border px-3 py-2",
+                          "text-[12.5px] font-semibold leading-[1.45]",
+                          ligada
+                            ? "border-app-accent bg-[#E6F6F2] text-[#007F6B]"
+                            : "border-slate-200 bg-[#F5F8FA] text-app-ink",
+                        )}
                       >
                         <input
                           type="checkbox"
                           className="accent-app-accent"
-                          checked={marcada}
+                          checked={ligada}
                           onChange={() => alternarEspecialidade(esp.id)}
                         />
                         {esp.nome}
@@ -822,170 +862,165 @@ export function InviteModal({
                   })}
                 </div>
               </section>
-            ) : null}
-
+            )}
             <section>
               <button
                 type="button"
-                className={`inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-slate-200 bg-white px-3 text-[12.5px] font-semibold leading-[1.45] text-slate-800 hover:border-app-accent hover:text-[#007F6B] ${ANEL_BOTAO}`}
-                aria-expanded={enderecoVisivel}
+                aria-expanded={enderecoAberto}
                 aria-controls="invite-endereco"
-                onClick={() => setEnderecoVisivel((v) => !v)}
+                onClick={() => setEnderecoAberto((v) => !v)}
+                className={juntar(
+                  "inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-slate-200 bg-white px-3",
+                  "text-[12.5px] font-semibold leading-[1.45] text-slate-800",
+                  "hover:border-app-accent hover:text-[#007F6B]",
+                  FOCO_DO_BOTAO,
+                )}
               >
-                <PrototypeIcon name={enderecoVisivel ? "cd" : "cr"} size="s" />
+                <PrototypeIcon name={enderecoAberto ? "cd" : "cr"} size="s" />
                 Endereço (opcional)
-                <span className={TEXTO_OPCIONAL}>
-                  {enderecoVisivel
+                <span className={NOTA_DISCRETA}>
+                  {enderecoAberto
                     ? "Toque para recolher"
                     : "Toque para expandir"}
                 </span>
               </button>
               <div
                 id="invite-endereco"
-                className={`gap-[14px] pt-[14px] ${enderecoVisivel ? "grid" : "hidden"}`}
-                hidden={!enderecoVisivel}
+                hidden={!enderecoAberto}
+                className={juntar(
+                  "gap-[14px] pt-[14px]",
+                  enderecoAberto ? "grid" : "hidden",
+                )}
               >
-                <GradeDeCampos>
-                  <GrupoCampo id="invite-cep" rotulo="CEP">
-                    <Entrada
+                <Grade>
+                  <BlocoCampo id="invite-cep" rotulo="CEP">
+                    <CaixaTexto
                       id="invite-cep"
+                      aria-label="CEP"
                       type="text"
                       inputMode="numeric"
-                      aria-label="CEP"
-                      value={maskCep(dados.cep)}
-                      onChange={(e) => trocarCep(e.target.value)}
                       placeholder="00000-000"
+                      value={maskCep(form.cep)}
+                      onChange={(e) => aoDigitarCep(e.target.value)}
                     />
-                  </GrupoCampo>
-                  {CAMPOS_ENDERECO.map(
-                    ({ chave, rotulo, maxLength, maiusculas }) => (
-                      <GrupoCampo
-                        key={chave}
-                        id={`invite-${chave}`}
-                        rotulo={rotulo}
-                      >
-                        <Entrada
-                          id={`invite-${chave}`}
-                          type="text"
-                          maxLength={maxLength}
-                          aria-label={rotulo}
-                          value={dados[chave]}
-                          onChange={(e) =>
-                            definir(
-                              chave,
-                              maiusculas
-                                ? e.target.value.toUpperCase()
-                                : e.target.value,
-                            )
-                          }
-                        />
-                      </GrupoCampo>
-                    ),
-                  )}
-                </GradeDeCampos>
+                  </BlocoCampo>
+                  {CAMPOS_ENDERECO.map((campo) => (
+                    <BlocoCampo
+                      key={campo.chave}
+                      id={`invite-${campo.chave}`}
+                      rotulo={campo.rotulo}
+                    >
+                      <CaixaTexto
+                        id={`invite-${campo.chave}`}
+                        type="text"
+                        maxLength={campo.maxLength}
+                        aria-label={campo.rotulo}
+                        value={form[campo.chave]}
+                        onChange={(e) =>
+                          atribuir(
+                            campo.chave,
+                            campo.maiusculas
+                              ? e.target.value.toUpperCase()
+                              : e.target.value,
+                          )
+                        }
+                      />
+                    </BlocoCampo>
+                  ))}
+                </Grade>
               </div>
             </section>
-
             <div className="border-t border-slate-200" />
-
             <section>
-              <CabecalhoDaSecao
+              <TituloDaSecao
                 icone="ucog"
                 titulo="Cargo e Perfil de Acesso"
                 subtitulo="O cargo é a função na clínica; o perfil define o que a pessoa pode fazer no sistema."
               />
-              <GradeDeCampos>
-                <GrupoCampo
+              <Grade>
+                <BlocoCampo
                   id="invite-cargo"
                   rotulo="Cargo na Clínica"
                   obrigatorio
-                  erro={erroDe("roleId")}
+                  erro={erroVisivel("roleId")}
                 >
-                  <Selecao
+                  <CaixaSelecao
                     id="invite-cargo"
                     aria-label="Cargo na Clínica"
-                    invalido={!!erroDe("roleId")}
-                    value={dados.roleId}
-                    onChange={(e) => trocarCargo(e.target.value)}
+                    invalido={!!erroVisivel("roleId")}
+                    value={form.roleId}
+                    onChange={(e) => aoEscolherCargo(e.target.value)}
                   >
                     <option value="">Selecione</option>
-                    {cargos.map((r) => (
-                      <option key={r.id} value={String(r.id)}>
-                        {formatCargoLabel(r.nome) || r.nome}
+                    {cargosOrdenados.map((cargo) => (
+                      <option key={cargo.id} value={String(cargo.id)}>
+                        {formatCargoLabel(cargo.nome) || cargo.nome}
                       </option>
                     ))}
-                  </Selecao>
-                </GrupoCampo>
-                <GrupoCampo
+                  </CaixaSelecao>
+                </BlocoCampo>
+                <BlocoCampo
                   id="invite-perfil"
                   rotulo="Perfil de acesso"
                   obrigatorio
-                  erro={erroDe("perfilAcessoId")}
+                  erro={erroVisivel("perfilAcessoId")}
                 >
-                  <Selecao
+                  <CaixaSelecao
                     id="invite-perfil"
-                    data-testid="invite-perfil-select"
                     aria-label="Perfil de acesso"
-                    invalido={!!erroDe("perfilAcessoId")}
-                    value={dados.perfilAcessoId}
-                    onChange={(e) => escolherPerfil(e.target.value)}
+                    data-testid="invite-perfil-select"
+                    invalido={!!erroVisivel("perfilAcessoId")}
+                    value={form.perfilAcessoId}
+                    onChange={(e) => aoEscolherPerfil(e.target.value)}
                   >
                     <option value="">Selecione</option>
-                    {oferta.daClinica.length > 0 ? (
-                      <optgroup label="Perfis da sua clínica">
-                        {oferta.daClinica.map((p) => (
-                          <option key={p.id} value={String(p.id)}>
-                            {p.nome}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ) : null}
-                    {oferta.modelos.length > 0 ? (
-                      <optgroup label="Modelos prontos do sistema">
-                        {oferta.modelos.map((p) => (
-                          <option key={p.id} value={String(p.id)}>
-                            {p.nome}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ) : null}
-                  </Selecao>
-                </GrupoCampo>
-              </GradeDeCampos>
+                    {[
+                      ["Perfis da sua clínica", oferta.daClinica],
+                      ["Modelos prontos do sistema", oferta.modelos],
+                    ].map(
+                      ([titulo, perfis]) =>
+                        perfis.length > 0 && (
+                          <optgroup key={titulo} label={titulo}>
+                            {perfis.map((perfil) => (
+                              <option key={perfil.id} value={String(perfil.id)}>
+                                {perfil.nome}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ),
+                    )}
+                  </CaixaSelecao>
+                </BlocoCampo>
+              </Grade>
               <CartaoGovernanca
                 gov={gov}
-                perfil={perfilEscolhido}
+                perfil={perfilAtual}
                 oferta={oferta}
-                seletorAberto={seletorVisivel}
-                sugerido={sugerido}
-                aoAlternarSeletor={() => setSeletorVisivel((v) => !v)}
-                aoEscolherPerfil={escolherPerfil}
-                aoRestaurar={restaurarPermissoes}
+                seletorAberto={listaAberta}
+                sugerido={perfilVeioDoCargo}
+                aoAlternarSeletor={() => setListaAberta((v) => !v)}
+                aoEscolherPerfil={aoEscolherPerfil}
+                aoRestaurar={voltarAoModelo}
               />
             </section>
           </div>
-
-          <Rodape
-            aoCancelar={encerrar}
-            gravando={gravando}
-            bloqueado={bloqueado}
-          />
+          <Base aoCancelar={fechar} gravando={gravando} bloqueado={travado} />
         </form>
       </div>
-      {janelaDoPerfilAberta ? (
+      {salvandoPerfil && (
         <SalvarPerfilModal
-          nomeInicial={propostaPerfil.nome}
-          descricaoInicial={propostaPerfil.descricao}
+          nomeInicial={proposta.nome}
+          descricaoInicial={proposta.descricao}
           permissoes={gov.marcados}
-          fetchHeaders={cabecalhosDaApi}
+          fetchHeaders={cabecalhos}
           salvando={gravando}
           aoSalvando={setGravando}
-          aoUsarPerfil={(perfil) => gravarAcesso(String(perfil.id))}
-          aoFechar={() => setPropostaPerfil(null)}
+          aoUsarPerfil={(perfil) => criarAcesso(String(perfil.id))}
+          aoFechar={() => setProposta(null)}
           painelRef={painelPerfilRef}
           toast={toast}
         />
-      ) : null}
+      )}
     </div>,
     document.body,
   );

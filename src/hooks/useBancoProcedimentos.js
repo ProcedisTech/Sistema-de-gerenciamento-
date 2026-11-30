@@ -26,13 +26,12 @@ function reduzir(estado, acao) {
   }
   return estado;
 }
-
 function lerCatalogo(p) {
   return {
     id: p.id,
     nome: p.nomeProcedimento || p.nome,
     tipoCodigo: p.tipoCodigo,
-        tipoNome: p.tipoNome,
+    tipoNome: p.tipoNome,
     descricao: p.descricao,
   };
 }
@@ -44,7 +43,7 @@ function lerVinculo(v) {
     catalogoProcedimentoId: aninhado.id,
     nome: aninhado.nomeProcedimento || aninhado.nome,
     tipoCodigo: aninhado.tipoCodigo,
-        tipoNome: v.procedimento?.tipoNome,
+    tipoNome: v.procedimento?.tipoNome,
     descricao: aninhado.descricao,
   };
 }
@@ -55,7 +54,7 @@ function provisoria(proc) {
     catalogoProcedimentoId: proc.id,
     nome: proc.nome,
     tipoCodigo: proc.tipoCodigo,
-      tipoNome: proc.tipoNome,
+    tipoNome: proc.tipoNome,
     descricao: proc.descricao,
     provisorio: true,
   };
@@ -68,7 +67,8 @@ function confirmarVinculo(res, proc) {
     catalogoProcedimentoId: aninhado.id || proc.id,
     nome: aninhado.nomeProcedimento || aninhado.nome || proc.nome,
     tipoCodigo: aninhado.tipoCodigo || proc.tipoCodigo,
-        tipoNome: res.procedimento?.tipoNome,
+    // res sem corpo estoura aqui de proposito: cai no catch de vincular e reverte
+    tipoNome: res.procedimento?.tipoNome,
     descricao: aninhado.descricao ?? proc.descricao,
   };
 }

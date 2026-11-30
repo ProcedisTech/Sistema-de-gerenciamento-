@@ -12,7 +12,7 @@ function textoOuVazio(valor) {
   return String(valor);
 }
 
-export function buildPacienteCtx(paciente) {
+export const buildPacienteCtx = (paciente) => {
   const origem = paciente ?? {};
   return {
     nome: primeiroInformado([origem.nomeCompleto, origem.nome]),
@@ -26,4 +26,4 @@ export function buildPacienteCtx(paciente) {
       origem.telefonePrincipal,
     ]),
   };
-}
+};

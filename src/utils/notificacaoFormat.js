@@ -100,19 +100,14 @@ export function formatarMensagemNotificacao(n) {
       const de = payload.profissionalAnteriorNome;
       const para = payload.profissionalNovoNome;
       const reserva = 'Transferência de profissional no agendamento';
-      if (nome && quando && de && para) {
-        return `Agendamento de ${nome} em ${quando}${procStr} transferido de ${de} para ${para}`;
+      if (!para) return reserva;
+      const quem = nome ? `Agendamento de ${nome}` : 'Agendamento';
+      if (nome && quando) {
+        const destino = de ? `de ${de} para ${para}` : `para ${para}`;
+        return `${quem} em ${quando}${procStr} transferido ${destino}`;
       }
-      if (nome && quando && para) {
-        return `Agendamento de ${nome} em ${quando}${procStr} transferido para ${para}`;
-      }
-      if (nome && de && para) {
-        return `Agendamento de ${nome} com profissional transferido`;
-      }
-      if (de && para) {
-        return `Agendamento transferido de ${de} para ${para}`;
-      }
-      return reserva;
+      if (!de) return reserva;
+      return nome ? `${quem} com profissional transferido` : `${quem} transferido de ${de} para ${para}`;
     }
     case 'SUGESTAO_PROCEDIMENTO': {
       const { nomeSugerido, profissionalNome } = payload;

@@ -55,11 +55,11 @@ const ROTULO_POR_CHAVE = new Map(
 function nomeLegivel(chave) {
   const conhecido = ROTULO_POR_CHAVE.get(chave);
   if (conhecido) return conhecido;
-  const separado = String(chave)
+  const palavras = String(chave)
     .replace(/_/g, " ")
     .replace(/([A-Z])/g, " $1")
     .trim();
-  return separado.slice(0, 1).toUpperCase() + separado.slice(1);
+  return palavras.charAt(0).toUpperCase() + palavras.slice(1);
 }
 
 function textoDoValor(valor) {
@@ -111,7 +111,6 @@ function extrairDiferencas(texto) {
     ([, campo, antes, depois]) => ({ campo: campo.trim(), antes, depois }),
   );
 }
-
 const CORTES_DA_DESCRICAO = [
   " — Alterado:",
   " - Alterado:",
@@ -127,20 +126,25 @@ function semTrechoDeAlteracao(texto) {
   return (corte === undefined ? texto : texto.slice(0, corte)).trim();
 }
 
+// Campos que mudaram entre dois objetos, na ordem: chaves de "antes" e depois as novas de "depois".
+function camposQueMudaram(antes, depois) {
+  const chaves = new Set([...Object.keys(antes), ...Object.keys(depois)]);
+  const mudados = [];
+  for (const k of chaves) {
+    if (JSON.stringify(antes[k]) !== JSON.stringify(depois[k])) {
+      mudados.push({ campo: nomeLegivel(k), antes: antes[k], depois: depois[k] });
+    }
+  }
+  return mudados;
+}
+
 function levantarAlteracoes(registro, textoDescricao) {
   const antes = desserializar(registro.dadosAntigos);
   const depois = desserializar(registro.dadosNovos);
-  let campos = [];
-  if (estruturado(antes) && estruturado(depois)) {
-    const todas = new Set([...Object.keys(antes), ...Object.keys(depois)]);
-    campos = [...todas].flatMap((k) =>
-      JSON.stringify(antes[k]) === JSON.stringify(depois[k])
-        ? []
-        : [{ campo: nomeLegivel(k), antes: antes[k], depois: depois[k] }],
-    );
-  }
+  const mudados =
+    estruturado(antes) && estruturado(depois) ? camposQueMudaram(antes, depois) : [];
   return {
-    campos: campos.length ? campos : extrairDiferencas(textoDescricao),
+    campos: mudados.length > 0 ? mudados : extrairDiferencas(textoDescricao),
     antes,
     depois,
   };
@@ -546,13 +550,11 @@ function FolhaRelatorio({ relatorio, fuso, dialogRef, onClose }) {
                 : "Mais recentes primeiro"}
             </span>
           </div>
-
           {limite && (
             <div className="mb-4 flex items-center gap-2 rounded-xl border border-[#ccfbef] bg-[#f0fdf9] px-3.5 py-3 text-[13px] leading-[19.5px] text-teal-800">
               {limite}
             </div>
           )}
-
           <table className="block w-full text-xs leading-[18px] md:table md:table-fixed">
             <thead className="hidden md:table-header-group">
               <tr>
@@ -572,14 +574,12 @@ function FolhaRelatorio({ relatorio, fuso, dialogRef, onClose }) {
               ))}
             </tbody>
           </table>
-
           <p className="mt-5 text-[11px] leading-[16.5px] text-slate-500">
             Sinalizações de ações suspeitas indicam necessidade de conferência e
             não confirmam uma irregularidade.
           </p>
         </div>
       </div>
-
       <div className={RODAPE_RELATORIO}>
         <span className="w-full text-[11px] leading-[16.5px] text-slate-500 md:mr-auto md:w-auto md:text-xs md:leading-[18px]">
           O PDF incluirá todos os {rows.length} registros selecionados.
@@ -616,7 +616,6 @@ export function AuditoriaDetailsModal({ registro, relatorio, onClose }) {
   if (!visivel) return null;
 
   const props = { fuso, dialogRef, onClose };
-
   return (
     <div
       data-testid="auditoria-overlay"

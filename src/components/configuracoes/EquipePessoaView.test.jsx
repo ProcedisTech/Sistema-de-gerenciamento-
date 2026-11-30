@@ -127,16 +127,16 @@ const props = {
   pessoa,
   orgId: "org-teste",
   perfil: clinico,
+  hojeIso: "2026-10-05",
   roles: [
     { id: "dentista", nome: "DENTISTA" },
     { id: "secretaria", nome: "SECRETARIA" },
   ],
   perfisAcesso: [clinico, recepcao],
-  hojeIso: "2026-10-05",
   canManageUsers: true,
   canSeeAgenda: true,
   canEditPerfis: true,
-  onPeriodoChange: vi.fn(),
+  canSeeConfigAuditoria: true,
   agenda: [],
   permissoes: fixtures.catalog,
   permissoesPerfil: ["agenda:VER", "AGENDA_CRIAR"],
@@ -328,7 +328,6 @@ it("falha na agenda esconde os números e sem permissão a consulta não aparece
   expect(semTexto("Maria")).not.toBeInTheDocument();
   expect(semBotao("Agendar com Bruno")).not.toBeInTheDocument();
 });
-
 it("erro ao carregar as funções não vira acesso vazio", () => {
   render(
     <EquipePessoaView
@@ -347,7 +346,6 @@ it("erro ao carregar as funções não vira acesso vazio", () => {
   expect(semBotao("Expandir configurações da agenda")).not.toBeInTheDocument();
   expect(screen.queryAllByTestId("acesso-dono-linha")).toHaveLength(0);
 });
-
 it("o botão de cadastro aparece para quem gerencia a equipe ou é o próprio membro", () => {
   const semAcesso = render(
     <EquipePessoaView {...props} canManageUsers={false} />,
@@ -400,7 +398,6 @@ it("trocar de pessoa fecha o cadastro que estava aberto", () => {
     screen.queryByRole("dialog", { name: "Cadastro do colaborador" }),
   ).not.toBeInTheDocument();
 });
-
 it("o Dono vê todas as funções operacionais e todos os módulos, mesmo sem ids de perfil", () => {
   render(
     <EquipePessoaView {...props} isSelf perfil={dono} permissoesPerfil={[]} />,
@@ -528,12 +525,10 @@ it("pacientes atendidos são botões acessíveis e a ficha completa repassa o id
     expect.objectContaining({ id: "pac2", cpf: "55566677788" }),
   );
 });
-
 const doMes = [
   atendido("c1", "pacC", "Carlos Ativo", "2026-10-02"),
   atendido("c2", "pacA", "André Inativo", "2026-10-03"),
 ];
-
 it("a aba Pacientes esconde os inativos e permite incluí-los com o botão Incluir inativados", async () => {
   falsa.inativos.mockResolvedValue([{ id: "pacA", ativo: false }]);
   render(<EquipePessoaView {...props} agenda={doMes} />);
@@ -552,7 +547,6 @@ it("a aba Pacientes esconde os inativos e permite incluí-los com o botão Inclu
     "INATIVO",
   );
 });
-
 it("quando todos os atendidos são inativos mostra o vazio informativo e o botão para ver inativados", async () => {
   falsa.inativos.mockResolvedValue([{ id: "pacA", ativo: false }]);
   render(<EquipePessoaView {...props} agenda={[doMes[1]]} />);
@@ -563,7 +557,6 @@ it("quando todos os atendidos são inativos mostra o vazio informativo e o botã
     "INATIVO",
   );
 });
-
 it("reconhece o paciente inativo pela API de inativos mesmo quando a agenda não traz a marca", async () => {
   falsa.inativos.mockResolvedValue([
     { id: "pacX", nomeCompleto: "Paciente Inativo da API", ativo: false },
@@ -694,7 +687,7 @@ it("as opções da agenda começam recolhidas, abrem logo abaixo da linha Agenda
   expect(
     screen.queryByRole("group", { name: "Opções da agenda" }),
   ).not.toBeInTheDocument();
-  expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+  expect(botao("Expandir configurações da agenda")).toBeInTheDocument();
   abrirOpcoesAgenda();
   const grupo = screen.getByRole("group", { name: "Opções da agenda" });
   const linhaAgenda = screen
@@ -707,7 +700,6 @@ it("as opções da agenda começam recolhidas, abrem logo abaixo da linha Agenda
     ),
   ).not.toBeInTheDocument();
 });
-
 it("mostra uma linha por dia: Segunda com dois turnos e Terça a Sexta repetidas", async () => {
   falsa.horarios.mockResolvedValue([
     faixa(1, "13:00", "19:00"),
@@ -726,7 +718,6 @@ it("mostra uma linha por dia: Segunda com dois turnos e Terça a Sexta repetidas
     "Folga",
   );
 });
-
 it("cada dia mostra o seu próprio horário, com folga nos dias sem turno", async () => {
   falsa.horarios.mockResolvedValue([
     faixa(1, "08:00", "18:00"),
@@ -745,7 +736,6 @@ it("cada dia mostra o seu próprio horário, com folga nos dias sem turno", asyn
     expect(texto(dia).closest(".week-group-row")).toHaveTextContent("Folga"),
   );
 });
-
 it("ordena os turnos de cada dia, com pausa entre eles", async () => {
   falsa.horarios.mockResolvedValue([
     faixa(1, "14:00", "18:00"),
@@ -767,7 +757,6 @@ it("ordena os turnos de cada dia, com pausa entre eles", async () => {
   expect(screen.getAllByText("pausa")).toHaveLength(3);
   expect(document.querySelectorAll(".week-group-row")).toHaveLength(7);
 });
-
 it("sem folga quando há atendimento em todos os dias, inclusive Domingo", async () => {
   falsa.horarios.mockResolvedValue(
     [0, 1, 2, 3, 4, 5, 6].map((dia) => faixa(dia, "08:00", "18:00")),
@@ -778,7 +767,6 @@ it("sem folga quando há atendimento em todos os dias, inclusive Domingo", async
   expect(screen.getAllByText("08:00 - 18:00")).toHaveLength(7);
   expect(semTexto("Folga")).not.toBeInTheDocument();
 });
-
 it("sem horários ativos mostra o vazio com Definir horário, sem linhas de dia", async () => {
   render(<EquipePessoaView {...props} canManageDisponibilidade />);
   expect(
@@ -813,14 +801,12 @@ it("Alterar Acesso do cadastro com alteração não salva na aba Acesso mantém 
   );
   vi.unstubAllGlobals();
 });
-
 it("perfil comum não mostra o chevron nem as opções da agenda", () => {
   montar();
   irParaAcesso();
   expect(semBotao("Expandir configurações da agenda")).not.toBeInTheDocument();
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });
-
 it("o modal de inativação exige a senha e pode ser cancelado", async () => {
   const onDesativar = vi.fn(async () => {});
   render(
@@ -837,7 +823,6 @@ it("o modal de inativação exige a senha e pode ser cancelado", async () => {
   expect(semTexto("Inativar colaborador?")).not.toBeInTheDocument();
   expect(botao("Inativar colaborador")).toBeInTheDocument();
 });
-
 it("a aba Acesso é uma coluna só, com Cargo e Perfil e sem cartões laterais redundantes", () => {
   montar();
   irParaAcesso();
@@ -846,7 +831,6 @@ it("a aba Acesso é uma coluna só, com Cargo e Perfil e sem cartões laterais r
   // só os dois cartões (Cargo e Perfil): nenhum cartão lateral a mais
   expect(screen.getAllByTestId("acesso-card")).toHaveLength(2);
 });
-
 it("a aba Atendimentos tem botão do paciente e chama onSelectPatient", () => {
   const onSelectPatient = vi.fn();
   render(
@@ -862,7 +846,6 @@ it("a aba Atendimentos tem botão do paciente e chama onSelectPatient", () => {
     expect.objectContaining({ id: "pacCA", name: "Carlos Alberto" }),
   );
 });
-
 it("mostra a grade da clínica quando a resposta manda seguir o horário da clínica", async () => {
   falsa.horarios.mockResolvedValue({
     seguirHorarioClinica: true,
@@ -872,7 +855,6 @@ it("mostra a grade da clínica quando a resposta manda seguir o horário da clí
   montar();
   expect(await acharTexto("08:00 - 17:00")).toBeInTheDocument();
 });
-
 it("sem canManageDisponibilidade não há botão para editar o horário", async () => {
   falsa.horarios.mockResolvedValue([faixa(1, "08:00", "12:00")]);
   render(<EquipePessoaView {...props} canManageDisponibilidade={false} />);
@@ -880,7 +862,6 @@ it("sem canManageDisponibilidade não há botão para editar o horário", async 
   expect(texto("Horário de atendimento")).toBeInTheDocument();
   expect(semBotao("editar")).not.toBeInTheDocument();
 });
-
 it("com canManageDisponibilidade o botão aparece, sem depender do tipo da organização, e abre o modal", async () => {
   falsa.horarios.mockResolvedValue([faixa(1, "08:00", "12:00")]);
   render(
@@ -894,14 +875,12 @@ it("com canManageDisponibilidade o botão aparece, sem depender do tipo da organ
     }),
   ).toBeInTheDocument();
 });
-
 it("o topo não tem o botão Mudar acesso; o acesso se muda pelo cadastro e pela aba Acesso", () => {
   montar();
   expect(semBotao(/Mudar acesso/i)).not.toBeInTheDocument();
   clicar(botao("Abrir cadastro do usuário"));
   expect(botao("Alterar Acesso & Permissões")).toBeInTheDocument();
 });
-
 it("a aba Acesso separa o Cargo do Perfil e mostra a matriz de módulos", () => {
   montar();
   irParaAcesso();
@@ -916,7 +895,6 @@ it("a aba Acesso separa o Cargo do Perfil e mostra a matriz de módulos", () => 
     screen.getByRole("group", { name: "Módulos do perfil" }),
   ).toBeInTheDocument();
 });
-
 it("a aba Acesso mostra o cartão do perfil com Alterar perfil e a lista flutuante de perfis", () => {
   montar();
   irParaAcesso();
@@ -924,7 +902,6 @@ it("a aba Acesso mostra o cartão do perfil com Alterar perfil e a lista flutuan
   const lista = screen.getByRole("listbox", { name: "Perfis Disponíveis" });
   expect(within(lista).getByText("Recepção")).toBeInTheDocument();
 });
-
 it("o nome amigável completo mantém o tratamento dos médicos", async () => {
   render(
     <EquipePessoaView
@@ -939,7 +916,6 @@ it("o nome amigável completo mantém o tratamento dos médicos", async () => {
   expect(texto("Dra. Amanda com")).toBeInTheDocument();
   expect(botao(/Pacientes de Dra\. Amanda/)).toBeInTheDocument();
 });
-
 it("ao personalizar as funções e clicar em Salvar acesso abre o modal de decisão", async () => {
   montar();
   irParaAcesso();
@@ -958,7 +934,6 @@ it("ao personalizar as funções e clicar em Salvar acesso abre o modal de decis
   expect(await screen.findByRole("dialog")).toBeInTheDocument();
   expect(botao("Confirmar e salvar")).toBeInTheDocument();
 });
-
 const amostras = [
   ["p1", "Ana Adulta", "2026-10-01", "1990-03-10", "Feminino", 1],
   ["p2", "Bia Menor", "2026-10-02", "2016-05-20", "Feminino", 1],
@@ -1004,7 +979,6 @@ it("filtra os pacientes por sexo e faixa etária e ordena pelos que mais vieram"
   );
   expect(nomesListados()).toEqual(["Caio Frequente", "Davi Idoso"]);
 });
-
 it("o cartão do paciente mostra idade e sexo no subtítulo", async () => {
   falsa.lista.mockResolvedValue([
     {
@@ -1028,7 +1002,6 @@ it("o cartão do paciente mostra idade e sexo no subtítulo", async () => {
     ),
   );
 });
-
 it("ao customizar uma função o módulo ganha selo, a função ganha realce e a diferença aparece ao passar o mouse", () => {
   montar();
   irParaAcesso();
@@ -1091,7 +1064,6 @@ it("desmarcar uma função de base com dependentes pede confirmação, e marcar 
     }),
   ).toBeChecked();
 });
-
 it("o modal de decisão lista e conta os colaboradores que usam o perfil", async () => {
   render(
     <EquipePessoaView
@@ -1120,7 +1092,6 @@ it("o modal de decisão lista e conta os colaboradores que usam o perfil", async
   );
   expect(botao("Confirmar e salvar")).toBeInTheDocument();
 });
-
 it("ao criar um perfil novo sugere um nome único e avisa na hora se o nome já existe", async () => {
   montar();
   irParaAcesso();
@@ -1143,7 +1114,6 @@ it("ao criar um perfil novo sugere um nome único e avisa na hora se o nome já 
   ).toBeInTheDocument();
   expect(botao("Confirmar e salvar")).toBeInTheDocument();
 });
-
 it("contagem única de funções: ignora AGENDA_APARECER e o Dono vê o total", () => {
   const permissoes = [
     {

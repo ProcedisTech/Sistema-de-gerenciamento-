@@ -1,11 +1,11 @@
 /* global require */
 /** @type {import('tailwindcss').Config} */
 export default {
-    content: [
-      "./index.html",
-      "./src/**/*.{js,ts,jsx,tsx}",
-    ],
-    theme: {
+  content: [
+    './index.html',
+    './src/**/*.{js,ts,jsx,tsx}',
+  ],
+  theme: {
       extend: {
         screens: {
           '3xl': '1920px',
@@ -123,11 +123,10 @@ export default {
         },
       },
     },
-     
     plugins: [
       require('@tailwindcss/typography'),
       // toque: telas < 1024px ou aparelho de toque (alvo 44px); mouse >= 1024px fica como hoje
       require('tailwindcss/plugin')(({ addVariant }) =>
         addVariant('toque', '@media (max-width: 1023px), (pointer: coarse)')),
     ],
-  }
+}

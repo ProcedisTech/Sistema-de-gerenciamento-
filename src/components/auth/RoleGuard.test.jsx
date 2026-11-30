@@ -1,105 +1,90 @@
-import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { RoleGuard, PERMISSOES } from './RoleGuard';
-import * as OrgContextModule from '../../contexts/OrgContext';
+import { cleanup, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { useOrg } from '../../contexts/OrgContext';
+import { PERMISSOES, RoleGuard } from './RoleGuard';
 
 vi.mock('../../contexts/OrgContext', () => ({ useOrg: vi.fn() }));
 
-// As 19 combinações capturadas do código antigo estão em constants/permissoesCaptura.test.js.
-function guarda(papel, permissoes, props = {}) {
-  vi.mocked(OrgContextModule.useOrg).mockReturnValue({ papel, permissoes });
-  return render(
+const { AGENDA_VER, PACIENTE_VER, PACIENTE_GALERIA_VER } = PERMISSOES;
+const SEGREDO = 'conteudo protegido';
+
+// Monta o guarda para um perfil e responde se o filho apareceu e o que ficou na tela.
+function tentar(props, permissoes = [], papel = 'SECRETARIA') {
+  cleanup();
+  useOrg.mockReturnValue({ papel, permissoes });
+  const { container } = render(
     <RoleGuard {...props}>
-      <div>conteudo protegido</div>
+      <p>{SEGREDO}</p>
     </RoleGuard>,
   );
+  return { entrou: screen.queryByText(SEGREDO) !== null, texto: container.textContent };
 }
 
-describe('RoleGuard', () => {
-  it('mostra o conteúdo protegido para quem possui a permissão exigida (requiredPermission)', () => {
-    guarda('SECRETARIA', [PERMISSOES.PACIENTE_VER], { requiredPermission: PERMISSOES.PACIENTE_VER });
-    expect(screen.getByText('conteudo protegido')).toBeTruthy();
+const BARRADO_MUDO = { entrou: false, texto: '' };
+const LIBERADO = { entrou: true, texto: SEGREDO };
+
+describe('guarda por permissão', () => {
+  it('requiredPermission que o usuário tem libera os filhos', () => {
+    expect(tentar({ requiredPermission: PACIENTE_VER }, [PACIENTE_VER])).toEqual(LIBERADO);
   });
 
-  it('sem a permissão e com showError: some o conteúdo e aparece "Acesso Restrito"', () => {
-    guarda('SECRETARIA', [PERMISSOES.PACIENTE_VER], {
-      requiredPermission: PERMISSOES.PACIENTE_GALERIA_VER,
-      showError: true,
-    });
-    expect(screen.queryByText('conteudo protegido')).toBeNull();
-    expect(screen.getByText('Acesso Restrito')).toBeTruthy();
-    expect(screen.getByRole('alert')).toBeTruthy();
+  it('negado com showError troca os filhos pelo alerta de acesso restrito', () => {
+    const r = tentar({ requiredPermission: PACIENTE_GALERIA_VER, showError: true }, [PACIENTE_VER]);
+    expect(r.entrou).toBe(false);
+    expect(screen.getByRole('alert').textContent).toContain('Acesso Restrito');
   });
 
-  it('sem a permissão e sem showError: não mostra nada', () => {
-    const { container } = guarda('SECRETARIA', [], { requiredPermission: PERMISSOES.AGENDA_VER });
-    expect(container.textContent).toBe('');
-    expect(screen.queryByText('Acesso Restrito')).toBeNull();
+  it('negado sem showError fica em branco', () => {
+    expect(tentar({ requiredPermission: AGENDA_VER })).toEqual(BARRADO_MUDO);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('anyPermission: basta uma das permissões', () => {
-    guarda('SECRETARIA', [PERMISSOES.AGENDA_VER], {
-      anyPermission: [PERMISSOES.AGENDA_VER, PERMISSOES.PACIENTE_GALERIA_VER],
-    });
-    expect(screen.getByText('conteudo protegido')).toBeTruthy();
+  it('anyPermission se contenta com uma da lista', () => {
+    const lista = [AGENDA_VER, PACIENTE_GALERIA_VER];
+    expect(tentar({ anyPermission: lista }, [AGENDA_VER])).toEqual(LIBERADO);
+    expect(tentar({ anyPermission: lista }, [PACIENTE_VER])).toEqual(BARRADO_MUDO);
   });
 
-  it('requiredPermissions: todas precisam estar presentes; faltando uma, mostra o fallback', () => {
-    guarda('SECRETARIA', [PERMISSOES.AGENDA_VER], {
-      requiredPermissions: [PERMISSOES.AGENDA_VER, PERMISSOES.ACESSO_CONFIGURACOES_VER],
-      fallback: <span>Acesso Negado</span>,
-    });
-    expect(screen.queryByText('conteudo protegido')).toBeNull();
-    expect(screen.getByText('Acesso Negado')).toBeTruthy();
+  it('requiredPermissions cobra a lista inteira e usa o fallback na falta', () => {
+    const props = {
+      requiredPermissions: [AGENDA_VER, PERMISSOES.ACESSO_CONFIGURACOES_VER],
+      fallback: <em>Acesso Negado</em>,
+    };
+    expect(tentar(props, [AGENDA_VER])).toEqual({ entrou: false, texto: 'Acesso Negado' });
+    expect(tentar(props, props.requiredPermissions)).toEqual(LIBERADO);
   });
 
-  it('Dono aguarda as permissões contextuais: lista vazia não mostra o conteúdo protegido', () => {
-    guarda('DONO', [], { requiredPermission: PERMISSOES.ACESSO_PERFIL_EDITAR });
-    expect(screen.queryByText('conteudo protegido')).toBeNull();
+  it('ser Dono não adianta enquanto a lista de permissões está vazia', () => {
+    const props = { requiredPermission: PERMISSOES.ACESSO_PERFIL_EDITAR };
+    expect(tentar(props, [], 'DONO')).toEqual(BARRADO_MUDO);
+  });
+});
+
+describe('precedência entre as props', () => {
+  it('allowedRoles barra antes de olhar a permissão, inclusive quando vazio', () => {
+    const props = { requiredPermission: AGENDA_VER, allowedRoles: ['SECRETARIA'] };
+    expect(tentar(props, [AGENDA_VER], 'DONO')).toEqual(BARRADO_MUDO);
+    expect(tentar({ allowedRoles: [] }, [AGENDA_VER])).toEqual(BARRADO_MUDO);
+    expect(tentar(props, [AGENDA_VER])).toEqual(LIBERADO);
   });
 
-  it('allowedRoles: papel fora da lista é barrado mesmo com a permissão; lista vazia barra todos', () => {
-    const { container, unmount } = guarda('DONO', [PERMISSOES.AGENDA_VER], {
-      allowedRoles: ['SECRETARIA'],
-      requiredPermission: PERMISSOES.AGENDA_VER,
-    });
-    expect(container.textContent).toBe('');
-    unmount();
-    const outro = guarda('SECRETARIA', [PERMISSOES.AGENDA_VER], { allowedRoles: [] });
-    expect(outro.container.textContent).toBe('');
+  it('condition decide sozinha, para liberar ou para barrar', () => {
+    const libera = { condition: true, requiredPermission: PACIENTE_VER };
+    const barra = { condition: false, requiredPermission: AGENDA_VER };
+    expect(tentar(libera, [AGENDA_VER])).toEqual(LIBERADO);
+    expect(tentar(barra, [AGENDA_VER])).toEqual(BARRADO_MUDO);
   });
 
-  it('condition vence as permissões; falsa barra mesmo com a permissão', () => {
-    const { unmount } = guarda('SECRETARIA', [PERMISSOES.AGENDA_VER], {
-      condition: true,
-      requiredPermission: PERMISSOES.PACIENTE_VER,
-    });
-    expect(screen.getByText('conteudo protegido')).toBeTruthy();
-    unmount();
-    const barrado = guarda('SECRETARIA', [PERMISSOES.AGENDA_VER], {
-      condition: false,
-      requiredPermission: PERMISSOES.AGENDA_VER,
-    });
-    expect(barrado.container.textContent).toBe('');
+  it('com permissão pedida o minLevel não conta, e código antigo não vira o novo', () => {
+    const props = { requiredPermission: AGENDA_VER, minLevel: 'NIVEL_5' };
+    expect(tentar(props, [AGENDA_VER])).toEqual(LIBERADO);
+    const antigo = { requiredPermission: 'CONFIRMACAO_GERENCIAR' };
+    expect(tentar(antigo, [AGENDA_VER])).toEqual(BARRADO_MUDO);
   });
 
-  it('minLevel junto de permissão é ignorado; apelido legado não é traduzido', () => {
-    const { unmount } = guarda('SECRETARIA', [PERMISSOES.AGENDA_VER], {
-      requiredPermission: PERMISSOES.AGENDA_VER,
-      minLevel: 'NIVEL_5',
-    });
-    expect(screen.getByText('conteudo protegido')).toBeTruthy();
-    unmount();
-    const legado = guarda('SECRETARIA', [PERMISSOES.AGENDA_VER], { requiredPermission: 'CONFIRMACAO_GERENCIAR' });
-    expect(legado.container.textContent).toBe('');
-  });
-
-  it('minLevel sozinho usa o peso do perfil; sem nenhuma prop, passa', () => {
-    const { container, unmount } = guarda('SECRETARIA', [], { minLevel: 'NIVEL_3' });
-    expect(container.textContent).toBe('');
-    unmount();
-    guarda('DONO', [], { minLevel: 'NIVEL_5' });
-    expect(screen.getByText('conteudo protegido')).toBeTruthy();
+  it('só minLevel compara o peso do perfil; sem regra alguma, passa', () => {
+    expect(tentar({ minLevel: 'NIVEL_3' })).toEqual(BARRADO_MUDO);
+    expect(tentar({ minLevel: 'NIVEL_5' }, [], 'DONO')).toEqual(LIBERADO);
+    expect(tentar({})).toEqual(LIBERADO);
   });
 });

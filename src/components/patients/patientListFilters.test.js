@@ -1,109 +1,114 @@
-/**
- * Regressão: resolução do card de KPI ativo a partir dos filtros, e limpeza de todos os filtros.
- * Cobre especificamente o filtro `sem_agendamento_futuro` (card "Sem agendamento futuro").
- */
 import { describe, expect, it, vi } from 'vitest';
 import {
-  resolveActiveKpiCardFromFilters,
-  resolveActiveKpiCardAfterToggle,
+  PATIENT_FILTER_DEFINITIONS,
   clearAllPatientFilters,
-  getFilterDefinitionById,
+  resolveActiveKpiCardAfterToggle,
+  resolveActiveKpiCardFromFilters,
 } from './patientListFilters.js';
 
-function baseCtx(overrides = {}) {
-  return {
-    isSearching: false,
-    patientListSortBy: 'nome-asc',
-    statusPlanoFilter: '',
-    setStatusPlanoFilter: vi.fn(),
-    anamneseDesatualizadaFilter: false,
-    setAnamneseDesatualizadaFilter: vi.fn(),
-    semAgendamentoFuturoFilter: false,
-    setSemAgendamentoFuturoFilter: vi.fn(),
-    ehNovoFilter: false,
-    setEhNovoFilter: vi.fn(),
-    ehAniversarianteFilter: false,
-    setEhAniversarianteFilter: vi.fn(),
-    quickFilter: 'todos',
-    setQuickFilter: vi.fn(),
-    ...overrides,
-  };
-}
+const semFiltros = () => ({
+  quickFilter: 'todos',
+  ehNovoFilter: false, ehAniversarianteFilter: false,
+  statusPlanoFilter: '',
+  isSearching: false,
+  semAgendamentoFuturoFilter: false, anamneseDesatualizadaFilter: false,
+  patientListSortBy: 'nome-asc',
+  semRetornoFilter: false,
+});
 
-describe('resolveActiveKpiCardFromFilters', () => {
-  it('retorna null quando nenhum filtro está ativo', () => {
-    expect(resolveActiveKpiCardFromFilters(baseCtx())).toBeNull();
+const comFiltros = (extra) => ({ ...semFiltros(), ...extra });
+const definicaoDoCard = (card) => PATIENT_FILTER_DEFINITIONS.find((d) => d.kpiCardId === card);
+const definicaoPorId = (id) => PATIENT_FILTER_DEFINITIONS.find((d) => d.id === id);
+
+describe('card de KPI destacado a partir dos filtros ligados', () => {
+  it('nada ligado: nenhum card', () => {
+    expect(resolveActiveKpiCardFromFilters(semFiltros())).toBeNull();
   });
 
-  it('retorna "risco" quando só semAgendamentoFuturoFilter está ativo', () => {
-    const ctx = baseCtx({ semAgendamentoFuturoFilter: true });
-    expect(resolveActiveKpiCardFromFilters(ctx)).toBe('risco');
+  it('só "sem agendamento futuro" ligado: card risco', () => {
+    expect(resolveActiveKpiCardFromFilters(comFiltros({ semAgendamentoFuturoFilter: true }))).toBe('risco');
   });
 
-  it('retorna "planos" quando só statusPlanoFilter="plano_ativo" está ativo', () => {
-    const ctx = baseCtx({ statusPlanoFilter: 'plano_ativo' });
-    expect(resolveActiveKpiCardFromFilters(ctx)).toBe('planos');
+  it('só plano ativo ligado: card planos', () => {
+    expect(resolveActiveKpiCardFromFilters(comFiltros({ statusPlanoFilter: 'plano_ativo' }))).toBe('planos');
   });
 
-  it('retorna null quando semAgendamentoFuturoFilter e statusPlanoFilter="plano_ativo" estão ativos juntos (combinação, sem card único em destaque)', () => {
-    const ctx = baseCtx({ semAgendamentoFuturoFilter: true, statusPlanoFilter: 'plano_ativo' });
+  it('só novos ligado: card novos', () => {
+    expect(resolveActiveKpiCardFromFilters(comFiltros({ ehNovoFilter: true }))).toBe('novos');
+  });
+
+  it('só aniversariantes ligado: card aniversariantes', () => {
+    expect(resolveActiveKpiCardFromFilters(comFiltros({ ehAniversarianteFilter: true }))).toBe('aniversariantes');
+  });
+
+  it('dois filtros com card ligados juntos: nenhum card em destaque', () => {
+    const ctx = comFiltros({ semAgendamentoFuturoFilter: true, statusPlanoFilter: 'plano_ativo' });
     expect(resolveActiveKpiCardFromFilters(ctx)).toBeNull();
   });
 
-  it('retorna null quando o filtro ativo não tem kpiCardId (ex.: sem_plano)', () => {
-    const ctx = baseCtx({ statusPlanoFilter: 'sem_plano' });
-    expect(resolveActiveKpiCardFromFilters(ctx)).toBeNull();
+  it('filtro único que não tem card (sem plano, anamnese, menor): nenhum card', () => {
+    expect(resolveActiveKpiCardFromFilters(comFiltros({ statusPlanoFilter: 'sem_plano' }))).toBeNull();
+    expect(resolveActiveKpiCardFromFilters(comFiltros({ anamneseDesatualizadaFilter: true }))).toBeNull();
+    expect(resolveActiveKpiCardFromFilters(comFiltros({ quickFilter: 'menor' }))).toBeNull();
   });
 });
 
-describe('resolveActiveKpiCardAfterToggle', () => {
-  /**
-   * Regressão: desativar um filtro pelo chip/checkbox chama `def.deactivate(ctx)` (agenda um
-   * setState assíncrono) e então resolve o card ativo NO MESMO tick. Reler `ctx` nesse ponto
-   * ainda reflete o valor antigo — essa função evita isso computando a partir da lista de
-   * filtros ativos atual, sem depender do ctx já ter sido atualizado.
-   */
-  it('retorna null ao desativar o único filtro ativo, mesmo que ctx ainda não reflita a mudança', () => {
-    const semAgendamentoFuturoDef = getFilterDefinitionById('sem_agendamento_futuro');
-    // ctx "desatualizado": ainda diz semAgendamentoFuturoFilter=true, como aconteceria logo
-    // após chamar setSemAgendamentoFuturoFilter(false) mas antes do próximo render.
-    const ctxDesatualizado = baseCtx({ semAgendamentoFuturoFilter: true });
-
-    const resultado = resolveActiveKpiCardAfterToggle(ctxDesatualizado, semAgendamentoFuturoDef, false);
-
-    expect(resultado).toBeNull();
+describe('card de KPI logo depois de marcar ou desmarcar um filtro', () => {
+  it('desmarcar o único filtro ligado zera o card, mesmo com o ctx ainda desatualizado', () => {
+    const ctx = comFiltros({ statusPlanoFilter: 'plano_ativo' });
+    expect(resolveActiveKpiCardAfterToggle(ctx, definicaoDoCard('planos'), false)).toBeNull();
   });
 
-  it('retorna "risco" ao ativar o filtro semAgendamentoFuturo a partir de ctx vazio', () => {
-    const semAgendamentoFuturoDef = getFilterDefinitionById('sem_agendamento_futuro');
-    const ctx = baseCtx();
-
-    const resultado = resolveActiveKpiCardAfterToggle(ctx, semAgendamentoFuturoDef, true);
-
-    expect(resultado).toBe('risco');
+  it('marcar um filtro com ctx limpo devolve o card dele', () => {
+    expect(resolveActiveKpiCardAfterToggle(semFiltros(), definicaoDoCard('risco'), true)).toBe('risco');
+    expect(resolveActiveKpiCardAfterToggle(semFiltros(), definicaoDoCard('novos'), true)).toBe('novos');
   });
 
-  it('retorna null ao ativar um segundo filtro quando já há um ativo (combinação)', () => {
-    const novosDef = getFilterDefinitionById('novos');
-    const ctxComPlanoAtivo = baseCtx({ statusPlanoFilter: 'plano_ativo' });
+  it('marcar um segundo filtro enquanto já há outro ligado: sem card', () => {
+    const ctx = comFiltros({ ehNovoFilter: true });
+    expect(resolveActiveKpiCardAfterToggle(ctx, definicaoDoCard('risco'), true)).toBeNull();
+  });
 
-    const resultado = resolveActiveKpiCardAfterToggle(ctxComPlanoAtivo, novosDef, true);
+  it('desmarcar um dos dois ligados deixa o card do que sobrou', () => {
+    const ctx = comFiltros({ ehNovoFilter: true, ehAniversarianteFilter: true });
+    expect(resolveActiveKpiCardAfterToggle(ctx, definicaoDoCard('novos'), false)).toBe('aniversariantes');
+  });
 
-    expect(resultado).toBeNull();
+  it('marcar filtro sem card, sozinho, não destaca card', () => {
+    expect(resolveActiveKpiCardAfterToggle(semFiltros(), definicaoPorId('sem_plano'), true)).toBeNull();
   });
 });
 
-describe('clearAllPatientFilters', () => {
-  it('reseta todos os setters, incluindo setSemAgendamentoFuturoFilter(false)', () => {
-    const ctx = baseCtx({ semAgendamentoFuturoFilter: true, statusPlanoFilter: 'plano_ativo' });
-
+describe('limpar todos os filtros', () => {
+  it('chama cada setter com o valor neutro, inclusive o de agendamento futuro', () => {
+    const setQuickFilter = vi.fn();
+    const setEhNovoFilter = vi.fn();
+    const setStatusPlanoFilter = vi.fn();
+    const setEhAniversarianteFilter = vi.fn();
+    const setSemAgendamentoFuturoFilter = vi.fn();
+    const setAnamneseDesatualizadaFilter = vi.fn();
+    const ctx = {
+      ...semFiltros(),
+      setQuickFilter,
+      setEhNovoFilter,
+      setStatusPlanoFilter,
+      setEhAniversarianteFilter,
+      setSemAgendamentoFuturoFilter,
+      setAnamneseDesatualizadaFilter,
+    };
     clearAllPatientFilters(ctx);
+    const chamadas = [
+      [setQuickFilter, 'todos'],
+      [setEhNovoFilter, false],
+      [setStatusPlanoFilter, ''],
+      [setEhAniversarianteFilter, false],
+      [setSemAgendamentoFuturoFilter, false],
+      [setAnamneseDesatualizadaFilter, false],
+    ];
+    chamadas.forEach(([setter, neutro]) => expect(setter.mock.calls).toEqual([[neutro]]));
+  });
 
-    expect(ctx.setStatusPlanoFilter).toHaveBeenCalledWith('');
-    expect(ctx.setAnamneseDesatualizadaFilter).toHaveBeenCalledWith(false);
-    expect(ctx.setSemAgendamentoFuturoFilter).toHaveBeenCalledWith(false);
-    expect(ctx.setEhNovoFilter).toHaveBeenCalledWith(false);
-    expect(ctx.setEhAniversarianteFilter).toHaveBeenCalledWith(false);
-    expect(ctx.setQuickFilter).toHaveBeenCalledWith('todos');
+  it('não quebra quando o ctx não traz setters', () => {
+    expect(() => clearAllPatientFilters(semFiltros())).not.toThrow();
   });
 });

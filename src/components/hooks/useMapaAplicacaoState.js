@@ -652,20 +652,20 @@ export function useMapaAplicacaoState() {
     hydratedProcedimentoFeitoIdsRef.current = new Set();
   }, []);
 
-  const restoreSnapshot = useCallback((snapshot) => {
-    if (!snapshot) {
-      resetMapa();
-      return;
-    }
-    const fotos = snapshot.fotosPorVista || {};
-    const pontos = snapshot.pontosPorVista || {};
-    const galeria = snapshot.fotoGaleriaIdPorVista || {};
-    const sujas = snapshot.dirtyVistas || [];
-    setFotosPorVista(fotos);
-    setPontosPorVista(pontos);
-    setFotoGaleriaIdPorVista(galeria);
-    setDirtyVistas(new Set(sujas));
-  }, [resetMapa]);
+  const restoreSnapshot = useCallback(
+    (snapshot) => {
+      if (!snapshot) {
+        resetMapa();
+        return;
+      }
+      setFotosPorVista(snapshot.fotosPorVista || {});
+      setPontosPorVista(snapshot.pontosPorVista || {});
+      setFotoGaleriaIdPorVista(snapshot.fotoGaleriaIdPorVista || {});
+      setDirtyVistas(new Set(snapshot.dirtyVistas || []));
+    },
+    [resetMapa],
+  );
+
   return {
     vistaAtual,
     setVistaAtual,
@@ -696,6 +696,6 @@ export function useMapaAplicacaoState() {
     clearAllDirty,
     markDirty,
     resetMapa,
-    restoreSnapshot,
+restoreSnapshot,
   };
 }

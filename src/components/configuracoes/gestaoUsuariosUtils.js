@@ -1,6 +1,5 @@
 // Apoio da gestão de usuários: ordem e rótulo de cargos e chamadas de perfil de acesso (usado pelo convite e pela ficha).
 import { resolveApiUrl } from "../../config/apiEnv";
-
 // Posição = índice na lista + 1; código que não está aqui fica sem posição (quem consome joga para o fim).
 const SEQUENCIA_CODIGOS = [
   "DONO",
@@ -16,7 +15,6 @@ const SEQUENCIA_CODIGOS = [
 export const CODIGO_ORDER = Object.fromEntries(
   SEQUENCIA_CODIGOS.map((codigo, i) => [codigo, i + 1]),
 );
-
 // Posições com folga de propósito (9 livre); sem RECEPCIONISTA nem PROFISSIONAL_CLINICO.
 export const ROLE_DISPLAY_ORDER = Object.fromEntries(
   [
@@ -32,13 +30,11 @@ export const ROLE_DISPLAY_ORDER = Object.fromEntries(
     [11, "APOIO"],
   ].map(([posicao, cargo]) => [cargo, posicao]),
 );
-
 const ACENTUADOS = new Map([
   ["BIOMEDICO", "Biomédico"],
   ["MEDICO", "Médico"],
   ["SOCIO", "Sócio"],
 ]);
-
 /** Nome do cargo pronto para a tela. Vazio para valor inválido e para códigos de sistema (CST_...). */
 export function formatCargoLabel(nome) {
   const texto = typeof nome === "string" ? nome.trim() : "";
@@ -49,14 +45,18 @@ export function formatCargoLabel(nome) {
     texto[0].toUpperCase() + texto.slice(1).toLowerCase()
   );
 }
-
-const enviarPermissoes = async (url, metodo, cabecalhos, corpo) =>
+const enviarPermissoes = (url, metodo, cabecalhos, corpo) =>
   fetch(resolveApiUrl(url), {
     method: metodo,
     credentials: "include",
     headers: { ...cabecalhos, "Content-Type": "application/json" },
     body: JSON.stringify(corpo),
   });
+
+async function falhar(res, padrao) {
+  const { message } = await res.json().catch(() => ({}));
+  throw new Error(message || padrao);
+}
 
 /**
  * Cria um perfil de acesso e, em seguida, grava as permissões dele (duas chamadas, sem transação:
@@ -74,12 +74,10 @@ export async function criarPerfilComPermissoes({
     await fetchHeaders(),
     { nome, descricao: descricao || "" },
   );
-  if (!resCriar.ok) {
-    const { message } = await resCriar.json().catch(() => ({}));
-    throw new Error(message || "Erro ao criar o novo perfil de acesso.");
-  }
-  const perfil = await resCriar.json();
+  if (!resCriar.ok)
+    await falhar(resCriar, "Erro ao criar o novo perfil de acesso.");
 
+  const perfil = await resCriar.json();
   const resGravar = await enviarPermissoes(
     `/api/v1/perfis-acesso/${perfil.id}/permissoes`,
     "PUT",
@@ -103,9 +101,6 @@ export async function atualizarPermissoesDoPerfil({
     typeof fetchHeaders === "function" ? await fetchHeaders() : fetchHeaders,
     permissoes || [],
   );
-  if (!res.ok) {
-    const { message } = await res.json().catch(() => ({}));
-    throw new Error(message || "Erro ao atualizar as permissões do perfil.");
-  }
+  if (!res.ok) await falhar(res, "Erro ao atualizar as permissões do perfil.");
   return true;
 }

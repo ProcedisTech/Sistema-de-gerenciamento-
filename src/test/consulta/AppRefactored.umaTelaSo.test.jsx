@@ -1,149 +1,224 @@
-// Integração no App real: monta AppRoot/AppRefactored, OrgContext e painéis reais do modelo unificado de clínica.
-import React from 'react';
-import { PERMISSOES } from '../../constants/permissoes.js';
-import { fireEvent, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { limparAmbienteSnapshot } from '../snapshotConsulta.jsx';
-import { ORG_ID, ROLE_USER_ID } from '../encerrar/servidorEncerrarFalso.js';
-import { TIMEOUT, assentarMuito, montarApp } from './appConsulta.jsx';
-import { ultimoRoteador } from '../rotas/montarComRoteador.jsx';
+/**
+ * Telas de Configurações e de Gestão de Equipe montadas no aplicativo inteiro: o horário da clínica
+ * chega ao profissional, a permissão esconde a edição e a saída com alteração pendente pede confirmação.
+ */
+import { fireEvent, screen, within } from "@testing-library/react";
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { PERMISSOES } from "../../constants/permissoes.js";
+import { limparAmbienteSnapshot as restaurarRelogioEFetch } from "../snapshotConsulta.jsx";
+import { ROLE_USER_ID, ORG_ID } from "../encerrar/servidorEncerrarFalso.js";
+import { ultimoRoteador } from "../rotas/montarComRoteador.jsx";
+import {
+  TIMEOUT,
+  assentarMuito,
+  clicarBotao,
+  montarApp,
+} from "./appConsulta.jsx";
 
-vi.mock('../../lib/supabaseClient.js', async () => (await import('../encerrar/servidorEncerrarFalso.js')).supabaseFalso());
-vi.mock('../../contexts/AvisosProvider.jsx', async () => (await import('./canalAvisosTeste.jsx')).avisosProviderFalso());
+vi.mock("../../lib/supabaseClient.js", async () =>
+  (await import("../encerrar/servidorEncerrarFalso.js")).supabaseFalso(),
+);
+vi.mock("../../contexts/AvisosProvider.jsx", async () =>
+  (await import("./canalAvisosTeste.jsx")).avisosProviderFalso(),
+);
 
-const pessoa = {
-  id: ROLE_USER_ID,
-  usuarioId: 'usr-1',
-  nomeCompleto: 'Beatriz Lima',
-  ativo: true,
-  apareceNaAgenda: true,
-  perfilAcessoCodigo: 'DONO',
-  perfilAcessoNome: 'Dono',
-  roleName: 'MEDICO',
+const MEMBRO_ID = "33333333-3333-4333-8333-333333333333";
+
+const atividade = { apareceNaAgenda: true, ativo: true };
+
+const membro = {
+  id: MEMBRO_ID,
+  nomeCompleto: "Carlos Dias",
+  email: "carlos@teste.com",
+  perfilAcessoCodigo: "PROFISSIONAL",
+  perfilAcessoNome: "Profissional",
+  ...atividade,
 };
-const grade = [{ diaSemana: 1, horaInicio: '08:00', horaFim: '12:00', ativo: true }];
 
-function rotas() {
-  return [
-    ['GET', /^\/api\/v1\/clinica$/, ({ headers }) => ({ id: headers['x-org-id'], nome: 'Clínica Teste', tipoOrg: 'clinica' })],
-    ['GET', /^\/api\/v1\/perfil$/, () => ({ ...pessoa, id: 'usr-1' })],
-    ['GET', /^\/api\/v1\/equipe$/, () => [pessoa]],
-    ['GET', /^\/api\/v1\/equipe\/[^/]+\/disponibilidade$/, () => ({ seguirHorarioClinica: true, turnos: [], gradeClinica: grade })],
-    ['GET', /^\/api\/v1\/organizacoes\/[^/]+\/horarios$/, () => grade],
-  ];
-}
-
-async function perfil(extra = {}) {
-  return montarApp({ caminho: '/configuracoes/meu-perfil', rotas: rotas(), ...extra });
-}
-
-afterEach(() => {
-  limparAmbienteSnapshot();
-  sessionStorage.clear();
-  localStorage.clear();
+/** Quem segue a clínica recebe a grade geral; segunda das 08h às 12h. */
+const horarioHerdado = () => ({
+  seguirHorarioClinica: true,
+  turnos: [],
+  gradeClinica: [
+    { diaSemana: 1, horaInicio: "08:00:00", horaFim: "12:00:00", ativo: true },
+  ],
 });
 
-describe('Modelo unificado de clínica no App real', () => {
-  it('Meu Perfil exibe horário herdado da clínica e abre modal de disponibilidade sem aviso de Modo Autônomo', async () => {
-    await perfil();
-    expect(screen.queryByText(/Modo Autônomo/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Gerenciar horários' })).not.toBeInTheDocument();
-    expect(screen.getByText('08:00 - 12:00')).toBeInTheDocument();
+const gradeDaClinica = () => [
+  {
+    id: "hc-1",
+    diaSemana: 1,
+    horaInicio: "08:00:00",
+    horaFim: "12:00:00",
+    ativo: true,
+  },
+];
 
-    fireEvent.click(screen.getByRole('button', { name: /^editar$/i }));
-    await assentarMuito();
-    expect(screen.getByRole('dialog', { name: 'Disponibilidade do profissional' })).toBeInTheDocument();
-  }, TIMEOUT);
+const rotasDeHorario = () => [
+  ["GET", /\/api\/v1\/equipe\/[^/]+\/disponibilidade$/, horarioHerdado],
+  ["GET", /\/api\/v1\/organizacoes\/[^/]+\/horarios$/, gradeDaClinica],
+  ["GET", /^\/api\/v1\/equipe$/, () => [membro]],
+];
 
-  it('Gestão de Equipe permite abrir o modal de disponibilidade do membro diretamente', async () => {
-    await montarApp({ view: 'gestao-equipe', rotas: rotas() });
-    fireEvent.click(screen.getByRole('button', { name: 'Ver Beatriz Lima' }));
-    await assentarMuito();
-    expect(screen.queryByText(/Modo Autônomo/)).not.toBeInTheDocument();
+/** Sessão de alguém que só enxerga pacientes: nenhuma função de Configurações. */
+const ROTA_EU = /^\/api\/auth\/me$/;
+const vinculo = { roleUserId: ROLE_USER_ID, organizacaoId: ORG_ID };
+const naAgenda = { apareceNaAgenda: true };
 
-    fireEvent.click(screen.getByRole('button', { name: /^editar$/i }));
-    await assentarMuito();
-    expect(screen.getByRole('dialog', { name: 'Disponibilidade do profissional' })).toBeInTheDocument();
-  }, TIMEOUT);
+const sessaoDe = (perfilAcessoCodigo, permissoes) => [
+  "GET",
+  ROTA_EU,
+  () => ({
+    id: "usr-1",
+    nomeCompleto: "Beatriz Lima",
+    ...vinculo,
+    perfilAcessoCodigo,
+    permissoes,
+    ...naAgenda,
+    fusoHorario: "America/Sao_Paulo",
+  }),
+];
 
-  it('sem permissão de gestão de disponibilidade, Meu Perfil oculta botão editar e não mostra Modo Autônomo', async () => {
-    await perfil({
-      rotas: [
-        [
-          'GET',
-          /^\/api\/auth\/me$/,
-          () => ({
-            id: 'usr-1',
-            nomeCompleto: 'Beatriz Lima',
-            roleUserId: ROLE_USER_ID,
-            organizacaoId: ORG_ID,
-            perfilAcessoCodigo: 'CST_SEM_AGENDA',
-            permissoes: [PERMISSOES.PERFIL_ACESSO_VER],
-            apareceNaAgenda: true,
-            fusoHorario: 'America/Sao_Paulo',
-          }),
-        ],
-        ...rotas(),
-      ],
+const caminhoAtual = () => ultimoRoteador().state.location.pathname;
+const modalDeHorario = () =>
+  screen.queryByRole("dialog", { name: "Disponibilidade do profissional" });
+const temModoAutonomo = () => /Modo Autônomo/i.test(document.body.textContent);
+
+const esperarTela = () => assentarMuito();
+
+async function irPara(caminho, extra = {}) {
+  await montarApp({ caminho, rotas: rotasDeHorario(), ...extra });
+  await esperarTela();
+}
+
+function faxina() {
+  restaurarRelogioEFetch();
+  [sessionStorage, localStorage].forEach((armazem) => armazem.clear());
+}
+
+async function virar(interruptor) {
+  fireEvent.click(interruptor);
+  await esperarTela();
+}
+
+const gradeVisivel = () => screen.getByText("08:00 - 12:00");
+
+async function tocar(nome) {
+  clicarBotao(nome);
+  await esperarTela();
+}
+
+describe(
+  "Configurações e equipe no aplicativo inteiro",
+  { timeout: TIMEOUT },
+  () => {
+    afterEach(faxina);
+
+    it("o perfil próprio mostra a grade herdada e abre a janela de disponibilidade, sem falar em Modo Autônomo", async () => {
+      await irPara("/configuracoes/meu-perfil");
+      expect(gradeVisivel()).toBeInTheDocument();
+      expect(modalDeHorario()).toBeNull();
+
+      await tocar("editar");
+
+      const janela = modalDeHorario();
+      expect(janela).not.toBeNull();
+      expect(
+        within(janela).getByText("Segue o horário de funcionamento da clínica"),
+      ).toBeInTheDocument();
+      expect(
+        within(janela).getByRole("switch", {
+          name: "Seguir o horário da clínica",
+        }),
+      ).toHaveAttribute("aria-checked", "true");
+      expect(temModoAutonomo()).toBe(false);
     });
-    expect(screen.queryByText(/Modo Autônomo/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^editar$/i })).not.toBeInTheDocument();
-    expect(screen.getByText('08:00 - 12:00')).toBeInTheDocument();
-  }, TIMEOUT);
 
-  it('guard local preserva alterações nos horários da clínica quando usuário cancela saída do painel', async () => {
-    await montarApp({ caminho: '/configuracoes/horarios', rotas: rotas() });
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    it("na página do membro da equipe a janela de disponibilidade abre já com o nome dele", async () => {
+      await irPara(`/equipe/${MEMBRO_ID}`);
+      expect(gradeVisivel()).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('switch', { name: 'Terça-feira inativo' }));
-    fireEvent.click(screen.getAllByRole('button', { name: 'Feriados' })[0]);
-    await assentarMuito();
+      await tocar("editar");
 
-    expect(screen.getByRole('button', { name: 'Continuar editando' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Continuar editando' }));
-    expect(screen.getByRole('switch', { name: 'Terça-feira ativo' })).toBeInTheDocument();
-    expect(ultimoRoteador().state.location.pathname).toBe('/configuracoes/horarios');
+      const janela = modalDeHorario();
+      expect(janela).not.toBeNull();
+      expect(within(janela).getByText("Carlos Dias")).toBeInTheDocument();
+      expect(
+        within(janela).getByText("Segue o horário de funcionamento da clínica"),
+      ).toBeInTheDocument();
+    });
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Feriados' })[0]);
-    fireEvent.click(screen.getByRole('button', { name: 'Sair sem salvar' }));
-    await assentarMuito();
-    expect(ultimoRoteador().state.location.pathname).toBe('/configuracoes/feriados');
-  }, TIMEOUT);
+    it("sem poder gerir disponibilidade o perfil próprio só mostra o horário, sem botão de editar", async () => {
+      const funcoes = [
+        PERMISSOES.AGENDA_VER,
+        PERMISSOES.ACESSO_CONFIGURACOES_VER,
+        PERMISSOES.PACIENTE_VER,
+      ];
+      const cenario = {
+        permissoes: funcoes,
+        rotas: [sessaoDe("PROFISSIONAL", funcoes), ...rotasDeHorario()],
+      };
+      await irPara("/configuracoes/meu-perfil", cenario);
 
-  describe('usuário sem nenhuma permissão de Configurações', () => {
-    const semConfig = (caminho) =>
-      montarApp({
-        caminho,
-        rotas: [
-          [
-            'GET',
-            /^\/api\/auth\/me$/,
-            () => ({
-              id: 'usr-1',
-              nomeCompleto: 'Beatriz Lima',
-              roleUserId: ROLE_USER_ID,
-              organizacaoId: ORG_ID,
-              perfilAcessoCodigo: 'CST_SEM_CONFIG',
-              permissoes: [PERMISSOES.PACIENTE_VER],
-              apareceNaAgenda: true,
-              fusoHorario: 'America/Sao_Paulo',
-            }),
-          ],
-          ...rotas(),
-        ],
-      });
+      expect(screen.getByText("Horário de atendimento")).toBeInTheDocument();
+      expect(gradeVisivel()).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "editar" })).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Definir horário" }),
+      ).toBeNull();
+      expect(temModoAutonomo()).toBe(false);
+    });
 
-    it('Meu Perfil continua em /configuracoes/meu-perfil', async () => {
-      await semConfig('/configuracoes/meu-perfil');
-      await assentarMuito();
-      expect(screen.getByText('08:00 - 12:00')).toBeInTheDocument();
-      expect(ultimoRoteador().state.location.pathname).toBe('/configuracoes/meu-perfil');
-    }, TIMEOUT);
+    it("cancelar a saída do horário da clínica mantém a edição; confirmar leva à outra seção", async () => {
+      await irPara("/configuracoes/horarios");
+      const segunda = () =>
+        screen.getByRole("switch", { name: /^Segunda-feira/ });
+      expect(segunda()).toHaveAttribute("aria-checked", "true");
+      expect(screen.queryByText("Alterações não salvas")).toBeNull();
 
-    it('outra seção de Configurações (clinica) leva a /pacientes', async () => {
-      await semConfig('/configuracoes/clinica');
-      await assentarMuito();
-      expect(ultimoRoteador().state.location.pathname).toBe('/pacientes');
-    }, TIMEOUT);
-  });
-});
+      await virar(segunda());
+      expect(segunda()).toHaveAttribute("aria-checked", "false");
+
+      await tocar("Feriados");
+      expect(screen.getByText(/Deseja sair sem salvar/)).toBeInTheDocument();
+      await tocar("Continuar editando");
+
+      expect(caminhoAtual()).toBe("/configuracoes/horarios");
+      expect(screen.queryByText(/Deseja sair sem salvar/)).toBeNull();
+      expect(segunda()).toHaveAttribute("aria-checked", "false");
+      expect(screen.getByText("Alterações não salvas")).toBeInTheDocument();
+
+      await tocar("Feriados");
+      await tocar("Sair sem salvar");
+
+      expect(caminhoAtual()).toBe("/configuracoes/feriados");
+    });
+
+    describe(
+      "quem não tem nenhuma função de Configurações",
+      { timeout: TIMEOUT },
+      () => {
+        const semConfiguracoes = (caminho) =>
+          irPara(caminho, {
+            rotas: [
+              sessaoDe("CST_SEM_CONFIG", [PERMISSOES.PACIENTE_VER]),
+              ...rotasDeHorario(),
+            ],
+          });
+
+        it("continua no próprio perfil, com o horário à vista", async () => {
+          await semConfiguracoes("/configuracoes/meu-perfil");
+
+          expect(caminhoAtual()).toBe("/configuracoes/meu-perfil");
+          expect(gradeVisivel()).toBeInTheDocument();
+        });
+
+        it("é mandado para a lista de pacientes ao tentar outra seção", async () => {
+          await semConfiguracoes("/configuracoes/clinica");
+
+          expect(caminhoAtual()).toBe("/pacientes");
+        });
+      },
+    );
+  },
+);

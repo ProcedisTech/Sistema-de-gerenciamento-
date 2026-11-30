@@ -59,7 +59,6 @@ export const ACOES_MAP = {
   CRIAR_NOTA: { label: "Criou nota", cor: "green" },
   EDITAR_NOTA: { label: "Editou nota", cor: "blue" },
   REMOVER_NOTA: { label: "Removeu nota", cor: "red" },
-  // Anamnese
   PREENCHER_ANAMNESE: { label: "Preencheu anamnese", cor: "blue" },
   FINALIZAR_ANAMNESE: { label: "Finalizou anamnese", cor: "purple" },
   CRIAR_CATEGORIA_ANAMNESE: { label: "Criou categoria", cor: "green" },
@@ -97,14 +96,12 @@ export const ACOES_MAP = {
   DESATIVAR_FERIADO: { label: "Removeu feriado", cor: "red" },
   EDITAR_TEMPLATE_LEMBRETE: { label: "Editou lembrete", cor: "blue" },
   EDITAR_TEMPLATE_CONFIRMACAO: { label: "Editou confirmação", cor: "blue" },
-  // Auditoria
   EXPORTAR_RELATORIO_AUDITORIA: {
     label: "Exportou relatório de auditoria",
     cor: "purple",
   },
   // Perfil clínico
   EDITAR_PERFIL_CLINICO: { label: "Editou perfil clínico", cor: "blue" },
-  // Estoque
   CRIAR_ITEM_ESTOQUE: { label: "Criou item de estoque", cor: "green" },
   EDITAR_ITEM_ESTOQUE: { label: "Editou item de estoque", cor: "blue" },
   DESATIVAR_ITEM_ESTOQUE: { label: "Desativou item de estoque", cor: "red" },
@@ -150,21 +147,33 @@ export const BADGE_CORES = {
   purple: "bg-indigo-50 border-indigo-100 text-indigo-700",
 };
 
+const ROTULO_SEM_ACAO = "Ação";
+
+const FORMATO_DATA_HORA = {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+};
+
+const ICONE_POR_ENTIDADE = new Map([
+  ["paciente", User],
+  ["agenda", Calendar],
+  ["agendamento", Calendar],
+  ["procedimento", Activity],
+]);
+
 /** Rótulo da ação: o do mapa; fora do mapa, o código sem "_"; sem código, "Ação". */
 export function rotuloDaAcao(codigo) {
-  if (!codigo) return "Ação";
-  return ACOES_MAP[codigo]?.label ?? String(codigo).replace(/_/g, " ");
+  if (!codigo) return ROTULO_SEM_ACAO;
+  const doMapa = ACOES_MAP[codigo]?.label;
+  return doMapa ?? String(codigo).replace(/_/g, " ");
 }
 
 export function formatData(iso, fuso) {
   if (!iso) return "-";
-  return formatarInstante(iso, fuso, {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatarInstante(iso, fuso, { ...FORMATO_DATA_HORA });
 }
 
 /**
@@ -190,32 +199,31 @@ export function dentroDoPeriodo(criadoEm, periodo, fuso, agoraMs = Date.now()) {
 const semAcento = (texto) =>
   String(texto).normalize("NFD").replace(/\p{M}/gu, "");
 
+const primeiraLetraDeCadaPalavraSobe = (texto) =>
+  texto.replace(
+    /(^|\s)(\S)/g,
+    (_, espaco, letra) => espaco + letra.toUpperCase(),
+  );
+
 export function formatarEntidade(ent) {
   if (!ent) return "-";
   if (semAcento(ent).toLowerCase() === "clinica") return "Clínica";
   // Só a 1ª letra de cada palavra sobe; o resto não é mexido ("PACIENTE" continua "PACIENTE").
-  return String(ent)
-    .replace(/_/g, " ")
-    .replace(/(^|\s)(\S)/g, (_, esp, letra) => esp + letra.toUpperCase());
+  return primeiraLetraDeCadaPalavraSobe(String(ent).replace(/_/g, " "));
 }
 
 export function getIconForEntidade(ent) {
-  const chave = semAcento(ent ?? "").toLowerCase();
-  if (chave === "paciente") return <User size={16} />;
-  if (chave === "agenda" || chave === "agendamento")
-    return <Calendar size={16} />;
-  if (chave === "procedimento") return <Activity size={16} />;
-  return <FileText size={16} />;
+  const Icone =
+    ICONE_POR_ENTIDADE.get(semAcento(ent ?? "").toLowerCase()) ?? FileText;
+  return <Icone size={16} />;
 }
 
 export function auditReportClinic(clinica) {
+  const nome =
+    clinica?.nomeFantasia ||
+    clinica?.nome ||
+    clinica?.razaoSocial ||
+    "Nome da clínica não cadastrado";
   const cnpj = clinica?.cnpj ? formatCnpjInput(clinica.cnpj) : "";
-  return {
-    nome:
-      clinica?.nomeFantasia ||
-      clinica?.nome ||
-      clinica?.razaoSocial ||
-      "Nome da clínica não cadastrado",
-    cnpj: cnpj || "Não cadastrado",
-  };
+  return { nome, cnpj: cnpj || "Não cadastrado" };
 }

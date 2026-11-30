@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useOrg } from "../../contexts/OrgContext";
 import { usePapel } from "../../hooks/usePapel";
-import { useAgoraDaClinica } from "../hooks/useAgoraDaClinica.js";
 import {
   agendasApi,
   getApiErrorToastMessage,
   perfilApi,
   permissoesApi,
 } from "../../services/api";
+import { useAgoraDaClinica } from "../hooks/useAgoraDaClinica.js";
 import { ConfigCardStackSkeleton } from "../shared/ConfigPanelSkeletons";
 import EquipePessoaView from "./EquipePessoaView";
 import { effectiveProfilePermissions } from "./equipePrototypeUtils";
 
 const PERFIL_PERSONALIZADO = "Perfil Personalizado";
+const INTERVALO_RELOGIO_MS = 60000;
 
 // Nome técnico de perfil personalizado nunca vai para a tela.
 const ehPersonalizado = (nome) => /^CST_/i.test(String(nome ?? "").trim());
@@ -72,165 +73,181 @@ function useCarga({ ativo, chave, buscar, mensagemDeErro, aoCarregar }) {
   return [valido, setEstado];
 }
 
-export function MeuPerfilConfigPanel(props) {
-  const { onBackToHub, onPerfilAtualizado } = props;
-  const { onNavigateAgenda, onSelectPatient } = props;
-  const { onDisponibilidadeInvalidate, onEquipeInvalidate } = props;
+const CLASSE_ERRO = "space-y-3 rounded-xl border border-red-200 bg-red-50 p-4";
+const CLASSE_TENTAR =
+  "rounded-lg border border-red-300 bg-white px-3 py-1.5 text-sm font-semibold text-red-800 hover:bg-red-100";
+const CLASSE_RAIZ = [
+  "prototype-equipe",
+  "[&_:where(input:focus-visible)]:outline",
+  "[&_:where(input:focus-visible)]:outline-2",
+  "[&_:where(input:focus-visible)]:outline-offset-2",
+  "[&_:where(input:focus-visible)]:outline-[#00a88e]",
+  "[&_button:focus-visible]:outline",
+  "[&_button:focus-visible]:outline-2",
+  "[&_button:focus-visible]:outline-offset-2",
+  "[&_button:focus-visible]:outline-[#00a88e]",
+].join(" ");
+
+function Esqueleto() {
+  return (
+    <div aria-busy="true" aria-label="Carregando meu perfil" role="status">
+      <ConfigCardStackSkeleton className="h-24" count={3} />
+    </div>
+  );
+}
+
+function ErroDoCadastro({ mensagem, aoTentar }) {
+  return (
+    <div className={CLASSE_ERRO} role="alert">
+      <p className="text-sm font-medium text-red-800">{mensagem}</p>
+      <button className={CLASSE_TENTAR} onClick={aoTentar} type="button">
+        Tentar novamente
+      </button>
+    </div>
+  );
+}
+
+export function MeuPerfilConfigPanel({
+  onBackToHub,
+  onDisponibilidadeInvalidate,
+  onEquipeInvalidate,
+  onNavigateAgenda,
+  onPerfilAtualizado,
+  onSelectPatient,
+}) {
   const contexto = useOrg();
-  const { orgId, roleUserId, papel } = contexto;
   const acesso = usePapel();
+  const { orgId, roleUserId, papel } = contexto;
   const { canSeeAgenda, canManageUsers, canManageBloqueiosAgenda, isDono } =
     acesso;
-  const { hojeIso, fuso } = useAgoraDaClinica(60000);
+  const { fuso, hojeIso } = useAgoraDaClinica(INTERVALO_RELOGIO_MS);
 
   const [periodo, setPeriodo] = useState("mes");
   const [reload, setReload] = useState(0);
-
+  const vinculado = Boolean(roleUserId);
   const escopo = `${orgId}:${roleUserId}`;
-  const chaveCadastro = `${escopo}|${reload}`;
-  const chaveAgenda = `${escopo}|${hojeIso}|${periodo}|${reload}`;
+  const chaveCadastro = [escopo, reload].join("|");
+  const chaveAgenda = [escopo, hojeIso, periodo, reload].join("|");
 
   const [perfilCarga, setPerfilCarga] = useCarga({
-    ativo: Boolean(roleUserId),
+    ativo: vinculado,
     chave: chaveCadastro,
-    buscar: (signal) => perfilApi.buscar({ signal }),
     mensagemDeErro: "Não foi possível carregar seu cadastro.",
+    buscar: (signal) => perfilApi.buscar({ signal }),
   });
   const [funcoesCarga] = useCarga({
-    ativo: Boolean(roleUserId),
+    ativo: vinculado,
     chave: chaveCadastro,
+    mensagemDeErro: "Não foi possível carregar as funções.",
     buscar: (signal) => permissoesApi.list({ signal }),
     aoCarregar: comoLista,
-    mensagemDeErro: "Não foi possível carregar as funções.",
   });
   const [agendaCarga] = useCarga({
     ativo: Boolean(canSeeAgenda && roleUserId && hojeIso),
     chave: chaveAgenda,
+    mensagemDeErro: "Não foi possível carregar a agenda.",
+    aoCarregar: comoLista,
     buscar: (signal) => {
       const { inicio, fim } = janelaDaAgenda(hojeIso, periodo);
       return agendasApi.byRange(inicio, fim, {
-        signal,
-        profissionalRoleUserId: roleUserId,
         excluirCancelado: true,
+        profissionalRoleUserId: roleUserId,
+        signal,
       });
     },
-    aoCarregar: comoLista,
-    mensagemDeErro: "Não foi possível carregar a agenda.",
   });
-
   const tentarDeNovo = useCallback(() => setReload((n) => n + 1), []);
 
   const catalogo = useMemo(() => funcoesCarga?.dados ?? [], [funcoesCarga]);
   const codigosDoContexto = contexto.permissoes;
   const permissoesPerfil = useMemo(() => {
     const ids = catalogo
-      .filter((p) => codigosDoContexto.includes(p.codigo))
-      .map((p) => p.permissaoId);
+      .filter((funcao) => codigosDoContexto.includes(funcao.codigo))
+      .map((funcao) => funcao.permissaoId);
     return effectiveProfilePermissions({ codigo: papel }, ids, catalogo);
   }, [catalogo, codigosDoContexto, papel]);
 
-  const perfilDoServidor = perfilCarga?.dados ?? null;
   // O cadastro do servidor manda; o contexto da organização é a reserva.
   const montarPessoa = (cadastro) => {
     const nomePerfil = cadastro.perfilAcessoNome || contexto.perfilNome;
-    let perfilExibido = nomePerfil;
-    if (ehPersonalizado(nomePerfil))
-      perfilExibido = ehPersonalizado(papel) ? PERFIL_PERSONALIZADO : papel;
     const cargo = cadastro.cargoNome || contexto.roleNome;
+    let perfilExibido = nomePerfil;
+    if (ehPersonalizado(nomePerfil)) {
+      perfilExibido = ehPersonalizado(papel) ? PERFIL_PERSONALIZADO : papel;
+    }
     return {
       ...cadastro,
-      id: roleUserId,
-      usuarioId: cadastro.id,
-      roleName: ehPersonalizado(cargo) ? "" : cargo,
-      perfilAcessoCodigo: papel,
-      perfilAcessoNome: perfilExibido,
-      apareceNaAgenda: cadastro.apareceNaAgenda ?? contexto.apareceNaAgenda,
       agendaMultiVer:
         cadastro.agendaMultiVer ??
         contexto.permissoes.includes("AGENDA_MULTI_VER"),
+      apareceNaAgenda: cadastro.apareceNaAgenda ?? contexto.apareceNaAgenda,
+      id: roleUserId,
+      perfilAcessoCodigo: papel,
+      perfilAcessoNome: perfilExibido,
+      roleName: ehPersonalizado(cargo) ? "" : cargo,
+      usuarioId: cadastro.id,
     };
   };
-  const pessoa = perfilDoServidor && montarPessoa(perfilDoServidor);
+  const cadastroDoServidor = perfilCarga?.dados ?? null;
+  const pessoa = cadastroDoServidor ? montarPessoa(cadastroDoServidor) : null;
 
   const aoAtualizarPerfil = (campos) => {
-    const novos = { ...campos };
-    delete novos.id;
-    setPerfilCarga((atual) =>
-      atual?.chave === chaveCadastro && atual.dados
-        ? { ...atual, dados: { ...atual.dados, ...novos } }
-        : atual,
-    );
+    const { id: _descartado, ...novos } = campos;
+    setPerfilCarga((atual) => {
+      if (atual?.chave !== chaveCadastro || !atual.dados) return atual;
+      return { ...atual, dados: { ...atual.dados, ...novos } };
+    });
     onPerfilAtualizado?.(novos);
   };
 
-  const carregandoPerfil = (
-    <div role="status" aria-label="Carregando meu perfil" aria-busy="true">
-      <ConfigCardStackSkeleton count={3} className="h-24" />
-    </div>
-  );
-
-  if (!roleUserId) return carregandoPerfil;
-
+  if (!vinculado) return <Esqueleto />;
   if (perfilCarga?.erro) {
     return (
-      <div
-        role="alert"
-        className="space-y-3 rounded-xl border border-red-200 bg-red-50 p-4"
-      >
-        <p className="text-sm font-medium text-red-800">{perfilCarga.erro}</p>
-        <button
-          type="button"
-          onClick={tentarDeNovo}
-          className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-sm font-semibold text-red-800 hover:bg-red-100"
-        >
-          Tentar novamente
-        </button>
-      </div>
+      <ErroDoCadastro aoTentar={tentarDeNovo} mensagem={perfilCarga.erro} />
     );
   }
+  if (!pessoa) return <Esqueleto />;
 
-  if (!pessoa) return carregandoPerfil;
+  const propsDaFicha = {
+    agenda: agendaCarga?.dados ?? [],
+    agendaError: agendaCarga?.erro,
+    backLabel: "Configurações",
+    canDeleteUsers: false,
+    canManageDisponibilidade: Boolean(
+      isDono || canManageUsers || canManageBloqueiosAgenda,
+    ),
+    canManageUsers,
+    canSeeAgenda,
+    canSeeConfigAuditoria: acesso.canSeeConfigAuditoria,
+    fuso,
+    hideBreadcrumb: !onBackToHub,
+    hojeIso,
+    isSelf: true,
+    loadingAgenda: Boolean(canSeeAgenda && !agendaCarga),
+    loadingPermissoes: !funcoesCarga,
+    onBack: onBackToHub,
+    onDisponibilidadeInvalidate,
+    onEquipeInvalidate: () => {
+      contexto.recarregarContextoOrg?.();
+      onEquipeInvalidate?.();
+    },
+    onNavigateAgenda: (alvo) =>
+      onNavigateAgenda?.(alvo, { onAgendaSaved: tentarDeNovo }),
+    onPerfilAtualizado: aoAtualizarPerfil,
+    onPeriodoChange: setPeriodo,
+    onRetryPermissoes: tentarDeNovo,
+    onSelectPatient,
+    orgId,
+    perfil: { codigo: papel, nome: pessoa.perfilAcessoNome },
+    permissoes: catalogo,
+    permissoesError: funcoesCarga?.erro,
+    permissoesPerfil,
+    pessoa,
+  };
 
   return (
-    <div className="prototype-equipe [&_:where(input:focus-visible)]:outline [&_:where(input:focus-visible)]:outline-2 [&_:where(input:focus-visible)]:outline-offset-2 [&_:where(input:focus-visible)]:outline-[#00a88e] [&_button:focus-visible]:outline [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-[#00a88e]">
-      <EquipePessoaView
-        key={escopo}
-        isSelf
-        pessoa={pessoa}
-        perfil={{ codigo: papel, nome: pessoa.perfilAcessoNome }}
-        orgId={orgId}
-        fuso={fuso}
-        hojeIso={hojeIso}
-        permissoes={catalogo}
-        permissoesPerfil={permissoesPerfil}
-        loadingPermissoes={!funcoesCarga}
-        permissoesError={funcoesCarga?.erro}
-        onRetryPermissoes={tentarDeNovo}
-        agenda={agendaCarga?.dados ?? []}
-        loadingAgenda={Boolean(canSeeAgenda && !agendaCarga)}
-        agendaError={agendaCarga?.erro}
-        onPeriodoChange={setPeriodo}
-        canManageUsers={canManageUsers}
-        canDeleteUsers={false}
-        canSeeAgenda={canSeeAgenda}
-        canSeeConfigAuditoria={acesso.canSeeConfigAuditoria}
-        canManageDisponibilidade={Boolean(
-          isDono || canManageUsers || canManageBloqueiosAgenda,
-        )}
-        onBack={onBackToHub}
-        backLabel="Configurações"
-        hideBreadcrumb={!onBackToHub}
-        onNavigateAgenda={(alvo) =>
-          onNavigateAgenda?.(alvo, { onAgendaSaved: tentarDeNovo })
-        }
-        onSelectPatient={onSelectPatient}
-        onDisponibilidadeInvalidate={onDisponibilidadeInvalidate}
-        onEquipeInvalidate={() => {
-          contexto.recarregarContextoOrg?.();
-          onEquipeInvalidate?.();
-        }}
-        onPerfilAtualizado={aoAtualizarPerfil}
-      />
+    <div className={CLASSE_RAIZ}>
+      <EquipePessoaView key={escopo} {...propsDaFicha} />
     </div>
   );
 }

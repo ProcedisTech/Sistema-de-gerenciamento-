@@ -11,6 +11,10 @@ import { useCepLookup } from '../hooks/useCepLookup.js';
 import { useUfs } from '../hooks/useUfs.js';
 import { textoFusoUf } from '../../utils/fusoUf.js';
 
+const CARGO_TITULO = 'Atuação do Fundador';
+const CARGO_ROTULO = 'Sua profissão / cargo na clínica';
+const CARGO_AJUDA = 'Define sua atuação inicial e exibição na agenda de atendimentos.';
+const tituloCardClass = 'text-[15px] font-bold text-[#0f172a]';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function pickOrganizacaoId(body) {
@@ -133,35 +137,29 @@ export function CadastrarClinica({ onComplete }) {
 
     const stripIg = (s) => s.replace(/^@+/, '').trim();
 
-    // Helper: converte string vazia em null para campos opcionais
-    // (o backend usa @Pattern/@Size que rejeita "" mas ignora null)
-    const strOrNull = (s) => (s && s.trim() ? s.trim() : null);
-
-    const uf = enderecoEstado.trim().toUpperCase().slice(0, 2);
-
+    const opcional = (valor) => valor.trim() || null;
     const dto = {
       razaoSocial: rs,
       nome: nf,
       cnpj: cnpjDigits,
-      cargo: cargo ? cargo : 'esteticista',
-      inscricaoEstadual: strOrNull(inscricaoEstadual),
-      inscricaoMunicipal: strOrNull(inscricaoMunicipal),
-      telefonePrincipal: strOrNull(telefonePrincipal),
-      whatsapp: strOrNull(whatsapp),
-      email: em || null,
-      siteUrl: strOrNull(siteUrl),
-      instagramHandle: strOrNull(stripIg(instagramHandle)),
-      cep: strOrNull(onlyDigitsCep(cep)),
-      enderecoLogradouro: strOrNull(enderecoLogradouro),
-      enderecoNumero: strOrNull(enderecoNumero),
-      enderecoComplemento: strOrNull(enderecoComplemento),
-      enderecoBairro: strOrNull(enderecoBairro),
-      enderecoCidade: strOrNull(enderecoCidade),
-      // @Pattern não aceita string vazia — enviar null quando UF não preenchida
-      enderecoEstado: uf.length === 2 ? uf : null,
+      cargo: cargo || 'esteticista',
+      inscricaoEstadual: opcional(inscricaoEstadual),
+      inscricaoMunicipal: opcional(inscricaoMunicipal),
+      telefonePrincipal: opcional(telefonePrincipal),
+      whatsapp: opcional(whatsapp),
+      email: em === '' ? null : em,
+      siteUrl: opcional(siteUrl),
+      instagramHandle: stripIg(instagramHandle) || null,
+      cep: onlyDigitsCep(cep) || null,
+      enderecoLogradouro: opcional(enderecoLogradouro),
+      enderecoNumero: opcional(enderecoNumero),
+      enderecoComplemento: opcional(enderecoComplemento),
+      enderecoBairro: opcional(enderecoBairro),
+      enderecoCidade: opcional(enderecoCidade),
+      enderecoEstado: opcional(enderecoEstado),
       enderecoPais: enderecoPais.trim() || 'Brasil',
-      responsavelTecnicoNome: strOrNull(responsavelTecnicoNome),
-      responsavelTecnicoRegistro: strOrNull(responsavelTecnicoRegistro),
+      responsavelTecnicoNome: opcional(responsavelTecnicoNome),
+      responsavelTecnicoRegistro: opcional(responsavelTecnicoRegistro),
     };
 
     setSaving(true);
@@ -492,19 +490,15 @@ export function CadastrarClinica({ onComplete }) {
           </div>
 
           <div className={cardClass}>
-            <h3 className="text-[15px] font-bold text-[#0f172a]">Atuação do Fundador</h3>
+            <h3 className={tituloCardClass}>{CARGO_TITULO}</h3>
             <div>
-              <label className={labelClass} htmlFor={`${formId}-cargo`}>
-                Sua profissão / cargo na clínica
-              </label>
-              <p className="mb-2 text-[12px] font-medium text-slate-500">
-                Define sua atuação inicial e exibição na agenda de atendimentos.
-              </p>
+              <label htmlFor={`${formId}-cargo`} className={labelClass}>{CARGO_ROTULO}</label>
+              <p className="mb-2 text-[12px] font-medium text-slate-500">{CARGO_AJUDA}</p>
               <select
-                id={`${formId}-cargo`}
-                value={cargo}
-                onChange={(ev) => setCargo(ev.target.value)}
                 className={inputClass}
+                value={cargo}
+                id={`${formId}-cargo`}
+                onChange={({ target }) => setCargo(target.value)}
               >
                 {[
                   ['esteticista', 'Esteticista'],

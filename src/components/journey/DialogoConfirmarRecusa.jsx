@@ -1,35 +1,47 @@
 import { AlertTriangle } from "lucide-react";
 
-/** Confirma que o paciente não vai assinar o termo. */
+const TITULO = "Confirmar recusa";
+const AVISO =
+  "Tem certeza de que o paciente se recusa a assinar o documento? " +
+  "O registro ficará salvo e o procedimento não poderá prosseguir sem o consentimento.";
+
+const ESTILO_BOTAO = "font-semibold text-[13px] py-2.5 px-4 rounded-lg";
+const ESTILO_VOLTAR = `hover:bg-slate-100 text-slate-600 ${ESTILO_BOTAO}`;
+const ESTILO_SEGUIR = `bg-red-600 hover:bg-red-700 text-white transition-colors ${ESTILO_BOTAO}`;
+
+function Acao({ estilo, aoClicar, children }) {
+  return (
+    <button type="button" className={estilo} onClick={aoClicar}>
+      {children}
+    </button>
+  );
+}
+
+function Cabecalho() {
+  return (
+    <div className="text-red-600 flex gap-3 items-center mb-4">
+      <AlertTriangle strokeWidth={2} className="shrink-0 w-6 h-6" />
+      <h3 className="text-[16px] font-bold">{TITULO}</h3>
+    </div>
+  );
+}
+
+/** Janela de confirmação exibida ao registrar a recusa do paciente. */
 export function DialogoConfirmarRecusa({ open, onCancelar, onConfirmar }) {
   if (!open) return null;
+
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 p-4">
-      <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
-        <div className="mb-4 flex items-center gap-3 text-red-600">
-          <AlertTriangle className="h-6 w-6 shrink-0" strokeWidth={2} />
-          <h3 className="text-[16px] font-bold">Confirmar recusa</h3>
-        </div>
-        <p className="mb-6 text-[14px] text-slate-600">
-          Tem certeza de que o paciente se recusa a assinar o documento? O
-          registro ficará salvo e o procedimento não poderá prosseguir sem o
-          consentimento.
-        </p>
-        <div className="flex items-center justify-end gap-3">
-          <button
-            type="button"
-            onClick={onCancelar}
-            className="rounded-lg px-4 py-2.5 text-[13px] font-semibold text-slate-600 hover:bg-slate-100"
-          >
+    <div className="fixed inset-0 z-[9999] items-center justify-center flex bg-black/60 p-4">
+      <div className="max-w-sm w-full bg-white p-6 rounded-2xl shadow-2xl">
+        <Cabecalho />
+        <p className="text-slate-600 text-[14px] mb-6">{AVISO}</p>
+        <div className="flex justify-end gap-3 items-center">
+          <Acao estilo={ESTILO_VOLTAR} aoClicar={onCancelar}>
             Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={onConfirmar}
-            className="rounded-lg bg-red-600 px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-red-700"
-          >
+          </Acao>
+          <Acao estilo={ESTILO_SEGUIR} aoClicar={onConfirmar}>
             Sim, registrar recusa
-          </button>
+          </Acao>
         </div>
       </div>
     </div>

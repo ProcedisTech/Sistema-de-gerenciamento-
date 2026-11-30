@@ -27,7 +27,8 @@ export function AgendaNextUpCard({
   onCancelar,
   onOpenSlotDetail,
 }) {
-  const { canStartAnamnese, canDeleteAgenda, roleUserId } = usePapel();
+  const papel = usePapel();
+  const { canStartAnamnese, canDeleteAgenda, roleUserId } = papel;
   const atendimentoId = appointment?.atendimentoId;
   const atendimentoStatusCodigo = appointment?.atendimentoStatusCodigo;
   const atendimentoAnfitriaoRoleUserId = appointment?.atendimentoAnfitriaoRoleUserId;
@@ -77,10 +78,7 @@ export function AgendaNextUpCard({
             ) : null}
           </p>
           {trocaDeProfissional ? (
-            <ProfissionalSubstituidoBadge
-              profissionalOriginalNome={nomeOriginal}
-              motivoTrocaProfissional={motivoDaTroca}
-            />
+            <ProfissionalSubstituidoBadge profissionalOriginalNome={nomeOriginal} motivoTrocaProfissional={motivoDaTroca} />
           ) : null}
         </div>
         <div className="shrink-0 text-right">

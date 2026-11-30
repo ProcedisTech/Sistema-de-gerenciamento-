@@ -1,48 +1,25 @@
-function textoCheio(valor) {
-  return typeof valor === "string" && valor.trim() !== "";
-}
+const textoCheio = (v) => typeof v === "string" && v.trim() !== "";
 
-function itemVale(item) {
-  if (item == null || typeof item !== "object") return false;
-  if (item.ativo === false) return false;
-  return textoCheio(item.horaInicio) && textoCheio(item.horaFim);
-}
+const vale = (item) =>
+  item != null &&
+  typeof item === "object" &&
+  item.ativo !== false &&
+  textoCheio(item.horaInicio) &&
+  textoCheio(item.horaFim);
 
-function soOsQueValem(lista) {
-  if (!Array.isArray(lista)) return [];
-  const aceitos = [];
-  for (const item of lista) {
-    if (itemVale(item)) aceitos.push(item);
-  }
-  return aceitos;
-}
-
-function classificar(raw) {
-  if (raw == null || typeof raw !== "object") return { forma: "escalar" };
-  if (Array.isArray(raw)) return { forma: "lista", itens: raw };
-  return { forma: "envelope", corpo: raw };
-}
-
-function gradeEscolhida(corpo, clinicaHorarios) {
-  const grade = corpo.gradeClinica;
-  if (Array.isArray(grade) && grade.length > 0) return grade;
-  return clinicaHorarios;
-}
-
-function escolher(entrada, clinicaHorarios) {
-  if (entrada.forma === "escalar") return soOsQueValem(clinicaHorarios);
-  if (entrada.forma === "lista") return soOsQueValem(entrada.itens);
-
-  const corpo = entrada.corpo;
-  const turnos = soOsQueValem(corpo.turnos);
-  if (corpo.seguirHorarioClinica === false && turnos.length > 0) return turnos;
-
-  const daGrade = soOsQueValem(gradeEscolhida(corpo, clinicaHorarios));
-  if (daGrade.length > 0) return daGrade;
-  if (turnos.length > 0) return turnos;
-  return soOsQueValem(clinicaHorarios);
-}
+const validos = (lista) => (Array.isArray(lista) ? lista.filter(vale) : []);
 
 export function normalizeDisponibilidade(raw, clinicaHorarios = []) {
-  return escolher(classificar(raw), clinicaHorarios);
+  if (raw == null || typeof raw !== "object") return validos(clinicaHorarios);
+  if (Array.isArray(raw)) return validos(raw);
+
+  const turnos = validos(raw.turnos);
+  if (raw.seguirHorarioClinica === false && turnos.length > 0) return turnos;
+
+  const grade = raw.gradeClinica;
+  const base =
+    Array.isArray(grade) && grade.length > 0 ? grade : clinicaHorarios;
+  const daGrade = validos(base);
+  if (daGrade.length > 0) return daGrade;
+  return turnos.length > 0 ? turnos : validos(clinicaHorarios);
 }

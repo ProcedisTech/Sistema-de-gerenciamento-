@@ -1,12 +1,7 @@
 import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  render,
-  screen,
-  waitFor,
-  within,
-  fireEvent,
-} from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const h = vi.hoisted(() => ({
@@ -424,102 +419,88 @@ describe("AuditoriaView - textos, filtros e paginação", () => {
 });
 
 describe("AuditoriaView - estados", () => {
-  it('carregando mostra o esqueleto, contador e "—" no resumo', async () => {
+  const AVISO_CLINICA =
+    "Não foi possível carregar os dados da clínica para o relatório.";
+  const AVISO_EQUIPE = "Não foi possível carregar a lista da equipe.";
+  const botaoExportar = () =>
+    screen.getByRole("button", { name: "Exportar / PDF" });
+  const repetir = (user) =>
+    user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+  const montar = () => render(<AuditoriaView />);
+
+  // só a primeira chamada de `consulta` falha; as seguintes respondem
+  function montaFalhandoUmaVez(consulta) {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    consulta.mockRejectedValueOnce(new Error("sem rede"));
+    const user = userEvent.setup();
+    montar();
+    return user;
+  }
+
+  function esperaChamadas({ historico, equipe, dadosClinica }) {
+    expect(h.api.auditoriaApi.list).toHaveBeenCalledTimes(historico);
+    expect(h.api.equipeApi.list).toHaveBeenCalledTimes(equipe);
+    expect(h.api.clinicaApi.buscar).toHaveBeenCalledTimes(dadosClinica);
+  }
+
+  it("enquanto o histórico não chega há esqueleto, traços no resumo e PDF travado", () => {
     h.api.auditoriaApi.list.mockReturnValue(new Promise(() => {}));
-    render(<AuditoriaView />);
-    expect(
-      screen.getByRole("status", { name: "Carregando histórico" }),
-    ).toBeInTheDocument();
+    montar();
+    const esqueleto = screen.getByRole("status", {
+      name: "Carregando histórico",
+    });
+    expect(esqueleto).toBeInTheDocument();
     expect(screen.getByText("Carregando registros…")).toBeInTheDocument();
     expect(screen.getAllByText("—")).toHaveLength(3);
-    expect(
-      screen.getByRole("button", { name: "Exportar / PDF" }),
-    ).toBeDisabled();
+    expect(botaoExportar()).toBeDisabled();
     expect(screen.queryByText(/Página \d+ de/)).not.toBeInTheDocument();
   });
 
-  it("vazio sem nenhum registro", async () => {
+  it("clínica sem nenhuma ação registrada mostra o convite da lista vazia", async () => {
     prepara({ lista: [], total: 0 });
     await carrega();
-    expect(
-      screen.getByText("Nenhum registro de auditoria"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("As ações realizadas na clínica aparecerão aqui."),
-    ).toBeInTheDocument();
-    expect(screen.getByText("0 registros encontrados")).toBeInTheDocument();
+    [
+      "Nenhum registro de auditoria",
+      "As ações realizadas na clínica aparecerão aqui.",
+      "0 registros encontrados",
+    ].forEach((texto) => expect(screen.getByText(texto)).toBeInTheDocument());
   });
 
-  it("mostra erro explícito, bloqueia PDF e permite repetir a consulta", async () => {
-    const user = userEvent.setup();
-    h.api.auditoriaApi.list.mockRejectedValueOnce(new Error("falha"));
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    render(<AuditoriaView />);
-    const alerta = await screen.findByRole("alert");
-    expect(alerta).toHaveTextContent(
+  it("histórico que falha vira alerta, trava o PDF e a nova tentativa consulta só ele", async () => {
+    const user = montaFalhandoUmaVez(h.api.auditoriaApi.list);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
       "Não foi possível carregar o histórico de auditoria. Tente novamente.",
     );
     expect(screen.getByText("Histórico indisponível")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Exportar / PDF" }),
-    ).toBeDisabled();
-    expect(
-      screen.queryByText("Nenhum registro de auditoria"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Nenhum registro de auditoria")).toBeNull();
     expect(screen.getAllByText("—")).toHaveLength(3);
-    await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(botaoExportar()).toBeDisabled();
+    await repetir(user);
     expect(await screen.findByText("Página 1 de 4")).toBeInTheDocument();
-    expect(h.api.auditoriaApi.list).toHaveBeenCalledTimes(2);
     expect(h.api.auditoriaApi.list).toHaveBeenLastCalledWith({
       page: 0,
       size: 200,
     });
-    expect(h.api.equipeApi.list).toHaveBeenCalledTimes(1);
-    expect(h.api.clinicaApi.buscar).toHaveBeenCalledTimes(1);
+    esperaChamadas({ historico: 2, equipe: 1, dadosClinica: 1 });
   });
 
-  it("impede relatório sem dados da clínica e permite tentar novamente", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    h.api.clinicaApi.buscar.mockRejectedValueOnce(new Error("falha"));
-    render(<AuditoriaView />);
-    expect(
-      await screen.findByText(
-        "Não foi possível carregar os dados da clínica para o relatório.",
-      ),
-    ).toBeInTheDocument();
+  it("sem os dados da clínica o relatório fica bloqueado até a nova tentativa dar certo", async () => {
+    const user = montaFalhandoUmaVez(h.api.clinicaApi.buscar);
+    expect(await screen.findByText(AVISO_CLINICA)).toBeInTheDocument();
     expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Exportar / PDF" }),
-    ).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Exportar / PDF" }),
-      ).toBeEnabled(),
-    );
-    expect(h.api.clinicaApi.buscar).toHaveBeenCalledTimes(2);
-    expect(h.api.auditoriaApi.list).toHaveBeenCalledTimes(1);
-    expect(h.api.equipeApi.list).toHaveBeenCalledTimes(1);
+    expect(botaoExportar()).toBeDisabled();
+    await repetir(user);
+    await waitFor(() => expect(botaoExportar()).toBeEnabled());
+    esperaChamadas({ historico: 1, equipe: 1, dadosClinica: 2 });
   });
 
-  it("falha da equipe mostra aviso e a nova tentativa refaz só a equipe", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    h.api.equipeApi.list.mockRejectedValueOnce(new Error("falha"));
-    render(<AuditoriaView />);
-    expect(
-      await screen.findByText("Não foi possível carregar a lista da equipe."),
-    ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
-    await waitFor(() =>
-      expect(
-        screen.queryByText("Não foi possível carregar a lista da equipe."),
-      ).not.toBeInTheDocument(),
-    );
-    expect(h.api.equipeApi.list).toHaveBeenCalledTimes(2);
-    expect(h.api.auditoriaApi.list).toHaveBeenCalledTimes(1);
-    expect(h.api.clinicaApi.buscar).toHaveBeenCalledTimes(1);
+  it("aviso da equipe some depois de tentar de novo, sem recarregar o resto", async () => {
+    const user = montaFalhandoUmaVez(h.api.equipeApi.list);
+    expect(await screen.findByText(AVISO_EQUIPE)).toBeInTheDocument();
+    await repetir(user);
+    await waitFor(() => expect(screen.queryByText(AVISO_EQUIPE)).toBeNull());
+    esperaChamadas({ historico: 1, equipe: 2, dadosClinica: 1 });
   });
 });
 
@@ -572,64 +553,67 @@ describe("AuditoriaView - exportação", () => {
     ).toBeInTheDocument();
   });
 
-  it("exporta todos os registros filtrados e respeita permissão e escopo por pessoa", async () => {
+  it("o PDF leva todas as linhas da pessoa recebida por prop, que comanda o filtro, e some sem permissão", async () => {
     const user = userEvent.setup();
-    const { rerender } = await carrega({ roleUserId: "p1" });
+    const tela = await carrega({ roleUserId: "p1" });
+    const trocaPessoa = (id) =>
+      tela.rerender(<AuditoriaView roleUserId={id} />);
+    const filtroPessoa = () => screen.getByLabelText("Responsável");
+    // a tela pagina de 5 em 5, o PDF não
     expect(screen.getByText("Página 1 de 4")).toBeInTheDocument();
-    const modal = await abreRelatorio(user);
-    expect(within(modal).getByText("Clínica Aurora")).toBeInTheDocument();
+    const folha = await abreRelatorio(user);
+    expect(within(folha).getByText("Clínica Aurora")).toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: "Imprimir / Salvar PDF" }),
     );
-    await waitFor(() =>
-      expect(h.pdf.save).toHaveBeenCalledWith("relatorio_auditoria.pdf"),
-    );
-    const op = h.pdf.ultimasOpcoes;
-    expect(op.body).toHaveLength(16);
-    expect(op.head[0]).toEqual([
+    await waitFor(() => expect(h.pdf.save).toHaveBeenCalledTimes(1));
+    expect(h.pdf.save).toHaveBeenLastCalledWith("relatorio_auditoria.pdf");
+
+    const tabela = h.pdf.ultimasOpcoes;
+    expect(tabela.body).toHaveLength(16);
+    const [quem, , origem] = tabela.body[0];
+    expect(quem).toContain("Pessoa A");
+    expect(origem).toContain("Sem sinalização");
+    expect(origem).toContain("IP: 192.0.2.1");
+    expect(tabela.head[0]).toEqual([
       "DATA E RESPONSÁVEL",
       "AÇÃO REALIZADA",
       "ORIGEM E SINALIZAÇÃO",
     ]);
-    expect(op.theme).toBe("plain");
-    expect(op.rowPageBreak).toBe("avoid");
-    expect(op.margin).toEqual({
+    expect(tabela).toMatchObject({ theme: "plain", rowPageBreak: "avoid" });
+    // topo = 44 + uma linha de nome (5) + uma de aviso (4), mais 8 de respiro
+    expect(tabela.margin).toEqual({
+      top: 61,
+      bottom: 24,
       left: 16,
       right: 16,
-      top: 44 + 5 + 4 + 8,
-      bottom: 24,
     });
-    const textos = h.pdf.chamadas
-      .filter(([m]) => m === "text")
-      .map(([, t]) => JSON.stringify(t))
-      .join("\n");
-    expect(textos).toContain("Clínica Aurora");
-    expect(textos).toContain("11.222.333/0001-81");
-    expect(textos).toContain("HISTÓRICO / AUDITORIA");
-    expect(textos).toContain(
+
+    const escrito = JSON.stringify(
+      h.pdf.chamadas.filter(([metodo]) => metodo === "text"),
+    );
+    [
+      "HISTÓRICO / AUDITORIA",
+      "Clínica Aurora",
+      "11.222.333/0001-81",
       "Mostrando as 18 ações mais recentes de 250 no total.",
-    );
-    expect(textos).toContain("Todas as sinalizações | Mais recentes primeiro");
-    expect(textos).toContain("Página 1 de 1");
-    expect(textos).toContain(
+      "Todas as sinalizações | Mais recentes primeiro",
       "Sinalizações de ações suspeitas indicam necessidade de conferência e não confirmam uma irregularidade.",
-    );
-    expect(textos).toMatch(/Gerado em: /);
-    // a linha do corpo traz o texto exato das colunas
-    expect(op.body[0][2]).toContain("Sem sinalização");
-    expect(op.body[0][2]).toContain("IP: 192.0.2.1");
-    expect(op.body[0][0]).toContain("Pessoa A");
-    // fecha o relatório e troca a pessoa pela prop
+      "Gerado em: ",
+      "Página 1 de 1",
+    ].forEach((trecho) => expect(escrito).toContain(trecho));
+
     await user.click(screen.getByRole("button", { name: "Fechar" }));
-    rerender(<AuditoriaView roleUserId="p2" />);
-    expect(screen.getByLabelText("Responsável")).toHaveValue("p2");
+    trocaPessoa("p2");
+    expect(filtroPessoa()).toHaveValue("p2");
     expect(verDetalhes()).toHaveLength(2);
-    // limpar filtros volta ao valor da prop
+    // limpar filtros devolve a pessoa imposta pela prop
+    await user.selectOptions(filtroPessoa(), "p1");
     await user.click(screen.getByRole("button", { name: "Limpar filtros" }));
-    expect(screen.getByLabelText("Responsável")).toHaveValue("p2");
-    // sem permissão, o botão some
+    expect(filtroPessoa()).toHaveValue("p2");
+
     h.papel.canExportPdf = false;
-    rerender(<AuditoriaView roleUserId="p2" />);
+    trocaPessoa("p2");
     expect(
       screen.queryByRole("button", { name: "Exportar / PDF" }),
     ).not.toBeInTheDocument();
@@ -677,27 +661,22 @@ describe("AuditoriaView - exportação", () => {
     expect(h.pdf.save).toHaveBeenCalledTimes(1);
   });
 
-  it("falha ao gerar o PDF mostra o toast e libera o botão", async () => {
-    const user = userEvent.setup();
+  it("erro ao salvar o arquivo avisa a pessoa e permite imprimir outra vez", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     h.pdf.save.mockImplementationOnce(() => {
-      throw new Error("falha no pdf");
+      throw new Error("disco cheio");
     });
+    const user = userEvent.setup();
     await carrega();
     await abreRelatorio(user);
-    await user.click(
-      screen.getByRole("button", { name: "Imprimir / Salvar PDF" }),
+    const imprimir = () =>
+      screen.getByRole("button", { name: "Imprimir / Salvar PDF" });
+    await user.click(imprimir());
+    await waitFor(() => expect(h.toast.error).toHaveBeenCalledTimes(1));
+    expect(h.toast.error).toHaveBeenLastCalledWith(
+      "Não foi possível gerar o PDF. Tente novamente.",
     );
-    await waitFor(() =>
-      expect(h.toast.error).toHaveBeenCalledWith(
-        "Não foi possível gerar o PDF. Tente novamente.",
-      ),
-    );
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Imprimir / Salvar PDF" }),
-      ).toBeEnabled(),
-    );
+    await waitFor(() => expect(imprimir()).toBeEnabled());
   });
 
   it("modal de relatório fecha com fundo sem fechar o de detalhe", async () => {
@@ -715,20 +694,20 @@ describe("AuditoriaView - exportação", () => {
 });
 
 describe("dentroDoPeriodo - 7 e 30 dias", () => {
-  const agora = Date.parse("2026-10-05T12:00:00Z");
-  it("distingue últimos sete e trinta dias", () => {
-    expect(
-      dentroDoPeriodo("2026-09-30T12:00:00Z", "7", "America/Sao_Paulo", agora),
-    ).toBe(true);
-    expect(
-      dentroDoPeriodo("2026-09-20T12:00:00Z", "7", "America/Sao_Paulo", agora),
-    ).toBe(false);
-    expect(
-      dentroDoPeriodo("2026-09-20T12:00:00Z", "30", "America/Sao_Paulo", agora),
-    ).toBe(true);
-    expect(
-      dentroDoPeriodo("2026-09-01T12:00:00Z", "30", "America/Sao_Paulo", agora),
-    ).toBe(false);
+  const referencia = Date.parse("2026-10-05T12:00:00Z");
+  const cabe = (dia, janela) =>
+    dentroDoPeriodo(
+      `${dia}T12:00:00Z`,
+      janela,
+      "America/Sao_Paulo",
+      referencia,
+    );
+
+  it("a janela de 7 dias é mais curta que a de 30", () => {
+    expect(cabe("2026-09-30", "7")).toBe(true);
+    expect(cabe("2026-09-20", "7")).toBe(false);
+    expect(cabe("2026-09-20", "30")).toBe(true);
+    expect(cabe("2026-09-01", "30")).toBe(false);
   });
 });
 

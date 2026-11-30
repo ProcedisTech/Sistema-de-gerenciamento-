@@ -42,7 +42,6 @@ import { SolicitacaoPendenteFaixa } from './SolicitacaoPendenteFaixa.jsx';
 import { formatarInstante, instanteMs } from '../../utils/datasClinica';
 import { useFusoClinica } from '../hooks/useFusoClinica';
 import { useToast } from '../../contexts/useToast.js';
-
 /** Mesmo padrão de `PatientProfileView` / payload gravado em `createPaciente`. */
 function parseQueixaExpectativasObs(observacoes) {
   if (!observacoes || typeof observacoes !== 'string' || !observacoes.trim()) return null;
@@ -93,9 +92,29 @@ function mergeInitialRespostas(draftRespostas, respostasAnamneseMap) {
   return respostasAnamneseMap || {};
 }
 
+/** Ficha do rascunho/histórico que ainda não veio inteira: busca e entrega, ignorando resposta de efeito já encerrado. */
+function useCarregarFichaDoRascunho(fichaId, ficha, entregarFicha, marcarCarregando) {
+  useEffect(() => {
+    if (!fichaId || ficha) return undefined;
+    const vivo = { sim: true };
+    const seVivo = (acao) => (...args) => {
+      if (vivo.sim) acao(...args);
+    };
+    marcarCarregando(true);
+    anamneseApi
+      .getFicha(fichaId)
+      .then(seVivo((f) => entregarFicha(f || null)))
+      .catch(seVivo(() => entregarFicha(null)))
+      .finally(seVivo(() => marcarCarregando(false)));
+    return () => {
+      vivo.sim = false;
+    };
+  }, [fichaId, ficha, entregarFicha, marcarCarregando]);
+}
+
 export const Step2Anamnese = forwardRef(function Step2Anamnese({
-  queixa, setQueixa,
-  expectativas, setExpectativas,
+  queixa = '',
+  setQueixa = () => {},
   pacienteId = null,
   pacienteSexo = null,
   pacienteNome = '',
@@ -106,9 +125,11 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
   roleUserId = null,
   step2Errors = {},
   setStep2Errors = () => {},
+  expectativas = '',
+  setExpectativas = () => {},
   savedAnamneseState = null,
   onSavedAnamneseStateChange = () => {},
-  respostasAnamnese = {},
+  respostasAnamnese = null,
   salvarRespostaAnamnese = () => {},
   setRespostasAnamnese = () => {},
   onQueixaVisibilityChange,
@@ -524,7 +545,6 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
     fichaDropdownNovo,
     preenchimentoAnterior,
   ]);
-
   const recarregarHistoricoPaciente = useCallback(async () => {
     if (!pacienteId) return;
     try {
@@ -761,25 +781,7 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
     && Object.keys(respostas).length > 0,
   );
 
-  useEffect(() => {
-    if (!fichaSelecionadaId || fichaSelecionada) return;
-    let cancelled = false;
-    setLoadingFicha(true);
-    anamneseApi
-      .getFicha(fichaSelecionadaId)
-      .then((ficha) => {
-        if (!cancelled) setFichaSelecionada(ficha || null);
-      })
-      .catch(() => {
-        if (!cancelled) setFichaSelecionada(null);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingFicha(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [fichaSelecionadaId, fichaSelecionada]);
+  useCarregarFichaDoRascunho(fichaSelecionadaId, fichaSelecionada, setFichaSelecionada, setLoadingFicha);
 
   const fichasFiltered = useMemo(
     () =>
@@ -974,7 +976,6 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
           </div>
         </div>
       )}
-
       <div className="mb-5 mt-8 min-w-0 border-t-2 border-slate-300 pt-8">
         <div className="mb-4 flex items-start gap-3">
           <ClipboardList className="mt-0.5 h-5 w-5 shrink-0 text-[#00a88e]" strokeWidth={2} aria-hidden />

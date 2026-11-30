@@ -1,11 +1,15 @@
 import { useMemo } from 'react';
+import { usePapel } from '../../hooks/usePapel.js';
 import { getConsultaEmAndamento, getGroupedRailCardActions } from '../../utils/agendaCardActions.js';
 import { getAppointmentStatusBucket } from '../../utils/agendaDayInsights.js';
 import { formatCountdown } from '../../utils/agendaRailHelpers.js';
 import { AgendaAvatarInitials } from './AgendaAvatarInitials.jsx';
+import {
+  AgendaRailCardActions,
+  ConsultaEmAndamentoChip,
+  ProfissionalSubstituidoBadge,
+} from './AgendaRailCardActions.jsx';
 import { GroupedDurationBlock } from './GroupedRailTimeColumn.jsx';
-import { AgendaRailCardActions, ConsultaEmAndamentoChip, ProfissionalSubstituidoBadge } from './AgendaRailCardActions.jsx';
-import { usePapel } from '../../hooks/usePapel.js';
 
 function statusDotClass(appointment) {
   const bucket = getAppointmentStatusBucket(appointment);
@@ -16,6 +20,34 @@ function statusDotClass(appointment) {
     noshow: 'bg-status-noshow',
   };
   return map[bucket] || 'bg-ink-300';
+}
+
+function hhmm(valor) {
+  return String(valor || '').slice(0, 5);
+}
+
+function LinhaProcedimento({ appt, numero }) {
+  return (
+    <li className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-600">
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(appt)}`} aria-hidden />
+      <span className="shrink-0 font-mono text-[10px] text-ink-400">{numero})</span>
+      <span className="truncate">{appt.procedimentoNome || 'Sem procedimento'}</span>
+    </li>
+  );
+}
+
+function LinhaProfissional({ primary, showProfissional }) {
+  const visivel = (showProfissional || primary.profissionalOriginalNome) && primary.profissionalNome;
+  if (!visivel) return null;
+  return (
+    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-500">
+      <span className="truncate">{primary.profissionalNome}</span>
+      <ProfissionalSubstituidoBadge
+        profissionalOriginalNome={primary.profissionalOriginalNome}
+        motivoTrocaProfissional={primary.motivoTrocaProfissional}
+      />
+    </div>
+  );
 }
 
 export function AgendaGroupedNextUpCard({
@@ -32,39 +64,68 @@ export function AgendaGroupedNextUpCard({
   onCancelar,
   onOpenSlotDetail,
 }) {
-  const appointments = group?.appointments || [];
+  const linhas = group?.appointments;
+  const appointments = linhas || [];
   const primary = appointments[0];
   const { canStartAnamnese, canDeleteAgenda, roleUserId } = usePapel();
   const andamento = useMemo(
-    () => getConsultaEmAndamento(group?.appointments || [], roleUserId),
-    [group?.appointments, roleUserId],
+    () => getConsultaEmAndamento(linhas || [], roleUserId),
+    [linhas, roleUserId],
   );
   if (!primary) return null;
 
-  const countdown = formatCountdown(group.horaInicio || primary.horaInicio, nowMinutes);
-  const canCancelar = Boolean(canDeleteAgenda && onCancelar);
+  const inicio = group.horaInicio || primary.horaInicio;
+  const countdown = formatCountdown(inicio, nowMinutes);
+  const podeCancelar = Boolean(canDeleteAgenda) && typeof onCancelar === 'function';
   const actions = getGroupedRailCardActions(
     appointments.map((a) => a.status),
     canStartAnamnese,
-    canCancelar,
+    podeCancelar,
     andamento,
   );
-  const foiSubstituido = Boolean(
-    primary.profissionalOriginalNome &&
-      primary.profissionalOriginalNome !== (group.profissionalNome || primary.profissionalNome),
-  );
+
+  function abrirDetalhe(e) {
+    if (!e.target.closest('button')) onOpenSlotDetail?.(group);
+  }
+
+  let rodape = null;
+  if (!isNivel1) {
+    rodape = (
+      <div className="col-span-2 border-t border-ink-150 pt-3">
+        <AgendaRailCardActions
+          appointment={primary}
+          actions={actions}
+          compact={compact}
+          className="flex flex-col gap-1.5"
+          secondaryRowClassName="mt-2 flex gap-1.5"
+          primaryHeightClass="h-9"
+          primaryIconClass="h-4 w-4"
+          onPrimaryClick={() => onCheckIn?.(group)}
+          onVoltarConsulta={onVoltarConsulta}
+          onWhatsApp={() => onWhatsApp?.(group)}
+          onEnviarAnamnese={() => onEnviarAnamnese?.(group)}
+          onReagendar={() => onReagendar?.(group)}
+          onCancelar={() => onCancelar?.(group)}
+        />
+      </div>
+    );
+  } else if (andamento.emAndamento) {
+    rodape = (
+      <div className="col-span-2 border-t border-ink-150 pt-3">
+        <ConsultaEmAndamentoChip />
+      </div>
+    );
+  }
 
   return (
     <article
-      onClick={(e) => {
-        if (!e.target.closest('button')) onOpenSlotDetail?.(group);
-      }}
+      onClick={abrirDetalhe}
       className="relative mb-3 cursor-pointer grid grid-cols-[1fr_auto] gap-3 rounded-2xl border-2 border-vivid-teal-500 bg-white p-4 shadow-agenda-glow"
     >
       <span className="absolute -top-2.5 left-4 inline-flex items-center gap-1.5 rounded-full bg-vivid-teal-600 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-white">
         <span className="h-[5px] w-[5px] animate-agenda-live-pulse rounded-full bg-white" aria-hidden />
-        Próximo · {String(group.horaInicio || primary.horaInicio).slice(0, 5)} →{' '}
-        {String(group.horaFim || '').slice(0, 5)}
+        Próximo · {hhmm(inicio)} →{' '}
+        {hhmm(group.horaFim)}
       </span>
 
       <div className="col-span-2 mt-2 flex gap-3">
@@ -78,30 +139,10 @@ export function AgendaGroupedNextUpCard({
           </p>
           <ul className="mt-1 space-y-0.5">
             {appointments.map((appt, index) => (
-              <li
-                key={appt.id}
-                className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-600"
-              >
-                <span
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(appt)}`}
-                  aria-hidden
-                />
-                <span className="shrink-0 font-mono text-[10px] text-ink-400">{index + 1})</span>
-                <span className="truncate">{appt.procedimentoNome || 'Sem procedimento'}</span>
-              </li>
+              <LinhaProcedimento key={appt.id} appt={appt} numero={index + 1} />
             ))}
           </ul>
-          {(showProfissional || foiSubstituido) && (group.profissionalNome || primary.profissionalNome) ? (
-            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-500">
-              <span className="truncate">{group.profissionalNome || primary.profissionalNome}</span>
-              {foiSubstituido ? (
-                <ProfissionalSubstituidoBadge
-                  profissionalOriginalNome={primary.profissionalOriginalNome}
-                  motivoTrocaProfissional={primary.motivoTrocaProfissional}
-                />
-              ) : null}
-            </div>
-          ) : null}
+          <LinhaProfissional primary={primary} showProfissional={showProfissional} />
           <GroupedDurationBlock duracaoTotalMin={group.duracaoTotalMin} className="mt-2" />
         </div>
         <div className="shrink-0 text-right">
@@ -115,29 +156,7 @@ export function AgendaGroupedNextUpCard({
         </div>
       </div>
 
-      {!isNivel1 ? (
-        <div className="col-span-2 border-t border-ink-150 pt-3">
-          <AgendaRailCardActions
-            appointment={primary}
-            actions={actions}
-            compact={compact}
-            className="flex flex-col gap-1.5"
-            secondaryRowClassName="mt-2 flex gap-1.5"
-            primaryHeightClass="h-9"
-            primaryIconClass="h-4 w-4"
-            onPrimaryClick={() => onCheckIn?.(group)}
-            onVoltarConsulta={onVoltarConsulta}
-            onWhatsApp={() => onWhatsApp?.(group)}
-            onEnviarAnamnese={() => onEnviarAnamnese?.(group)}
-            onReagendar={() => onReagendar?.(group)}
-            onCancelar={canCancelar ? () => onCancelar?.(group) : null}
-          />
-        </div>
-      ) : andamento.emAndamento ? (
-        <div className="col-span-2 border-t border-ink-150 pt-3">
-          <ConsultaEmAndamentoChip />
-        </div>
-      ) : null}
+      {rodape}
     </article>
   );
 }

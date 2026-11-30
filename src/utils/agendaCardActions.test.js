@@ -1,169 +1,324 @@
-import { describe, it, expect } from 'vitest';
-import { getRailCardActions, getGroupedRailCardActions, getRailPrimaryLabel, getConsultaEmAndamento } from './agendaCardActions.js';
+import {
+  getRailCardActions,
+  getGroupedRailCardActions,
+  getRailPrimaryLabel,
+  getConsultaEmAndamento,
+} from "./agendaCardActions.js";
 
-describe('agendaCardActions', () => {
-  describe('getRailCardActions', () => {
-    it('inclui cancelar para status pendente e confirmado se canCancelarAgendamento for true', () => {
-      const pending = getRailCardActions('pendente', true, true);
-      expect(pending.secondary).toContain('cancelar');
+const MEU = "ru-meu";
+const COLEGA = "ru-colega";
+const SEM_ANDAMENTO = { emAndamento: false, minha: false, atendimentoId: null };
+const ACOES_PADRAO = ["anamnese", "whatsapp", "reagendar", "cancelar"];
 
-      const confirmed = getRailCardActions('confirmado', true, true);
-      expect(confirmed.secondary).toContain('cancelar');
-    });
+function consulta(status, anfitriao = MEU, atendimentoId = "at-1") {
+  return {
+    atendimentoId,
+    atendimentoStatusCodigo: status,
+    atendimentoAnfitriaoRoleUserId: anfitriao,
+  };
+}
 
-    it('NÃO inclui cancelar se canCancelarAgendamento for false', () => {
-      const pending = getRailCardActions('pendente', true, false);
-      expect(pending.secondary).not.toContain('cancelar');
-
-      const confirmed = getRailCardActions('confirmado', true, false);
-      expect(confirmed.secondary).not.toContain('cancelar');
-    });
-
-    it('mantém padrão retrocompatível (canCancelarAgendamento padrão true)', () => {
-      const res = getRailCardActions('confirmado', true);
-      expect(res.secondary).toContain('cancelar');
-    });
-  });
-
-  describe('getGroupedRailCardActions', () => {
-    it('inclui cancelar se houver status ativo e canCancelarAgendamento for true', () => {
-      const res = getGroupedRailCardActions(['pendente', 'confirmado'], true, true);
-      expect(res.secondary).toContain('cancelar');
-    });
-
-    it('NÃO inclui cancelar se canCancelarAgendamento for false', () => {
-      const res = getGroupedRailCardActions(['pendente', 'confirmado'], true, false);
-      expect(res.secondary).not.toContain('cancelar');
+describe("getConsultaEmAndamento", () => {
+  it("status aberto do meu usuário vira andamento meu, com o id do atendimento", () => {
+    expect(getConsultaEmAndamento([consulta("aberto")], MEU)).toEqual({
+      emAndamento: true,
+      minha: true,
+      atendimentoId: "at-1",
     });
   });
 
-  describe('getRailPrimaryLabel', () => {
-    it('retorna labels corretos', () => {
-      expect(getRailPrimaryLabel('confirmar')).toBe('Confirmar');
-      expect(getRailPrimaryLabel('iniciar')).toBe('Iniciar atendimento');
-      expect(getRailPrimaryLabel(null)).toBeNull();
+  it("status desconhecido, como pausado, não conta como andamento", () => {
+    expect(getConsultaEmAndamento([consulta("pausado")], MEU)).toEqual(
+      SEM_ANDAMENTO,
+    );
+  });
+
+  it.each(["abandonado", "finalizado"])(
+    "status %s não é andamento",
+    (status) => {
+      expect(getConsultaEmAndamento([consulta(status)], MEU).emAndamento).toBe(
+        false,
+      );
+    },
+  );
+
+  it("lista vazia, linha vazia, nulo e indefinido não são andamento", () => {
+    expect(getConsultaEmAndamento([], MEU)).toEqual(SEM_ANDAMENTO);
+    expect(getConsultaEmAndamento([{}], MEU)).toEqual(SEM_ANDAMENTO);
+    expect(getConsultaEmAndamento(null, MEU)).toEqual(SEM_ANDAMENTO);
+    expect(getConsultaEmAndamento(undefined, MEU)).toEqual(SEM_ANDAMENTO);
+  });
+
+  it("o código do status não diferencia maiúsculas", () => {
+    expect(getConsultaEmAndamento([consulta("ABERTO")], MEU).emAndamento).toBe(
+      true,
+    );
+  });
+
+  it("anfitrião diferente de mim deixa em andamento mas não minha", () => {
+    const r = getConsultaEmAndamento([consulta("aberto", COLEGA)], MEU);
+    expect(r.emAndamento).toBe(true);
+    expect(r.minha).toBe(false);
+  });
+
+  it("sem meu id, ou com id vazio, nunca é minha", () => {
+    expect(
+      getConsultaEmAndamento([consulta("aberto", COLEGA)], null).minha,
+    ).toBe(false);
+    expect(
+      getConsultaEmAndamento([consulta("aberto", COLEGA)], undefined).minha,
+    ).toBe(false);
+    expect(getConsultaEmAndamento([consulta("aberto", "")], "").minha).toBe(
+      false,
+    );
+  });
+
+  it("em grupo basta uma linha aberta, e o id vem dela", () => {
+    const r = getConsultaEmAndamento(
+      [{ atendimentoStatusCodigo: null }, consulta("aberto", MEU, "at-9")],
+      MEU,
+    );
+    expect(r).toEqual({
+      emAndamento: true,
+      minha: true,
+      atendimentoId: "at-9",
     });
+  });
+
+  it("ids numéricos são comparados como texto e o atendimentoId volta como texto", () => {
+    const r = getConsultaEmAndamento([consulta("aberto", 7, 42)], 7);
+    expect(r).toEqual({ emAndamento: true, minha: true, atendimentoId: "42" });
+  });
+
+  it("linha aberta sem atendimentoId devolve atendimentoId nulo", () => {
+    const r = getConsultaEmAndamento(
+      [{ atendimentoStatusCodigo: "aberto" }],
+      MEU,
+    );
+    expect(r.emAndamento).toBe(true);
+    expect(r.atendimentoId).toBeNull();
   });
 });
 
-describe('agendaCardActions — consulta em andamento (Camada 2)', () => {
-  const EU = 'ru-eu';
-  const OUTRA = 'ru-outra';
-  const linha = (status, anfitriao = EU, id = 'at-1') => ({
-    atendimentoId: id,
-    atendimentoStatusCodigo: status,
-    atendimentoAnfitriaoRoleUserId: anfitriao,
+describe("getRailCardActions", () => {
+  it("confirmado com permissão inicia; sem permissão fica sem principal", () => {
+    expect(getRailCardActions("confirmado", true, true)).toEqual({
+      primary: "iniciar",
+      secondary: ACOES_PADRAO,
+      emAndamento: false,
+    });
+    expect(getRailCardActions("confirmado", false, true).primary).toBeNull();
   });
 
-  it('getConsultaEmAndamento: aberto com anfitriã = eu → emAndamento, minha, atendimentoId', () => {
-    expect(getConsultaEmAndamento([linha('aberto')], EU)).toEqual({ emAndamento: true, minha: true, atendimentoId: 'at-1' });
+  it.each(["pendente", "aguardando_confirmacao"])(
+    "%s oferece confirmar",
+    (status) => {
+      expect(getRailCardActions(status, true, true, SEM_ANDAMENTO)).toEqual({
+        primary: "confirmar",
+        secondary: ACOES_PADRAO,
+        emAndamento: false,
+      });
+    },
+  );
+
+  it("realizado não tem principal nem cancelar", () => {
+    expect(getRailCardActions("realizado", true, true, SEM_ANDAMENTO)).toEqual({
+      primary: null,
+      secondary: ["anamnese", "whatsapp", "reagendar"],
+      emAndamento: false,
+    });
   });
 
-  it('getConsultaEmAndamento: só "aberto" é em andamento (a pausa não existe mais; status desconhecido não conta)', () => {
-    expect(getConsultaEmAndamento([linha('pausado')], EU)).toEqual({ emAndamento: false, minha: false, atendimentoId: null });
+  it("status vazio ou ausente cai no caso sem principal", () => {
+    expect(getRailCardActions(undefined, true, true).primary).toBeNull();
+    expect(getRailCardActions("", true, true).secondary).not.toContain(
+      "cancelar",
+    );
   });
 
-  it('getConsultaEmAndamento: abandonado/finalizado/sem consulta → não está em andamento', () => {
-    expect(getConsultaEmAndamento([linha('abandonado')], EU).emAndamento).toBe(false);
-    expect(getConsultaEmAndamento([linha('finalizado')], EU).emAndamento).toBe(false);
-    expect(getConsultaEmAndamento([{}], EU).emAndamento).toBe(false);
-    expect(getConsultaEmAndamento(null, EU).emAndamento).toBe(false);
+  it("sem permissão de cancelar tira cancelar; só false tira, indefinido mantém", () => {
+    expect(
+      getRailCardActions("confirmado", true, false).secondary,
+    ).not.toContain("cancelar");
+    expect(getRailCardActions("pendente", true, false).secondary).toEqual([
+      "anamnese",
+      "whatsapp",
+      "reagendar",
+    ]);
+    expect(
+      getRailCardActions("confirmado", true, undefined).secondary,
+    ).toContain("cancelar");
   });
 
-  it('getConsultaEmAndamento: anfitriã outra → minha=false; sem meu id → minha=false', () => {
-    expect(getConsultaEmAndamento([linha('aberto', OUTRA)], EU).minha).toBe(false);
-    expect(getConsultaEmAndamento([linha('aberto', OUTRA)], null).minha).toBe(false);
-    expect(getConsultaEmAndamento([linha('aberto', '')], '').minha).toBe(false);
-  });
-
-  it('getConsultaEmAndamento: grupo com 1 de 2 aberto → emAndamento (basta um)', () => {
-    const r = getConsultaEmAndamento([{ atendimentoStatusCodigo: null }, linha('aberto', EU, 'at-9')], EU);
-    expect(r).toEqual({ emAndamento: true, minha: true, atendimentoId: 'at-9' });
-  });
-
-  it('getRailCardActions: aberto + minha → primary voltar, emAndamento, atendimentoId', () => {
-    const and = getConsultaEmAndamento([linha('aberto')], EU);
-    const r = getRailCardActions('confirmado', true, true, and);
-    expect(r.primary).toBe('voltar');
+  it("minha consulta aberta vira voltar, carrega o id e tira cancelar e reagendar", () => {
+    const andamento = getConsultaEmAndamento([consulta("aberto")], MEU);
+    const r = getRailCardActions("confirmado", true, true, andamento);
+    expect(r.primary).toBe("voltar");
     expect(r.emAndamento).toBe(true);
-    expect(r.atendimentoId).toBe('at-1');
+    expect(r.atendimentoId).toBe("at-1");
+    expect(r.secondary).toEqual(["anamnese", "whatsapp"]);
   });
 
-  it('getRailCardActions: anfitriã outra → primary null (sem iniciar), mas emAndamento', () => {
-    const and = getConsultaEmAndamento([linha('aberto', OUTRA)], EU);
-    const r = getRailCardActions('confirmado', true, true, and);
+  it("consulta aberta de outra pessoa deixa o principal nulo, sem iniciar", () => {
+    const andamento = getConsultaEmAndamento([consulta("aberto", COLEGA)], MEU);
+    const r = getRailCardActions("confirmado", true, true, andamento);
     expect(r.primary).toBeNull();
-    expect(r.primary).not.toBe('iniciar');
     expect(r.emAndamento).toBe(true);
   });
 
-  it('getRailCardActions: abandonado → igual ao normal (iniciar)', () => {
-    const and = getConsultaEmAndamento([linha('abandonado')], EU);
-    const r = getRailCardActions('confirmado', true, true, and);
-    expect(r.primary).toBe('iniciar');
+  it("consulta abandonada não muda nada em relação ao normal", () => {
+    const andamento = getConsultaEmAndamento([consulta("abandonado")], MEU);
+    const r = getRailCardActions("confirmado", true, true, andamento);
+    expect(r.primary).toBe("iniciar");
     expect(r.emAndamento).toBe(false);
-    expect(r.secondary).toEqual(['anamnese', 'whatsapp', 'reagendar', 'cancelar']);
+    expect(r.secondary).toEqual(ACOES_PADRAO);
   });
 
-  it('com andamento: cancelar e reagendar fora do secondary; whatsapp e anamnese ficam', () => {
-    const and = getConsultaEmAndamento([linha('aberto')], EU);
-    for (const r of [
-      getRailCardActions('confirmado', true, true, and),
-      getRailCardActions('pendente', true, true, and),
-      getGroupedRailCardActions(['pendente', 'confirmado'], true, true, and),
-    ]) {
-      expect(r.secondary).not.toContain('cancelar');
-      expect(r.secondary).not.toContain('reagendar');
-      expect(r.secondary).toContain('whatsapp');
-      expect(r.secondary).toContain('anamnese');
-    }
+  it("o quarto parâmetro ausente equivale a sem andamento e não inclui atendimentoId", () => {
+    const r = getRailCardActions("confirmado", true, true);
+    expect(r).toEqual(
+      getRailCardActions("confirmado", true, true, SEM_ANDAMENTO),
+    );
+    expect(r).not.toHaveProperty("atendimentoId");
   });
 
-  it('getGroupedRailCardActions: grupo com 1 de 2 aberto → voltar + emAndamento', () => {
-    const and = getConsultaEmAndamento([linha(null), linha('aberto', EU, 'at-2')], EU);
-    const r = getGroupedRailCardActions(['confirmado', 'confirmado'], true, true, and);
-    expect(r.primary).toBe('voltar');
-    expect(r.emAndamento).toBe(true);
-    expect(r.atendimentoId).toBe('at-2');
-  });
-
-  it('getGroupedRailCardActions: outra profissional → primary null, sem iniciar/confirmar', () => {
-    const and = getConsultaEmAndamento([linha('aberto', OUTRA)], EU);
-    expect(getGroupedRailCardActions(['pendente'], true, true, and).primary).toBeNull();
-    expect(getGroupedRailCardActions(['confirmado'], true, true, and).primary).toBeNull();
-  });
-
-  it('getRailPrimaryLabel("voltar") = "Voltar à consulta"', () => {
-    expect(getRailPrimaryLabel('voltar')).toBe('Voltar à consulta');
-  });
-
-  it('sem andamento (4º parâmetro ausente ou emAndamento=false) → igual ao de hoje', () => {
-    const semAnd = { emAndamento: false, minha: false, atendimentoId: null };
-    expect(getRailCardActions('confirmado', true, true)).toEqual({
-      primary: 'iniciar', secondary: ['anamnese', 'whatsapp', 'reagendar', 'cancelar'], emAndamento: false,
-    });
-    expect(getRailCardActions('pendente', true, true, semAnd)).toEqual({
-      primary: 'confirmar', secondary: ['anamnese', 'whatsapp', 'reagendar', 'cancelar'], emAndamento: false,
-    });
-    expect(getRailCardActions('realizado', true, true, semAnd)).toEqual({
-      primary: null, secondary: ['anamnese', 'whatsapp', 'reagendar'], emAndamento: false,
-    });
-    expect(getGroupedRailCardActions(['confirmado', 'confirmado'], true, true, semAnd)).toEqual({
-      primary: 'iniciar', secondary: ['anamnese', 'whatsapp', 'reagendar', 'cancelar'], emAndamento: false,
-    });
-  });
-
-  it('não titular continua habilitado: iniciar sem primaryDisabled, sem transferir', () => {
-    const semAnd = { emAndamento: false, minha: false, atendimentoId: null };
-    const r = getRailCardActions('confirmado', true, true, semAnd);
-    expect(r.primary).toBe('iniciar');
-    expect(r.secondary).toEqual(['anamnese', 'whatsapp', 'reagendar', 'cancelar']);
+  it("quem não é titular continua com iniciar habilitado e sem transferir", () => {
+    const r = getRailCardActions("confirmado", true, true, SEM_ANDAMENTO);
+    expect(r.primary).toBe("iniciar");
     expect(r.primaryDisabled).toBeUndefined();
     expect(r.primaryDisabledReason).toBeUndefined();
+    expect(r.secondary).not.toContain("transferir");
+  });
+});
 
-    const g = getGroupedRailCardActions(['confirmado', 'confirmado'], true, true, semAnd);
-    expect(g.primary).toBe('iniciar');
+describe("getGroupedRailCardActions", () => {
+  it("todos confirmados iniciam; com permissão de anamnese negada fica sem principal", () => {
+    expect(
+      getGroupedRailCardActions(
+        ["confirmado", "confirmado"],
+        true,
+        true,
+        SEM_ANDAMENTO,
+      ),
+    ).toEqual({
+      primary: "iniciar",
+      secondary: ACOES_PADRAO,
+      emAndamento: false,
+    });
+    expect(
+      getGroupedRailCardActions(["confirmado", "confirmado"], false, true)
+        .primary,
+    ).toBeNull();
+  });
+
+  it("qualquer pendente no grupo manda confirmar", () => {
+    expect(
+      getGroupedRailCardActions(["confirmado", "pendente"], true, true).primary,
+    ).toBe("confirmar");
+    expect(
+      getGroupedRailCardActions(["aguardando_confirmacao"], true, true).primary,
+    ).toBe("confirmar");
+  });
+
+  it("grupo misto sem pendente não inicia", () => {
+    expect(
+      getGroupedRailCardActions(["confirmado", "realizado"], true, true)
+        .primary,
+    ).toBeNull();
+  });
+
+  it("grupo vazio ou ausente não tem principal nem cancelar", () => {
+    expect(getGroupedRailCardActions([], true, true)).toEqual({
+      primary: null,
+      secondary: ["anamnese", "whatsapp", "reagendar"],
+      emAndamento: false,
+    });
+    expect(getGroupedRailCardActions(undefined, true, true).primary).toBeNull();
+  });
+
+  it("só há cancelar se existir pelo menos uma agenda ativa e a permissão", () => {
+    expect(
+      getGroupedRailCardActions(["realizado", "cancelado"], true, true)
+        .secondary,
+    ).not.toContain("cancelar");
+    expect(
+      getGroupedRailCardActions(["realizado", "pendente"], true, true)
+        .secondary,
+    ).toContain("cancelar");
+    expect(
+      getGroupedRailCardActions(["pendente"], true, false).secondary,
+    ).not.toContain("cancelar");
+  });
+
+  it("uma agenda aberta minha no grupo vira voltar com o id dela", () => {
+    const andamento = getConsultaEmAndamento(
+      [consulta(null), consulta("aberto", MEU, "at-2")],
+      MEU,
+    );
+    const r = getGroupedRailCardActions(
+      ["confirmado", "confirmado"],
+      true,
+      true,
+      andamento,
+    );
+    expect(r.primary).toBe("voltar");
+    expect(r.emAndamento).toBe(true);
+    expect(r.atendimentoId).toBe("at-2");
+  });
+
+  it("andamento de outra pessoa zera o principal, seja pendente ou confirmado", () => {
+    const andamento = getConsultaEmAndamento([consulta("aberto", COLEGA)], MEU);
+    expect(
+      getGroupedRailCardActions(["pendente"], true, true, andamento).primary,
+    ).toBeNull();
+    expect(
+      getGroupedRailCardActions(["confirmado"], true, true, andamento).primary,
+    ).toBeNull();
+  });
+
+  it("não titular em grupo continua com iniciar habilitado e sem transferir", () => {
+    const g = getGroupedRailCardActions(
+      ["confirmado", "confirmado"],
+      true,
+      true,
+      SEM_ANDAMENTO,
+    );
+    expect(g.primary).toBe("iniciar");
     expect(g.primaryDisabled).toBeUndefined();
-    expect(g.secondary).not.toContain('transferir');
+    expect(g.secondary).not.toContain("transferir");
+  });
+});
+
+describe("com consulta em andamento", () => {
+  it("cancelar e reagendar saem das secundárias; whatsapp e anamnese ficam", () => {
+    const andamento = getConsultaEmAndamento([consulta("aberto")], MEU);
+    const resultados = [
+      getRailCardActions("confirmado", true, true, andamento),
+      getRailCardActions("pendente", true, true, andamento),
+      getGroupedRailCardActions(
+        ["pendente", "confirmado"],
+        true,
+        true,
+        andamento,
+      ),
+    ];
+    for (const r of resultados) {
+      expect(r.secondary).toEqual(["anamnese", "whatsapp"]);
+    }
+  });
+});
+
+describe("getRailPrimaryLabel", () => {
+  it.each([
+    ["confirmar", "Confirmar"],
+    ["iniciar", "Iniciar atendimento"],
+    ["voltar", "Voltar à consulta"],
+  ])("%s vira o rótulo %s", (primary, rotulo) => {
+    expect(getRailPrimaryLabel(primary)).toBe(rotulo);
+  });
+
+  it("principal nulo ou desconhecido não tem rótulo", () => {
+    expect(getRailPrimaryLabel(null)).toBeNull();
+    expect(getRailPrimaryLabel("transferir")).toBeNull();
   });
 });

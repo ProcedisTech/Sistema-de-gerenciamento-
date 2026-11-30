@@ -40,16 +40,14 @@ export function minutesToTime(minutos) {
   const minuto = limitado % 60;
   return `${String(hora).padStart(2, '0')}:${String(minuto).padStart(2, '0')}`;
 }
-
 function partirTurnoLongo(turno) {
-  const ini = timeToMinutes(turno.horaInicio);
-  const fim = timeToMinutes(turno.horaFim);
-  const manhaFim = Math.min(Math.max(ini + 240, 12 * 60), fim - 120);
-  const tardeIni = manhaFim + 60;
-  return [
-    { horaInicio: minutesToTime(ini), horaFim: minutesToTime(manhaFim) },
-    { horaInicio: minutesToTime(tardeIni), horaFim: minutesToTime(fim) },
-  ];
+  const [ini, fim] = [turno.horaInicio, turno.horaFim].map((hora) => timeToMinutes(hora));
+  const meioDia = 12 * 60;
+  const fimDaManha = Math.min(Math.max(ini + 4 * 60, meioDia), fim - 2 * 60);
+  const inicioDaTarde = fimDaManha + 60;
+  const manha = { horaInicio: minutesToTime(ini), horaFim: minutesToTime(fimDaManha) };
+  const tarde = { horaInicio: minutesToTime(inicioDaTarde), horaFim: minutesToTime(fim) };
+  return [manha, tarde];
 }
 
 function tentarNoFim(lista) {
@@ -127,13 +125,8 @@ export function diasConfigToDisp(dias) {
     if (!dia || !dia.ativo) return;
     (dia.turnos || []).forEach((turno) => {
       if (!turno || !turno.horaInicio || !turno.horaFim) return;
-      saida.push({
-        id: null,
-        diaSemana: indice,
-        horaInicio: turno.horaInicio,
-        horaFim: turno.horaFim,
-        ativo: true,
-      });
+      const { horaInicio, horaFim } = turno;
+      saida.push({ id: null, ativo: true, diaSemana: indice, horaInicio, horaFim });
     });
   });
   return saida;
@@ -148,14 +141,14 @@ export function fundirJanelasMinutos(turnos) {
     minutos.push({ ini, fim });
   });
   minutos.sort((a, b) => a.ini - b.ini);
-  const fundidas = [];
-  minutos.forEach((janela) => {
-    const ultima = fundidas[fundidas.length - 1];
-    if (ultima && janela.ini <= ultima.fim) {
-      ultima.fim = Math.max(ultima.fim, janela.fim);
-    } else {
-      fundidas.push({ ini: janela.ini, fim: janela.fim });
+  const resultado = [];
+  for (const janela of minutos) {
+    const anterior = resultado.at(-1);
+    if (anterior === undefined || janela.ini > anterior.fim) {
+      resultado.push({ ini: janela.ini, fim: janela.fim });
+    } else if (janela.fim > anterior.fim) {
+      anterior.fim = janela.fim;
     }
-  });
-  return fundidas;
+  }
+  return resultado;
 }

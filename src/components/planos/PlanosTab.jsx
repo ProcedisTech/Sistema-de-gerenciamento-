@@ -1213,7 +1213,7 @@ export const PlanosTab = React.forwardRef(function PlanosTab({
 }, ref) {
   const { fuso } = useAgoraDaClinica();
   const isConsulta = variant === 'consulta';
-  const isPacienteInativo = paciente?.ativo === false || paciente?.status === 'inativo';
+  const isPacienteInativo = paciente?.status === 'inativo' || paciente?.ativo === false;
   const canCrud = isConsulta && !isPacienteInativo;
   const canBaixa = !isPacienteInativo;
   const canReagendar = !isPacienteInativo;
@@ -2244,7 +2244,7 @@ export const PlanosTab = React.forwardRef(function PlanosTab({
         ],
       });
     },
-    [displayPlanos, handleSalvarPlano, isConsulta, isPacienteInativo, onSelectProcedimentoParaConsulta, onStartAttendance, paciente, pacienteId, pacienteNome, resolveNomeProcedimento, resolveOrigemIdParaRetorno],
+    [displayPlanos, isConsulta, onSelectProcedimentoParaConsulta, onStartAttendance, paciente, pacienteId, pacienteNome, handleSalvarPlano, isPacienteInativo, resolveNomeProcedimento, resolveOrigemIdParaRetorno],
   );
 
   const handleIniciarAtendimentoVisita = useCallback(
@@ -2328,7 +2328,7 @@ export const PlanosTab = React.forwardRef(function PlanosTab({
         lote,
       });
     },
-    [displayPlanos, handleSalvarPlano, isConsulta, isPacienteInativo, onSelectProcedimentoParaConsulta, onStartAttendance, paciente, pacienteId, pacienteNome, resolveNomeProcedimento, resolveOrigemIdParaRetorno],
+    [displayPlanos, isConsulta, onSelectProcedimentoParaConsulta, onStartAttendance, paciente, pacienteId, pacienteNome, handleSalvarPlano, isPacienteInativo, resolveNomeProcedimento, resolveOrigemIdParaRetorno],
   );
 
   const handleBatchIniciarAtendimento = useCallback(async () => {
@@ -2416,7 +2416,7 @@ export const PlanosTab = React.forwardRef(function PlanosTab({
       lote,
     });
     limparSelecao();
-  }, [displayPlanos, handleSalvarPlano, isConsulta, isPacienteInativo, limparSelecao, onSelectProcedimentoParaConsulta, onStartAttendance, paciente, pacienteId, pacienteNome, resolveNomeProcedimento, resolveOrigemIdParaRetorno, selecionados]);
+  }, [displayPlanos, selecionados, isConsulta, onSelectProcedimentoParaConsulta, onStartAttendance, paciente, pacienteId, pacienteNome, handleSalvarPlano, isPacienteInativo, resolveNomeProcedimento, resolveOrigemIdParaRetorno, limparSelecao]);
 
   // Handler de Agendamento em Lote (+0, +1, +7, +15, +30 dias ou livre)
   const handleBatchAgendar = useCallback(

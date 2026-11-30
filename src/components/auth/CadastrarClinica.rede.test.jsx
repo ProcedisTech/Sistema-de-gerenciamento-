@@ -87,4 +87,119 @@ describe("rede · cadastro da clínica", () => {
     const corpo = vi.mocked(apiModule.organizacaoApi.criar).mock.calls[0][0];
     expect(JSON.stringify(corpo)).toContain("esteticista");
   });
+
+  function preencher(rotulo, valor) {
+    fireEvent.change(screen.getByLabelText(rotulo), { target: { value: valor } });
+  }
+
+  async function enviar() {
+    fireEvent.click(screen.getByRole("button", { name: /Continuar/i }));
+    await waitFor(() =>
+      expect(apiModule.organizacaoApi.criar).toHaveBeenCalledTimes(1),
+    );
+    return vi.mocked(apiModule.organizacaoApi.criar).mock.calls[0][0];
+  }
+
+  it("o corpo leva todos os campos aparados, sem arroba no Instagram, so digitos no CEP", async () => {
+    render(<CadastrarClinica onComplete={vi.fn()} />);
+    await screen.findByRole("option", { name: "Esteticista" });
+    preencher(/Raz.o social/i, "  Razao X  ");
+    preencher(/Nome fantasia/i, "  Fantasia X  ");
+    preencher(/CNPJ/i, "11.222.333/0001-81");
+    preencher(/Inscri..o estadual/i, " IE1 ");
+    preencher(/Inscri..o municipal/i, " IM1 ");
+    preencher(/Telefone principal/i, " 6133334444 ");
+    preencher(/WhatsApp/i, " 61999998888 ");
+    preencher(/E-mail/i, " a@b.com ");
+    preencher(/^Site/i, " https://x.com ");
+    preencher(/Instagram/i, "@@minha_x");
+    preencher("CEP", "70040010");
+    preencher(/Logradouro/i, " Rua A ");
+    preencher(/^N.mero/i, " 10 ");
+    preencher(/Complemento/i, " sala 2 ");
+    preencher(/Bairro/i, " Centro ");
+    preencher(/Cidade/i, " Brasilia ");
+    preencher(/Estado/i, "DF");
+    preencher(/^Pa.s/i, " Chile ");
+    preencher(/Nome do respons.vel/i, " Resp A ");
+    preencher(/Registro profissional/i, " CRBM 1 ");
+    preencher("Sua profiss\u00e3o / cargo na cl\u00ednica", "medico");
+    expect(await enviar()).toEqual({
+      razaoSocial: "Razao X",
+      nome: "Fantasia X",
+      cnpj: "11222333000181",
+      cargo: "medico",
+      inscricaoEstadual: "IE1",
+      inscricaoMunicipal: "IM1",
+      telefonePrincipal: "6133334444",
+      whatsapp: "61999998888",
+      email: "a@b.com",
+      siteUrl: "https://x.com",
+      instagramHandle: "minha_x",
+      cep: "70040010",
+      enderecoLogradouro: "Rua A",
+      enderecoNumero: "10",
+      enderecoComplemento: "sala 2",
+      enderecoBairro: "Centro",
+      enderecoCidade: "Brasilia",
+      enderecoEstado: "DF",
+      enderecoPais: "Chile",
+      responsavelTecnicoNome: "Resp A",
+      responsavelTecnicoRegistro: "CRBM 1",
+    });
+  });
+
+  it("o corpo com so o obrigatorio manda null nos opcionais, Brasil no pais e esteticista no cargo", async () => {
+    render(<CadastrarClinica onComplete={vi.fn()} />);
+    await screen.findByRole("option", { name: "Esteticista" });
+    preencher(/Raz.o social/i, "R");
+    preencher(/Nome fantasia/i, "F");
+    preencher(/CNPJ/i, "11222333000181");
+    preencher(/^Pa.s/i, "   ");
+    const corpo = await enviar();
+    expect(corpo).toMatchObject({
+      razaoSocial: "R",
+      nome: "F",
+      cnpj: "11222333000181",
+      cargo: "esteticista",
+      enderecoPais: "Brasil",
+    });
+    const opcionais = Object.keys(corpo).filter(
+      (k) => !["razaoSocial", "nome", "cnpj", "cargo", "enderecoPais"].includes(k),
+    );
+    expect(opcionais).toHaveLength(16);
+    for (const k of opcionais) expect(corpo[k]).toBeNull();
+  });
+
+  it("o CEP vai so com digitos, mascarado ou parcial", async () => {
+    render(<CadastrarClinica onComplete={vi.fn()} />);
+    await screen.findByRole("option", { name: "Esteticista" });
+    preencher(/Raz.o social/i, "R");
+    preencher(/Nome fantasia/i, "F");
+    preencher(/CNPJ/i, "11222333000181");
+    preencher("CEP", "70040-010");
+    expect((await enviar()).cep).toBe("70040010");
+  });
+
+  it("o CEP parcial vai como digitado", async () => {
+    render(<CadastrarClinica onComplete={vi.fn()} />);
+    await screen.findByRole("option", { name: "Esteticista" });
+    preencher(/Raz.o social/i, "R");
+    preencher(/Nome fantasia/i, "F");
+    preencher(/CNPJ/i, "11222333000181");
+    preencher("CEP", "12345");
+    expect((await enviar()).cep).toBe("12345");
+  });
+
+  it("o cargo fica num cartao com titulo, rotulo ligado ao select, ajuda e 6 opcoes", async () => {
+    render(<CadastrarClinica onComplete={vi.fn()} />);
+    const select = screen.getByLabelText("Sua profissão / cargo na clínica");
+    expect(select.tagName).toBe("SELECT");
+    expect(select.options).toHaveLength(6);
+    expect(select.value).toBe("esteticista");
+    const cartao = select.parentElement.parentElement;
+    expect(cartao.querySelector("h3").textContent).toHaveLength(19);
+    expect(cartao.querySelector("p").textContent).toHaveLength(64);
+    expect(cartao.parentElement.tagName).toBe("FORM");
+  });
 });

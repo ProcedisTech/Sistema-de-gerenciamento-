@@ -53,59 +53,75 @@ function CategoriaBadge({ proc }) {
     </span>
   );
 }
+
+const AVISO_SEM_PERMISSAO =
+  'Você não tem permissão para editar o banco de procedimentos. Entre em contato com um administrador.';
+const PLACEHOLDER_BUSCA = 'Buscar procedimentos por nome ou descrição...';
+const CLASSE_TH = 'px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-[#64748b]';
+const CLASSE_FILTRO_ON = 'bg-[#00a88e] text-white shadow-sm';
+const CLASSE_FILTRO_OFF =
+  'border border-[#e2e8f0] bg-white text-[#64748b] hover:border-[#00a88e]/30 hover:text-[#0f172a]';
+
+function aplicarFiltros(catalogo, termo, filtro, idsAtivos) {
+  const alvo = termo.trim().toLowerCase();
+  return catalogo.filter((p) => {
+    if (alvo) {
+      const noNome = p.nome.toLowerCase().includes(alvo);
+      const naDescricao = Boolean(p.descricao) && p.descricao.toLowerCase().includes(alvo);
+      if (!noNome && !naDescricao) return false;
+    }
+    if (filtro === 'facial') return p.tipoCodigo === 'estetico_facial';
+    if (filtro === 'corporal') return p.tipoCodigo === 'estetico_corporal';
+    if (filtro === 'ativos') return idsAtivos.has(p.id);
+    return true;
+  });
+}
+
+function NomeEDescricao({ proc }) {
+  return (
+    <>
+      <p className="text-[14px] font-bold text-[#0f172a]">{proc.nome}</p>
+      <p className="mt-0.5 text-[13px] font-medium text-[#64748b] line-clamp-2">
+        {proc.descricao || 'Sem descrição.'}
+      </p>
+    </>
+  );
+}
+
 export function BancoProcedimentosPanel() {
-  const { isAdmin } = usePapel();
-  const { loading, error, catalogo, vinculos, vincular, desvincular } = useBancoProcedimentos();
+  const banco = useBancoProcedimentos();
+  const { catalogo, vinculos, loading, error } = banco;
+  const { vincular, desvincular } = banco;
+  const isAdmin = Boolean(usePapel().isAdmin);
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState('todos');
-  const [actionLoading, setActionLoading] = useState({});
+  const [emVoo, setEmVoo] = useState({});
+
   const vinculosPorCatalogoId = useMemo(() => {
-    const map = new Map();
-    for (const v of vinculos) {
-      if (v.catalogoProcedimentoId) {
-        map.set(v.catalogoProcedimentoId, v);
-      }
-    }
-    return map;
+    const porId = new Map();
+    vinculos.forEach((v) => {
+      if (v.catalogoProcedimentoId) porId.set(v.catalogoProcedimentoId, v);
+    });
+    return porId;
   }, [vinculos]);
-  const itensFiltrados = useMemo(() => {
-    const q = busca.trim().toLowerCase();
-    let items = catalogo;
 
-    if (q) {
-      items = items.filter(
-        (p) =>
-          p.nome.toLowerCase().includes(q) ||
-          (p.descricao && p.descricao.toLowerCase().includes(q))
-      );
-    }
-    if (filtro === 'facial') {
-      items = items.filter((p) => p.tipoCodigo === 'estetico_facial');
-    } else if (filtro === 'corporal') {
-      items = items.filter((p) => p.tipoCodigo === 'estetico_corporal');
-    } else if (filtro === 'ativos') {
-      items = items.filter((p) => vinculosPorCatalogoId.has(p.id));
-    }
-
-    return items;
-  }, [catalogo, busca, filtro, vinculosPorCatalogoId]);
+  const itensFiltrados = useMemo(
+    () => aplicarFiltros(catalogo, busca, filtro, vinculosPorCatalogoId),
+    [catalogo, busca, filtro, vinculosPorCatalogoId]
+  );
 
   const handleToggle = useCallback(
     async (proc, vinculo, isLinked) => {
       if (!isAdmin) return;
-
-      setActionLoading((prev) => ({ ...prev, [proc.id]: true }));
-
-      if (isLinked && vinculo) {
-        await desvincular(vinculo.id);
-      } else {
-        await vincular(proc.id);
-      }
-
-      setActionLoading((prev) => ({ ...prev, [proc.id]: false }));
+      const marcar = (valor) => setEmVoo((atual) => ({ ...atual, [proc.id]: valor }));
+      marcar(true);
+      if (isLinked && vinculo) await desvincular(vinculo.id);
+      else await vincular(proc.id);
+      marcar(false);
     },
     [isAdmin, vincular, desvincular]
   );
+
   if (error && !loading) {
     return (
       <div
@@ -116,27 +132,102 @@ export function BancoProcedimentosPanel() {
       </div>
     );
   }
-  const totalAtivos = vinculos.length;
-  const totalCatalogo = catalogo.length;
+
+  const chave = (proc) => {
+    const vinculo = vinculosPorCatalogoId.get(proc.id);
+    return (
+      <StatusToggle
+        proc={proc}
+        vinculo={vinculo}
+        isLinked={Boolean(vinculo)}
+        isAdmin={isAdmin}
+        loading={Boolean(emVoo[proc.id])}
+        onToggle={handleToggle}
+      />
+    );
+  };
+
+  let conteudo;
+  if (loading) {
+    conteudo = <ConfigTableSkeleton rows={6} mobileCards />;
+  } else if (itensFiltrados.length === 0) {
+    conteudo = (
+      <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#cbd5e1] p-8 text-center text-[#94a3b8]">
+        <Search className="h-10 w-10 opacity-30" />
+        <p className="text-[14px] font-medium">Nenhum procedimento encontrado.</p>
+      </div>
+    );
+  } else {
+    conteudo = (
+      <>
+        <div className="hidden overflow-hidden rounded-xl border border-[#e2e8f0] md:block">
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="border-b border-[#e2e8f0] bg-[#f8fafc]">
+                <th className={CLASSE_TH}>Procedimento</th>
+                <th className={CLASSE_TH}>Categoria</th>
+                <th className={CLASSE_TH}>Status na Clínica</th>
+              </tr>
+            </thead>
+            <tbody>
+              {itensFiltrados.map((proc) => (
+                <tr
+                  key={proc.id}
+                  className="border-b border-[#e2e8f0] last:border-b-0 transition-colors hover:bg-[#f8fafc]/80"
+                >
+                  <td className="px-5 py-4">
+                    <NomeEDescricao proc={proc} />
+                  </td>
+                  <td className="px-5 py-4 align-middle">
+                    <CategoriaBadge proc={proc} />
+                  </td>
+                  <td className="px-5 py-4 align-middle">{chave(proc)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex flex-col gap-3 md:hidden">
+          {itensFiltrados.map((proc) => (
+            <div
+              key={proc.id}
+              className="rounded-xl border border-[#e2e8f0] bg-white p-4 shadow-sm"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <NomeEDescricao proc={proc} />
+                </div>
+                <CategoriaBadge proc={proc} />
+              <div className="mt-3 border-t border-[#e2e8f0] pt-3">{chave(proc)}</div>
+            </div>
+            </div>
+          ))}
+        </div>
+      </>
+    );
+  }
 
   return (
     <div className="space-y-4">
       {!isAdmin && (
-        <div role="status" className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 text-[13px] font-medium text-[#475569]">
-          Você não tem permissão para editar o banco de procedimentos. Entre em contato com um administrador.
+        <div
+          role="status"
+          className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 text-[13px] font-medium text-[#475569]"
+        >
+          {AVISO_SEM_PERMISSAO}
         </div>
       )}
       <div className="relative">
-          <Search
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#00a88e]/60"
-            strokeWidth={2.5}
-            aria-hidden
-          />
+        <Search
+          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#00a88e]/60"
+          strokeWidth={2.5}
+          aria-hidden
+        />
         <input
           type="search"
           value={busca}
           onChange={(evento) => setBusca(evento.target.value)}
-          placeholder="Buscar procedimentos por nome ou descrição..."
+          placeholder={PLACEHOLDER_BUSCA}
           className="w-full rounded-xl border border-[#e2e8f0] bg-white py-2.5 pl-10 pr-4 text-[14px] text-[#0f172a] outline-none"
         />
       </div>
@@ -144,13 +235,11 @@ export function BancoProcedimentosPanel() {
         <div className="flex flex-wrap gap-2">
           {FILTROS.map(({ id, label }) => (
             <button
-              type="button"
               key={id}
+              type="button"
               onClick={() => setFiltro(id)}
               className={`rounded-lg px-3 py-1.5 text-[12px] font-bold transition-colors ${
-                filtro === id
-                  ? 'bg-[#00a88e] text-white shadow-sm'
-                  : 'border border-[#e2e8f0] bg-white text-[#64748b] hover:border-[#00a88e]/30 hover:text-[#0f172a]'
+                filtro === id ? CLASSE_FILTRO_ON : CLASSE_FILTRO_OFF
               }`}
             >
               {label}
@@ -162,107 +251,12 @@ export function BancoProcedimentosPanel() {
             <span className="inline-block h-4 w-24 animate-pulse rounded bg-[#e2e8f0]" />
           ) : (
             <>
-              <span className="text-[#00a88e]">{totalAtivos}</span> de {totalCatalogo} ativos
+              <span className="text-[#00a88e]">{vinculos.length}</span> de {catalogo.length} ativos
             </>
           )}
         </p>
       </div>
-      {loading ? (
-        <ConfigTableSkeleton rows={6} mobileCards />
-      ) : itensFiltrados.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#cbd5e1] p-8 text-center text-[#94a3b8]">
-          <Search className="h-10 w-10 opacity-30" />
-          <p className="text-[14px] font-medium">Nenhum procedimento encontrado.</p>
-        </div>
-      ) : (
-        <>
-          {/* Desktop: tabela */}
-          <div className="hidden overflow-hidden rounded-xl border border-[#e2e8f0] md:block">
-            <table className="w-full border-collapse text-left">
-              <thead>
-                <tr className="border-b border-[#e2e8f0] bg-[#f8fafc]">
-                  <th className="px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
-                    Procedimento
-                  </th>
-                  <th className="px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
-                    Categoria
-                  </th>
-                  <th className="px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
-                    Status na Clínica
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {itensFiltrados.map((proc) => {
-                  const vinculo = vinculosPorCatalogoId.get(proc.id);
-                  const itemLoading = !!actionLoading[proc.id];
-                  const isLinked = !!vinculo;
-                  return (
-                    <tr
-                      key={proc.id}
-                      className="border-b border-[#e2e8f0] last:border-b-0 transition-colors hover:bg-[#f8fafc]/80"
-                    >
-                      <td className="px-5 py-4">
-                        <p className="text-[14px] font-bold text-[#0f172a]">{proc.nome}</p>
-                        <p className="mt-0.5 text-[13px] font-medium text-[#64748b] line-clamp-2">
-                          {proc.descricao || 'Sem descrição.'}
-                        </p>
-                      </td>
-                      <td className="px-5 py-4 align-middle">
-                        <CategoriaBadge proc={proc} />
-                      </td>
-                      <td className="px-5 py-4 align-middle">
-                        <StatusToggle
-                          proc={proc}
-                          vinculo={vinculo}
-                          isLinked={isLinked}
-                          isAdmin={isAdmin}
-                          loading={itemLoading}
-                          onToggle={handleToggle}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {/* Mobile: cards empilhados */}
-          <div className="flex flex-col gap-3 md:hidden">
-            {itensFiltrados.map((proc) => {
-              const vinculo = vinculosPorCatalogoId.get(proc.id);
-              const isLinked = !!vinculo;
-              const itemLoading = !!actionLoading[proc.id];
-              return (
-                <div
-                  key={proc.id}
-                  className="rounded-xl border border-[#e2e8f0] bg-white p-4 shadow-sm"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[14px] font-bold text-[#0f172a]">{proc.nome}</p>
-                      <p className="mt-0.5 text-[13px] font-medium text-[#64748b] line-clamp-2">
-                        {proc.descricao || 'Sem descrição.'}
-                      </p>
-                    </div>
-                    <CategoriaBadge proc={proc} />
-                  <div className="mt-3 border-t border-[#e2e8f0] pt-3">
-                    <StatusToggle
-                      proc={proc}
-                      vinculo={vinculo}
-                      isLinked={isLinked}
-                      isAdmin={isAdmin}
-                      loading={itemLoading}
-                      onToggle={handleToggle}
-                    />
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </>
-      )}
+      {conteudo}
     </div>
   );
 }

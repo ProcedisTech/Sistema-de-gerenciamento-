@@ -7,7 +7,7 @@ import {
   Clock,
   FileText,
   Download,
-  Loader2,
+  LoaderCircle,
   Mail,
   MapPin,
   Phone,
@@ -301,7 +301,7 @@ export function ProfileHero({
         </div>
 
         <div className={`mt-4 flex flex-wrap items-start justify-start gap-2 ${heroSideColPad}`}>
-          {canStartAnamnese && (
+          {canStartAnamnese ? (
             <button
               type="button"
               onClick={() => {
@@ -313,14 +313,14 @@ export function ProfileHero({
                   ? 'Iniciar atendimento'
                   : 'Paciente inativado. Reative para iniciar atendimentos.'
               }
-              className="inline-flex h-11 min-w-[min(100%,12rem)] flex-1 items-center justify-center gap-2 rounded-xl border-0 bg-white px-3 text-[13px] font-semibold text-vivid-teal-800 shadow-md transition-colors hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[9.5rem] sm:flex-none sm:px-4 sm:text-[14px]"
+              className="inline-flex h-11 min-w-[min(100%,12rem)] flex-1 items-center justify-center gap-2 rounded-xl border-0 bg-white px-3 text-[13px] font-semibold text-vivid-teal-800 shadow-md transition-colors sm:min-w-[9.5rem] sm:flex-none sm:px-4 sm:text-[14px] hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-vivid-teal-100">
                 <Play className="h-2.5 w-2.5 fill-vivid-teal-700 text-vivid-teal-700" aria-hidden />
               </span>
               <span className="truncate">Iniciar atendimento</span>
             </button>
-          )}
+          ) : null}
           <button
             type="button"
             onClick={onAgendar}
@@ -340,12 +340,12 @@ export function ProfileHero({
           <button
             type="button"
             onClick={onGerarPdf}
-            disabled={gerarPdfBusy || !patient?.id}
-            className={secondaryActionBtn}
+            disabled={Boolean(gerarPdfBusy) || !patient?.id}
             aria-busy={gerarPdfBusy}
+            className={secondaryActionBtn}
           >
             {gerarPdfBusy ? (
-              <Loader2 className="h-4 w-4 shrink-0 animate-spin" strokeWidth={2} aria-hidden />
+              <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" strokeWidth={2} aria-hidden />
             ) : (
               <Download className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden />
             )}

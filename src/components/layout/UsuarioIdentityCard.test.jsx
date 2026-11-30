@@ -108,8 +108,22 @@ describe('UsuarioIdentityCard', () => {
   });
 });
 
-it('abre Meu Usuário pelo callback mesmo sem acesso às configurações', () => {
-  const onOpen = vi.fn(); render(<UsuarioIdentityCard variant="header" displayName="Maria Souza" roleLabel="Usuário" canSeeConfig={false} onOpenPerfilSettings={onOpen} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Abrir perfil do profissional' }));
-  expect(onOpen).toHaveBeenCalledOnce();
+describe('UsuarioIdentityCard para quem não vê Configurações', () => {
+  it.each(['sidebar', 'header'])('na variante %s o callback sozinho já torna o cartão clicável', (variant) => {
+    const abrir = vi.fn();
+    render(
+      <UsuarioIdentityCard
+        variant={variant}
+        displayName="Maria Souza"
+        roleLabel="Usuário"
+        canSeeConfig={false}
+        onOpenPerfilSettings={abrir}
+      />,
+    );
+
+    expect(abrir).not.toHaveBeenCalled();
+    const cartao = screen.getByRole('button', { name: 'Abrir perfil do profissional' });
+    fireEvent.click(cartao);
+    expect(abrir).toHaveBeenCalledTimes(1);
+  });
 });

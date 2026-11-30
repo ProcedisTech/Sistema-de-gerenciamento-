@@ -1,12 +1,7 @@
 import React from "react";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { waitFor, within } from "@testing-library/react";
 import { GestaoPerfisTab } from "./GestaoPerfisTab";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { equipeApi } from "../../services/api";
@@ -21,7 +16,7 @@ const auth = vi.hoisted(() => ({
 vi.mock("../../lib/supabaseClient", () => ({ supabase: { auth } }));
 
 // Só a Agenda: várias linhas antigas procuram um único botão "Só ver" na tela inteira.
-const catalogo = [
+const soAgenda = [
   {
     permissaoId: 1,
     codigo: "AGENDA_VER",
@@ -48,7 +43,7 @@ const catalogo = [
   },
 ];
 const catVarios = [
-  ...catalogo,
+  ...soAgenda,
   {
     permissaoId: 5,
     codigo: "PACIENTE_VER",
@@ -92,7 +87,7 @@ const perfis = [
 ];
 const props = {
   perfisAcesso: perfis,
-  permissoes: catalogo,
+  permissoes: soAgenda,
   usuarios: [],
   fetchHeaders: async () => ({}),
   onReload: vi.fn(),
@@ -211,7 +206,7 @@ describe("Editor de perfil (casca nova)", () => {
 
   it("falha na leitura das permissões: alerta e nenhum Salvar habilitado", async () => {
     setupFetch({ getOk: false });
-    render(<GestaoPerfisTab {...props} canEdit perfilParaAbrir={10} />);
+    render(<GestaoPerfisTab perfilParaAbrir={10} canEdit {...props} />);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Não foi possível carregar as permissões",
     );
@@ -329,10 +324,11 @@ describe("Editor de perfil (casca nova)", () => {
       .forEach((b) => expect(b).toBeDisabled());
   });
 
-  it.each([
+  const basesDeFuncoes = [
     ["Profissional Clínico", true],
     ["Recepção / Secretária", false],
-  ])(
+  ];
+  it.each(basesDeFuncoes)(
     'aplica as funções da base %s sem trocar nome e descrição; "Em branco" limpa',
     async (base, atende) => {
       setupFetch({ perms: { 20: [1, 2, 4], 30: [1, 2] } });
@@ -365,7 +361,6 @@ describe("Editor de perfil (casca nova)", () => {
       ).not.toBeChecked();
     },
   );
-
   it("renderiza os níveis em ordem crescente: Sem acesso, Só ver, Ver e editar, Tudo", () => {
     novo();
     const grupo = screen.getByRole("radiogroup", { name: "Nível em Agenda" });
@@ -389,7 +384,7 @@ describe("Editor de perfil (casca nova)", () => {
   });
 
   it("perfil padrão aberto para editar: Nome desabilitado com o nome canônico e aviso de nome fixo", async () => {
-    setupFetch();
+    setupFetch({});
     render(<GestaoPerfisTab {...props} canEdit perfilParaAbrir={30} />);
     await waitFor(() =>
       expect(screen.getByRole("radio", { name: "Só ver" })).toBeEnabled(),
@@ -404,7 +399,7 @@ describe("Editor de perfil (casca nova)", () => {
   });
 
   it("perfil personalizado (CST_): Nome habilitado e sem aviso de nome fixo", async () => {
-    setupFetch();
+    setupFetch({});
     render(<GestaoPerfisTab {...props} canEdit perfilParaAbrir={60} />);
     await waitFor(() =>
       expect(screen.getByRole("radio", { name: "Só ver" })).toBeEnabled(),
@@ -417,7 +412,7 @@ describe("Editor de perfil (casca nova)", () => {
   });
 
   it("ao editar, o aviso lista os colaboradores vinculados", async () => {
-    setupFetch();
+    setupFetch({});
     render(
       <GestaoPerfisTab
         {...props}
@@ -433,7 +428,6 @@ describe("Editor de perfil (casca nova)", () => {
       /utilizado por 2 colaboradores \(Mariana, Beatriz\)/,
     );
   });
-
   it("Salvar em perfil existente abre o modal de governança: criar novo perfil exige nome diferente", async () => {
     setupFetch();
     render(
@@ -1155,7 +1149,7 @@ describe("Item 6 (onda 1): barra Salvar, estrutura dos trechos", () => {
 
 describe("Onda 2 corretor-final3: Só ver em módulo sem raiz", () => {
   const catCatalogo = [
-    ...catalogo,
+    ...soAgenda,
     {
       permissaoId: 9,
       codigo: "CLINICA_CATALOGO_CRIAR",

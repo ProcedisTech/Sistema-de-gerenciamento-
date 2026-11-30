@@ -1,17 +1,22 @@
 import React, { useRef, useState } from 'react';
-import { buildPacienteCtx } from '../utils/pacienteCtx';
+import {
+  LEGACY_STEP_TO_MODULE,
+  UUID_REGEX_PROC,
+  isTermoAtivoRow,
+  normalizeTermosList,
+  revokeBlobUrlIfAny,
+  toLocalISODate,
+} from './AppRefactored.utilitarios.js';
+import { Bell, CalendarDays, ChevronLeft, ChevronRight, History, Settings, UserCog, Users, X } from 'lucide-react';
 import { Navigate, useBlocker, useLocation, useNavigate } from 'react-router';
 import { saidaManual } from '../rotas/saidaManual.js';
 import { caminhos } from '../rotas/caminhos';
 import PaginaNaoEncontrada from '../rotas/PaginaNaoEncontrada.jsx';
 import { useChaveDaSessao } from '../rotas/useChaveDaSessao.js';
-import { Bell, CalendarDays, ChevronLeft, ChevronRight, History, Settings, UserCog, Users, X } from 'lucide-react';
-
-// Hooks de estado
 import {
   useAuthState,
-  usePatientState,
   useJourneyState,
+  usePatientState,
   useProcedureCamera,
   useMapaAplicacaoState,
 } from './hooks';
@@ -21,24 +26,27 @@ import { useContextoOrgMe } from './hooks/useContextoOrgMe.js';
 import { useFusoClinica } from './hooks/useFusoClinica.js';
 import { ContextoClinicaTela } from './system/ContextoClinicaGate.jsx';
 import { estadoGateContexto } from './system/estadoGateContexto.js';
-
-// Componentes de Autenticação
 import { LoginForm } from './auth';
 import { CompletarPerfil } from './auth/CompletarPerfil.jsx';
 import { CadastrarClinica } from './auth/CadastrarClinica.jsx';
 import { SelecionarClinica } from './auth/SelecionarClinica.jsx';
-
-// Componentes de Layout
-import { RoleGuard, PERMISSOES } from './auth/RoleGuard.jsx';
-import { Sidebar, Stepper, MobileNavigation, GlobalHeader, PageSlot } from './layout';
 import NotificacoesView from './notificacoes/NotificacoesView.jsx';
-
-import { usePapel } from '../hooks/usePapel';
 import { PreviaAcessoProvider, usePreviaAcesso } from '../contexts/PreviaAcessoContext.jsx';
 import { usePendenciasEquipe } from '../hooks/usePendenciasEquipe';
-import { useAlertasClinicos } from '../hooks/useAlertasClinicos';
 import { useSolicitarAnamneseConsulta } from './consulta/useSolicitarAnamneseConsulta.jsx';
+import { GlobalHeader, MobileNavigation, PageSlot, Sidebar, Stepper } from './layout';
+import { AuditoriaView, ConfiguracoesView, GestaoUsuariosView } from './configuracoes';
+import { ProcedureCameraWidget } from './canvas';
+import { PatientsView } from './patients/PatientsView.jsx';
 import { AlertasClinicosPanel } from './patients/AlertasClinicosPanel.jsx';
+import { RoleGuard } from './auth/RoleGuard.jsx';
+import { AnamnesePage } from '../pages/AnamnesePublica/AnamnesePage.jsx';
+import { PublicSignatureFlow } from '../pages/PublicSignature/PublicSignatureFlow.jsx';
+import { usePapel } from '../hooks/usePapel';
+import { PERMISSOES } from '../constants/permissoes';
+import { useAlertasClinicos } from '../hooks/useAlertasClinicos';
+import { buildPacienteCtx } from '../utils/pacienteCtx';
+import { mapBackendPatient } from '../utils/patientMapping';
 import { useOrg } from '../contexts/OrgContext';
 import { useToast } from '../contexts/useToast.js';
 import { getGuaranteedNow, getGuaranteedIso } from '../utils/serverTime.js';
@@ -57,7 +65,6 @@ import {
   normalizeApiList,
 } from '../utils/agendaDashboardMapping.js';
 import { resolveApiUrl } from '../config/apiEnv.js';
-import { mapBackendPatient } from '../utils/patientMapping';
 import { authHeadersForFetch } from '../services/api.js';
 import {
   agendasApi,
@@ -84,8 +91,6 @@ import { clearTermosJornadaState } from '../utils/termoJornadaLista.js';
 import { registrarAgendaAvulsa, registrarRetornoFuturo } from '../utils/registrarAgendaAvulsa.js';
 import { evaluateProximoRetornoStep5 } from '../utils/proximoRetornoStep5.js';
 
-import { PatientsView } from './patients';
-import { ConfiguracoesView, GestaoUsuariosView, AuditoriaView } from './configuracoes';
 import { UnsavedChangesModal } from './shared/UnsavedChangesModal';
 import { travar, liberar, segurarEntreAbas, CONSULTA_ENTRE_ABAS } from '../pwa/travaAtualizacao';
 import { useRotaAtual } from '../rotas/useRotaAtual';
@@ -100,13 +105,9 @@ import { useAgendaPage } from './agenda/useAgendaPage.js';
 import { DisponibilidadeRevisionProvider } from '../contexts/DisponibilidadeRevisionProvider.jsx';
 import { AvisosProvider } from '../contexts/AvisosProvider.jsx';
 import { ConfirmacaoPublicaPage } from './agenda/ConfirmacaoPublicaPage';
-import { AnamnesePage } from '../pages/AnamnesePublica/AnamnesePage';
-import { PublicSignatureFlow } from '../pages/PublicSignature/PublicSignatureFlow.jsx';
 import { TermoBloqueioModal } from './termos/TermoBloqueioModal.jsx';
 import { abortarEncerrarPorTermos, bloqueioExecucaoTermos, catalogoIdsDoAtendimento, consentimentosAguardandoExecucao, faltantesDoItem, idsFilaExigida, parseTermosBloqueioError, pfIdNestaSessaoParaCatalogo, sessaoComPfDoCatalogo, titulosFaltantes } from '../utils/termoResolucao.js';
-import { ProcedureCameraWidget } from './canvas';
 import { criarItemProcedimentoSessao, criarLoteProcedimentosSessao } from '../utils/procedimentoSessaoFactory.js';
-
 // Componentes da Jornada (paciente na aba Pacientes; etapas 1–5)
 import {
   Step2Anamnese,
@@ -141,8 +142,6 @@ import {
   orientacoesTemplateSignature,
 } from '../utils/orientacoesJourney.js';
 import { montarEntradaFotoPersistida } from './consulta/entradaFotoPersistida.js';
-
-// Utilitarios
 import { getPatientInitials } from './utils';
 import { toDateKey } from '../utils/agendaDateUtils';
 import { TIPO_ATENDIMENTO_CONSULTA } from '../utils/agendaTipoProcedimento.js';
@@ -183,65 +182,13 @@ import { AtalhoConsulta } from './layout/AtalhoConsulta.jsx';
 import SessionTimeoutWarningModal from './session/SessionTimeoutWarningModal';
 import PresencaConsultaModal from './consulta/PresencaConsultaModal';
 
-function toLocalISODate(d = new Date()) {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function normalizeTermosList(raw) {
-  if (Array.isArray(raw)) return raw;
-  if (raw && Array.isArray(raw.content)) return raw.content;
-  return [];
-}
-
-function isTermoAtivoRow(row) {
-  if (!row || typeof row !== 'object') return false;
-  if (row.ativo === false || row.active === false) return false;
-  if (row.ativo === true || row.active === true) return true;
-  const s = String(row.status || '').toUpperCase();
-  if (s === 'INATIVO' || s === 'INACTIVE') return false;
-  return true;
-}
-
-/** Mapeamento legado initialStep → consultaModule (compat. agenda / call sites antigos). */
-const LEGACY_STEP_TO_MODULE = { 1: 'anamnese', 2: 'avaliacao', 3: 'termos', 4: 'procedimento' };
-const UUID_REGEX_PROC = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function revokeBlobUrlIfAny(url) {
-  if (url == null || typeof url !== 'string') return;
-  if (!url.startsWith('blob:')) return;
-  setTimeout(() => {
-    try {
-      URL.revokeObjectURL(url);
-    } catch {
-      // ignore
-    }
-  }, 1000);
-}
-
 function AppRefactoredInner({ onCanalAvisos }) {
   const { roleUserId, setRoleUserId, setOrgId, orgId, setRoleNome, roleNome, contextStatus, recarregarContextoOrg, clearOrgSession } = useOrg();
-  const {
-    isAdmin: _isAdmin,
-    isProfissional: _isProfissional,
-    isRecepcionista,
-    isAtLeast: _isAtLeast,
-    canSeeConfig,
-    canSeeConfigAnamnese,
-    canSeeConfigProcedimentos,
-    canSeeConfigTermos,
-    canSeeConfigPerfil: _canSeeConfigPerfil,
-    canSeeMeuPerfil,
-    canSeeConfigClinica,
-    canSeeConfigAgenda,
-    canSeeConfigEquipe,
-    canSeeConfigAuditoria,
-    canDeleteAgenda,
-    canSeePacientes,
-    canStartAtendimento,
-  } = usePapel();
+  const papelDoUsuario = usePapel();
+  const { canSeePacientes, canStartAtendimento, canDeleteAgenda, isRecepcionista } = papelDoUsuario;
+  const { canSeeConfig, canSeeMeuPerfil } = papelDoUsuario;
+  const { canSeeConfigEquipe, canSeeConfigAuditoria, canSeeConfigClinica, canSeeConfigAgenda } = papelDoUsuario;
+  const { canSeeConfigAnamnese, canSeeConfigProcedimentos, canSeeConfigTermos } = papelDoUsuario;
   const { ativa: previaAtiva } = usePreviaAcesso();
   const toast = useToast();
   // ============ ESTADO GLOBAL ============
@@ -344,12 +291,10 @@ function AppRefactoredInner({ onCanalAvisos }) {
         }
         const list = Array.isArray(orgJson) ? orgJson : orgJson?.content ?? orgJson?.organizacoes ?? orgJson?.data ?? [];
         const arr = Array.isArray(list) ? list : [];
-        const persistedId = localStorage.getItem('procedi_org_id');
-        const selected = arr.length === 1 ? arr[0] : arr.find((item) =>
-          String(item?.id ?? item?.organizacaoSaudeId) === persistedId);
-        if (selected) {
-          const id = selected?.id ?? selected?.organizacaoSaudeId;
-          if (id) setOrgId(String(id), selected?.slug || '');
+        const guardada = localStorage.getItem('procedi_org_id');
+        const alvo = arr.length === 1 ? arr[0] : arr.find((o) => String(o?.id) === String(guardada));
+        if (alvo) {
+          if (alvo.id != null) setOrgId(String(alvo.id), alvo.slug);
           setPostLoginGate('ready');
           return;
         }
@@ -373,7 +318,6 @@ function AppRefactoredInner({ onCanalAvisos }) {
   // Permissões e fuso são por clínica; nunca reaproveitar o /me de outra organização.
   useContextoOrgMe({ authReady: authState.authReady, isLoggedIn: authState.isLoggedIn });
   const { fuso: fusoClinica, pronto: fusoPronto } = useFusoClinica();
-
   const patientState = usePatientState({ authEnabled: authSessionReady });
   const journeyState = useJourneyState();
   const mapaAplicacaoState = useMapaAplicacaoState();
@@ -564,42 +508,16 @@ function AppRefactoredInner({ onCanalAvisos }) {
 
   // ============ Estados destructurados para facilitar leitura ============
   const { authReady, isLoggedIn, authUser } = authState;
-  const { currentStep, setCurrentStep, isFinishing, setIsFinishing, journeyId } = journeyState;
-  const {
-    patients,
-    setPatients,
-    selectedPatientCpf,
-    setSelectedPatientCpf,
-    patientSearchQuery,
-    setPatientSearchQuery,
-    refreshPatients: fetchPatientsCatalog,
-    mergePatientById,
-    patientListItems,
-    patientListPage,
-    setPatientListPage,
-    patientListLoading,
-    patientListMeta,
-    patientListSortBy,
-    setPatientListSortBy,
-    bumpPatientList,
-    patientListBump,
-    statusPlanoFilter,
-    setStatusPlanoFilter,
-    anamneseDesatualizadaFilter,
-    setAnamneseDesatualizadaFilter,
-    semAgendamentoFuturoFilter,
-    setSemAgendamentoFuturoFilter,
-    ehNovoFilter,
-    setEhNovoFilter,
-    ehAniversarianteFilter,
-    setEhAniversarianteFilter,
-    patientQuickFilter,
-    setPatientQuickFilter,
-    captureProfileNavSnapshot,
-    navigateProfilePatient,
-    profileNav,
-    clearProfileNavSnapshot,
-  } = patientState;
+  const { currentStep, setCurrentStep, journeyId, isFinishing, setIsFinishing } = journeyState;
+  const { patients, setPatients, selectedPatientCpf, setSelectedPatientCpf } = patientState;
+  const { patientSearchQuery, setPatientSearchQuery, refreshPatients: fetchPatientsCatalog, mergePatientById } = patientState;
+  const { patientListItems, patientListPage, setPatientListPage, patientListLoading, patientListMeta } = patientState;
+  const { patientListSortBy, setPatientListSortBy, bumpPatientList, patientListBump } = patientState;
+  const { statusPlanoFilter, setStatusPlanoFilter, semAgendamentoFuturoFilter, setSemAgendamentoFuturoFilter } = patientState;
+  const { anamneseDesatualizadaFilter, setAnamneseDesatualizadaFilter } = patientState;
+  const { ehNovoFilter, setEhNovoFilter, ehAniversarianteFilter, setEhAniversarianteFilter } = patientState;
+  const { patientQuickFilter, setPatientQuickFilter } = patientState;
+  const { captureProfileNavSnapshot, navigateProfilePatient, profileNav, clearProfileNavSnapshot } = patientState;
   const patientView = rota.patientView ?? 'list';
   const patientDetailTab = rota.patientDetailTab ?? 'planos';
   const { paciente: pacienteDaRota, naoEncontrado: pacienteNaoEncontrado, carregando: pacienteCarregando } = usePacientePorId(rota.pacienteId, patients);
@@ -608,7 +526,6 @@ function AppRefactoredInner({ onCanalAvisos }) {
     // Paciente vindo da API (fora da página carregada): entra em `patients` para a PatientsView achá-lo.
     if (pacienteDaRota?.id != null) setPatients((prev) => (prev.some((x) => String(x?.id) === String(pacienteDaRota.id)) ? prev : [...prev, pacienteDaRota]));
   }, [pacienteDaRota, selectedPatientCpf, setSelectedPatientCpf, setPatients]);
-
   const kpiState = usePatientsKpi({ authEnabled: authSessionReady, bump: patientListBump });
 
   const onAgendaPatientSyncRef = React.useRef(() => { });
@@ -991,7 +908,6 @@ function AppRefactoredInner({ onCanalAvisos }) {
   }, [fetchPatientsCatalog, bumpPatientList]);
 
   onAgendaPatientSyncRef.current = refreshPatientsAndPagedList;
-
   const pacienteAtual = React.useMemo(() => {
     const sCpf = String(selectedPatientCpf || '').trim();
     if (!sCpf) {
@@ -2238,8 +2154,6 @@ function AppRefactoredInner({ onCanalAvisos }) {
     [journeyState, openEvaluationPhotoAnnotationFromSummary]
   );
 
-
-
   // ── Guard de alterações não salvas no Horário de Atendimento ───────────────
   const [isDirtyHorarios, setIsDirtyHorarios] = React.useState(false);
   const [isDirtyFicha, setIsDirtyFicha] = React.useState(false);
@@ -2278,7 +2192,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
   }, [navigate, location.pathname]);
 
   const onOpenClinicaSettings = React.useCallback(() => {
-    if (!canSeeConfig) return;
+      if (!canSeeConfig) return;
     navigate(caminhos.configuracoes('clinica'));
   }, [canSeeConfig, navigate]);
 
@@ -2333,7 +2247,6 @@ function AppRefactoredInner({ onCanalAvisos }) {
             telefone: String(p?.telefone ?? p?.celular ?? '').trim(),
           });
         }
-
       } catch {
         /* ignore */
       }
@@ -3019,7 +2932,6 @@ function AppRefactoredInner({ onCanalAvisos }) {
     const fromSlot = options?.fromAgendaSlot === true;
     const dataRaw = options?.data;
     const horaRaw = options?.horaInicio;
-
     // C1: o lote só é aplicado depois que o servidor aceitar o abrir (handleStartAttendance).
     let loteDaAgenda = [];
     if (Array.isArray(options?.lote) && options.lote.length > 0) {
@@ -3035,7 +2947,6 @@ function AppRefactoredInner({ onCanalAvisos }) {
       loteDaAgenda = criarLoteProcedimentosSessao(loteDasLinhas([options]));
     }
     const opt = { ...(options || {}), loteDaAgenda };
-
     const proceedDirect = () => {
       handleStartAttendance(patient, opt);
     };
@@ -3132,7 +3043,6 @@ function AppRefactoredInner({ onCanalAvisos }) {
       if (patientNavigationScope.current === orgId && patientNavigationRequest.current === request) toast.error(getApiErrorToastMessage(error, 'Não foi possível abrir o histórico do paciente.'));
     }
   }, [canSeePacientes, patients, patientListItems, orgId, fusoClinica, setPatients, captureProfileNavSnapshot, setSelectedPatientCpf, navigate, toast]);
-
   const handleGlobalPatientSelect = React.useCallback(
     (patient) => {
       const cpf = String(patient?.cpf || '').trim();
@@ -3272,7 +3182,6 @@ function AppRefactoredInner({ onCanalAvisos }) {
   const upsertPatientLocal = ({ ensureSelected = false } = {}) => {
     const selectedTrim = String(selectedPatientCpf || '').trim();
     if (!selectedTrim && !pacienteAtual) return;
-
     const existingPatient =
       pacienteAtual ||
       patients.find((p) => String(p?.cpf || '').trim() === selectedTrim);
@@ -3323,7 +3232,6 @@ function AppRefactoredInner({ onCanalAvisos }) {
     }
     if (!(await aguardarFilaDaAvaliacao())) return false;
     upsertPatientLocal({ ensureSelected: true });
-
     if (anamneseRef.current?.isPerfilDirty?.()) {
       if (!roleUserId) {
         toast.error('Selecione o profissional responsável antes de salvar o perfil clínico.');
@@ -3499,7 +3407,6 @@ function AppRefactoredInner({ onCanalAvisos }) {
           /* rede: o gate do backend ainda bloqueia iniciar */
         }
       }
-
       journeyState.setTermoAssinado(true);
       journeyState.setStep4Errors({});
       upsertPatientLocal({ ensureSelected: true });
@@ -4591,7 +4498,6 @@ function AppRefactoredInner({ onCanalAvisos }) {
         }
         const curSig = orientacoesTemplateSignature(orientacoesPayload);
         if (orientacoesPayload.length === 0 || (tplSig !== '' && tplSig === curSig)) continue;
-
         const saveTpl = await askFinishJourneyConfirm({
           title: 'Salvar como padrão?',
           message: `Salvar estas orientações como padrão para "${snapshotNome}"?`,
@@ -4710,7 +4616,6 @@ function AppRefactoredInner({ onCanalAvisos }) {
         }
         throw e;
       }
-
       const procedimentos = Array.isArray(resultado?.procedimentos) ? resultado.procedimentos : [];
       // F1: o servidor decide por item; o que ficou sem registro (sem termo assinado) é avisado, nunca silencioso.
       const itensSemRegistro = Array.isArray(resultado?.itensSemRegistro) ? resultado.itensSemRegistro : [];
@@ -5157,7 +5062,6 @@ function AppRefactoredInner({ onCanalAvisos }) {
 
   return (
     <div className="flex min-h-dvh md:h-screen flex-col md:flex-row font-sans overflow-x-hidden bg-app-canvas text-app-ink md:overflow-hidden">
-
       {/* Guard de alterações não salvas no Horário de Atendimento */}
       <UnsavedChangesModal
         isOpen={bloqueio.state === 'blocked'}
@@ -5240,7 +5144,6 @@ function AppRefactoredInner({ onCanalAvisos }) {
             ) : null}
           </header>
         )}
-
         {/* @deprecated — substituído por isConsultaView + consultaModule. Remover na v2 após confirmar que nenhum call site usa 'jornada'. */}
         {isJornadaView ? (
           <>
@@ -5498,7 +5401,6 @@ function AppRefactoredInner({ onCanalAvisos }) {
                   </div>
                 </div>
               </div>
-
               {photoAnnotationScope != null &&
                 photoAnnotationIndex != null &&
                 (photoAnnotationScope === 'procedure'

@@ -1,8 +1,8 @@
 // ⚠️ APOSENTADO — substituído por PerguntasCategoriasPanel.jsx. Não usar/importar. Remover após validação em produção.
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
-  Plus, HelpCircle, Loader2, ChevronDown, ChevronUp,
-  X, ListChecks, Pencil, Trash2, GripVertical, Check, AlertTriangle,
+  Plus, HelpCircle, Loader2, ChevronUp,
+  X, Check, GripVertical, ListChecks, Pencil, Trash2, AlertTriangle,
 } from 'lucide-react';
 import {
   DndContext,
@@ -22,48 +22,91 @@ import { anamneseApi, dimensoesApi, getApiErrorDetail } from '../../services/api
 
 const TIPOS_COM_ALTERNATIVAS = ['escolha_unica', 'multipla_escolha'];
 const DESCRICAO_MAX_CHARS = 300;
+const AVISO_DUPLICADA = 'Essa alternativa já existe.';
+const ERRO_DUPLICADAS_AO_SALVAR = 'Remova alternativas duplicadas antes de salvar.';
+const ANIMACAO_SHAKE = 'animate-[shake_0.4s_ease-in-out]';
+const MS_ABALO = 400;
+const MS_AVISO = 3000;
 
-// ── Duplicate detection helper ────────────────────────────────────────────────
+// Chave de comparação de alternativas: sem espaços nas pontas e sem diferença de caixa.
+const chaveAlt = (texto) => (texto || '').trim().toLowerCase();
 
-function hasDuplicateAlt(text, existingAlts) {
-  const norm = (text || '').trim().toLowerCase();
-  if (!norm) return { isDuplicate: false, duplicateId: null };
-  for (const alt of existingAlts) {
-    const altNorm = (alt.alternativa || '').trim().toLowerCase();
-    if (altNorm === norm) return { isDuplicate: true, duplicateId: alt.id ?? null };
-  }
-  return { isDuplicate: false, duplicateId: null };
+// Conjunto das chaves que aparecem mais de uma vez na lista.
+function chavesRepetidas(lista) {
+  const vistas = new Set();
+  const repetidas = new Set();
+  lista.forEach((a) => {
+    const k = chaveAlt(a.alternativa);
+    if (vistas.has(k)) repetidas.add(k);
+    vistas.add(k);
+  });
+  return repetidas;
 }
 
-function findDuplicateIndices(alts) {
-  const seen = new Map();
-  const dupes = new Set();
-  alts.forEach((a, i) => {
-    const norm = (a.alternativa || '').trim().toLowerCase();
-    if (!norm) return;
-    if (seen.has(norm)) {
-      dupes.add(seen.get(norm));
-      dupes.add(i);
-    } else {
-      seen.set(norm, i);
-    }
-  });
-  return dupes;
+// Controla o aviso de "já existe" (some em 3 s) e qual item balança (some em 0,4 s).
+function useAvisoDuplicada() {
+  const [aviso, setAviso] = useState(false);
+  const [abalo, setAbalo] = useState(null);
+  const timers = useRef({ aviso: null, abalo: null });
+
+  useEffect(() => () => {
+    clearTimeout(timers.current.aviso);
+    clearTimeout(timers.current.abalo);
+  }, []);
+
+  const disparar = (alvo) => {
+    clearTimeout(timers.current.aviso);
+    clearTimeout(timers.current.abalo);
+    setAviso(true);
+    setAbalo(alvo);
+    timers.current.aviso = setTimeout(() => setAviso(false), MS_AVISO);
+    timers.current.abalo = setTimeout(() => setAbalo(null), MS_ABALO);
+  };
+
+  const limparAviso = () => {
+    clearTimeout(timers.current.aviso);
+    setAviso(false);
+  };
+
+  return { aviso, abalo, disparar, limparAviso };
+}
+
+function classeCampoNovaAlt(fundo, comAviso) {
+  const borda = comAviso
+    ? 'border-red-400 focus:border-red-500'
+    : 'border-[#a855f7]/20 focus:border-[#a855f7]';
+  return `flex-1 px-3 py-2 ${fundo} border-[2px] rounded-lg text-[13px] font-medium focus:outline-none ${borda}`;
+}
+
+function AvisoDuplicada() {
+  return (
+    <p className="text-[12px] font-bold text-red-600 flex items-center gap-1.5 ml-1">
+      <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+      {AVISO_DUPLICADA}
+    </p>
+  );
+}
+
+function IconeDuplicada({ strokeWidth }) {
+  return (
+    <span title="Alternativa duplicada" className="flex-shrink-0 text-red-500">
+      <AlertTriangle className="w-3.5 h-3.5" strokeWidth={strokeWidth} />
+    </span>
+  );
 }
 
 // ── Sortable alternative row (used in edit modal) ─────────────────────────────
 
-function SortableAlt({ alt, onRemove, isDuplicate, isShaking }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: alt.id });
+function SortableAltRow({ item, isDuplicate, balancando, onRemove }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });
   const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 };
+  const aparencia = isDuplicate ? 'border-red-400 bg-red-50' : 'border-[#a855f7]/15';
 
   return (
     <div
       ref={setNodeRef}
       style={style}
-      className={`flex items-center gap-2 bg-white border-[2px] rounded-lg px-3 py-2 transition-colors ${
-        isDuplicate ? 'border-red-400 bg-red-50' : 'border-[#a855f7]/15'
-      } ${isShaking ? 'animate-[shake_0.4s_ease-in-out]' : ''}`}
+      className={`flex items-center gap-2 bg-white border-[2px] rounded-lg px-3 py-2 transition-colors ${aparencia} ${balancando ? ANIMACAO_SHAKE : ''}`.trimEnd()}
     >
       <button
         type="button"
@@ -74,18 +117,14 @@ function SortableAlt({ alt, onRemove, isDuplicate, isShaking }) {
         <GripVertical className="w-4 h-4" />
       </button>
       <span className="w-5 h-5 rounded-full bg-[#a855f7]/10 text-[#a855f7] text-[11px] font-bold flex items-center justify-center flex-shrink-0">
-        {alt.ordem}
+        {item.ordem}
       </span>
-      <span className="flex-1 text-[13px] font-medium text-[#0f172a]">{alt.alternativa}</span>
-      {isDuplicate ? (
-        <span title="Alternativa duplicada" className={['flex-shrink-0', 'text-red-500'].join(' ')}>
-          <AlertTriangle className="w-3.5 h-3.5" strokeWidth={2.5} />
-        </span>
-      ) : null}
+      <span className="flex-1 text-[13px] font-medium text-[#0f172a]">{item.alternativa}</span>
+      {isDuplicate && <IconeDuplicada strokeWidth={2.5} />}
       {onRemove && (
         <button
           type="button"
-          onClick={() => onRemove(alt.id)}
+          onClick={() => onRemove(item.id)}
           className="w-6 h-6 rounded-md hover:bg-red-50 text-red-400 hover:text-red-600 flex items-center justify-center flex-shrink-0"
         >
           <X className="w-3.5 h-3.5" strokeWidth={2.5} />
@@ -121,6 +160,44 @@ function SortableAltCard({ alt }) {
   );
 }
 
+// Pré-visualização dos tipos sem alternativas (texto, booleano, número).
+function PreviewTipo({ tipo, comMargem }) {
+  const topo = comMargem ? 'mt-3 ' : '';
+  const campoDesabilitado = 'bg-slate-50 border-[2px] border-dashed border-slate-300 rounded-lg text-[12px] text-slate-400 cursor-not-allowed';
+  if (tipo === 'texto') {
+    return (
+      <div className={`${topo}pl-3 border-l-[3px] border-blue-200`}>
+        <p className="text-[10px] font-bold text-blue-400 uppercase tracking-wide mb-1">Pré-visualização</p>
+        <input disabled placeholder="Resposta do paciente" className={`w-full px-3 py-2 ${campoDesabilitado}`} />
+      </div>
+    );
+  }
+  if (tipo === 'booleano') {
+    return (
+      <div className={`${topo}pl-3 border-l-[3px] border-emerald-200`}>
+        <p className="text-[10px] font-bold text-emerald-500 uppercase tracking-wide mb-1.5">Pré-visualização</p>
+        <div className="flex gap-2">
+          <span className="px-4 py-1.5 rounded-lg border-[2px] border-emerald-300 bg-emerald-50 text-emerald-700 text-[12px] font-bold select-none">
+            Sim
+          </span>
+          <span className="px-4 py-1.5 rounded-lg border-[2px] border-slate-200 bg-slate-50 text-slate-500 text-[12px] font-bold select-none">
+            Não
+          </span>
+        </div>
+      </div>
+    );
+  }
+  if (tipo === 'numero') {
+    return (
+      <div className={`${topo}pl-3 border-l-[3px] border-cyan-200`}>
+        <p className="text-[10px] font-bold text-cyan-500 uppercase tracking-wide mb-1">Pré-visualização</p>
+        <input type="number" disabled placeholder="Resposta do paciente" className={`w-32 px-3 py-2 ${campoDesabilitado}`} />
+      </div>
+    );
+  }
+  return null;
+}
+
 // ── Resolve tipoRespostaId from various API shapes ────────────────────────────
 
 function resolveTipoRespostaId(pergunta, tiposResposta) {
@@ -134,11 +211,14 @@ function resolveTipoRespostaId(pergunta, tiposResposta) {
   return '';
 }
 
+const CLASSE_SELECT_MODAL =
+  'w-full px-4 py-3 bg-[#f8fbfb] border border-app-border rounded-xl text-[14px] font-medium focus:ring-4 outline-none focus:ring-[#00a88e]/20 focus:border-[#00a88e] appearance-none';
+
 // ── Edit Modal ────────────────────────────────────────────────────────────────
 
 export function EditModal({ pergunta, categorias, tiposResposta, tipoLabel, onClose, onSaved }) {
   const [categoriaId, setCategoriaId] = useState(String(pergunta.categoriaId || ''));
-  const [tipoRespostaId, setTipoRespostaId] = useState(() => resolveTipoRespostaId(pergunta, tiposResposta));
+  const [tipoRespostaId] = useState(() => resolveTipoRespostaId(pergunta, tiposResposta));
   const [descricao, setDescricao] = useState(pergunta.descricao || '');
   const [alternativas, setAlternativas] = useState(
     Array.isArray(pergunta.alternativas)
@@ -149,8 +229,7 @@ export function EditModal({ pergunta, categorias, tiposResposta, tipoLabel, onCl
   const [prioridade, setPrioridade] = useState(() => pergunta.prioridade ?? 'NORMAL');
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
-  const [dupWarning, setDupWarning] = useState('');
-  const [shakingAltId, setShakingAltId] = useState(null);
+  const dup = useAvisoDuplicada();
 
   const tipoStrOriginal = pergunta.tipoResposta || pergunta.tipo_resposta || '';
 
@@ -159,39 +238,29 @@ export function EditModal({ pergunta, categorias, tiposResposta, tipoLabel, onCl
     return t?.tipo || '';
   }, [tiposResposta, tipoRespostaId]);
 
-  const mostrarAlternativas =
-    TIPOS_COM_ALTERNATIVAS.includes(tipoSelecionado) ||
-    TIPOS_COM_ALTERNATIVAS.includes(tipoStrOriginal) ||
-    alternativas.length > 0;
-
-  // Always lock the tipo select in edit mode — changing type after creation causes conflicts with existing answers
-  const tipoTravado = true;
+  const tipoEhEscolha =
+    TIPOS_COM_ALTERNATIVAS.includes(tipoSelecionado) || TIPOS_COM_ALTERNATIVAS.includes(tipoStrOriginal);
+  const mostrarAlternativas = tipoEhEscolha || alternativas.length > 0;
+  const repetidas = useMemo(() => chavesRepetidas(alternativas), [alternativas]);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
-  const handleDragEnd = ({ active, over }) => {
+  const aoSoltarAlt = ({ active, over }) => {
     if (!over || active.id === over.id) return;
-    const oldIdx = alternativas.findIndex((a) => a.id === active.id);
-    const newIdx = alternativas.findIndex((a) => a.id === over.id);
-    const reordered = arrayMove(alternativas, oldIdx, newIdx).map((a, i) => ({ ...a, ordem: i + 1 }));
-    setAlternativas(reordered);
+    const de = alternativas.findIndex((a) => a.id === active.id);
+    const para = alternativas.findIndex((a) => a.id === over.id);
+    setAlternativas(arrayMove(alternativas, de, para).map((a, i) => ({ ...a, ordem: i + 1 })));
   };
 
-  const handleAdicionarAlt = () => {
+  const adicionarAlt = () => {
     const texto = novaAlt.trim();
     if (!texto) return;
-    const { isDuplicate, duplicateId } = hasDuplicateAlt(texto, alternativas);
-    if (isDuplicate) {
-      const aviso = 'Essa alternativa já existe.';
-      setDupWarning(aviso);
-      if (duplicateId != null) {
-        setShakingAltId(duplicateId);
-        setTimeout(() => setShakingAltId(null), 450);
-      }
-      setTimeout(() => setDupWarning(''), 3000);
+    const existente = alternativas.find((a) => chaveAlt(a.alternativa) === chaveAlt(texto));
+    if (existente) {
+      dup.disparar(existente.id);
       return;
     }
-    setDupWarning('');
+    dup.limparAviso();
     setAlternativas((prev) => [
       ...prev,
       { id: `new-${Date.now()}`, alternativa: texto, ordem: prev.length + 1 },
@@ -199,29 +268,26 @@ export function EditModal({ pergunta, categorias, tiposResposta, tipoLabel, onCl
     setNovaAlt('');
   };
 
-  const handleRemoverAlt = (id) => {
+  const removerAlt = (id) => {
     setAlternativas((prev) => prev.filter((a) => a.id !== id).map((a, i) => ({ ...a, ordem: i + 1 })));
   };
 
-  const handleSalvar = async (e) => {
+  const salvar = async (e) => {
     e.preventDefault();
     if (!categoriaId || !tipoRespostaId || !descricao.trim()) {
       setErro('Preencha categoria, tipo de resposta e descrição.');
       return;
     }
-    const tipoEhEscolha =
-      TIPOS_COM_ALTERNATIVAS.includes(tipoSelecionado) || TIPOS_COM_ALTERNATIVAS.includes(tipoStrOriginal);
     if (mostrarAlternativas && tipoEhEscolha && alternativas.length < 2) {
       setErro('Adicione pelo menos 2 alternativas para perguntas de escolha.');
       return;
     }
     if (mostrarAlternativas && alternativas.length > 0) {
-      const textosNorm = alternativas.map((a) => (a.alternativa || '').trim().toLowerCase());
-      if (textosNorm.some((t) => !t)) {
+      if (alternativas.some((a) => !chaveAlt(a.alternativa))) {
         setErro('Remova alternativas em branco ou preencha o texto.');
         return;
       }
-      if (new Set(textosNorm).size !== textosNorm.length) {
+      if (repetidas.size > 0) {
         setErro('Não use textos duplicados nas alternativas.');
         return;
       }
@@ -238,15 +304,13 @@ export function EditModal({ pergunta, categorias, tiposResposta, tipoLabel, onCl
       if (mostrarAlternativas) {
         body.alternativas = alternativas.map((a, i) => {
           const row = { alternativa: (a.alternativa || '').trim(), ordem: i };
-          const sid = a.id != null ? String(a.id) : '';
-          if (sid && !sid.startsWith('new-')) {
-            row.id = sid;
-          }
+          const idTexto = a.id != null ? String(a.id) : '';
+          if (idTexto && !idTexto.startsWith('new-')) row.id = idTexto;
           return row;
         });
       }
-      const updated = await anamneseApi.updateHabito(pergunta.id, body);
-      onSaved(updated);
+      const atualizada = await anamneseApi.updateHabito(pergunta.id, body);
+      onSaved(atualizada);
     } catch (err) {
       if (err.status === 404) {
         onClose();
@@ -269,7 +333,7 @@ export function EditModal({ pergunta, categorias, tiposResposta, tipoLabel, onCl
           </button>
         </div>
 
-        <form onSubmit={handleSalvar} className="flex flex-col flex-1 min-h-0 overflow-y-auto p-6 space-y-4">
+        <form onSubmit={salvar} className="flex flex-col flex-1 min-h-0 overflow-y-auto p-6 space-y-4">
           {erro && (
             <div className="bg-red-50 text-red-600 border border-red-200 rounded-xl p-3 text-[13px] font-bold">{erro}</div>
           )}
@@ -277,11 +341,7 @@ export function EditModal({ pergunta, categorias, tiposResposta, tipoLabel, onCl
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className="text-[13px] font-bold text-[#00a88e] ml-1">Categoria *</label>
-              <select
-                value={categoriaId}
-                onChange={(e) => setCategoriaId(e.target.value)}
-                className="w-full px-4 py-3 bg-[#f8fbfb] border border-app-border rounded-xl text-[14px] font-medium focus:ring-4 outline-none focus:ring-[#00a88e]/20 focus:border-[#00a88e] appearance-none"
-              >
+              <select value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)} className={CLASSE_SELECT_MODAL}>
                 <option value="">Selecione...</option>
                 {categorias.map((c) => (
                   <option key={c.id} value={c.id}>{c.nome}</option>
@@ -291,33 +351,16 @@ export function EditModal({ pergunta, categorias, tiposResposta, tipoLabel, onCl
 
             <div className="space-y-1.5">
               <label className="text-[13px] font-bold text-[#00a88e] ml-1">Tipo de Resposta *</label>
-              {tipoTravado ? (
-                <div className="w-full px-4 py-3 bg-[#f1f5f9] border border-app-border rounded-xl text-[14px] font-medium text-[#475569] flex items-center gap-2">
-                  <span>{tipoLabel(tipoStrOriginal || tipoSelecionado)}</span>
-                  <span className="text-[11px] text-[#94a3b8] font-normal ml-auto">(não editável)</span>
-                </div>
-              ) : (
-                <select
-                  value={tipoRespostaId}
-                  onChange={(e) => { setTipoRespostaId(e.target.value); }}
-                  className="w-full px-4 py-3 bg-[#f8fbfb] border border-app-border rounded-xl text-[14px] font-medium focus:ring-4 outline-none focus:ring-[#00a88e]/20 focus:border-[#00a88e] appearance-none"
-                >
-                  <option value="">Selecione...</option>
-                {tiposResposta.filter((t) => t.ativo !== false).map((t) => (
-                  <option key={t.tipo_resposta_id || t.id} value={t.tipo_resposta_id || t.id}>{tipoLabel(t.tipo)}</option>
-                ))}
-                </select>
-              )}
+              <div className="w-full px-4 py-3 bg-[#f1f5f9] border border-app-border rounded-xl text-[14px] font-medium text-[#475569] flex items-center gap-2">
+                <span>{tipoLabel(tipoStrOriginal || tipoSelecionado)}</span>
+                <span className="text-[11px] text-[#94a3b8] font-normal ml-auto">(não editável)</span>
+              </div>
             </div>
           </div>
 
           <div className="space-y-1.5">
             <label className="text-[13px] font-bold text-[#00a88e] ml-1">Prioridade</label>
-            <select
-              value={prioridade}
-              onChange={(e) => setPrioridade(e.target.value)}
-              className="w-full px-4 py-3 bg-[#f8fbfb] border border-app-border rounded-xl text-[14px] font-medium focus:ring-4 outline-none focus:ring-[#00a88e]/20 focus:border-[#00a88e] appearance-none"
-            >
+            <select value={prioridade} onChange={(e) => setPrioridade(e.target.value)} className={CLASSE_SELECT_MODAL}>
               <option value="NORMAL">Normal</option>
               <option value="ALERTA">⚠️ Alerta</option>
             </select>
@@ -339,52 +382,42 @@ export function EditModal({ pergunta, categorias, tiposResposta, tipoLabel, onCl
             />
           </div>
 
-          {mostrarAlternativas && (() => {
-            const editDupeIndices = findDuplicateIndices(alternativas);
-            return (
-              <div className="space-y-3 p-4 bg-[#f8fbfb] border border-fuchsia-200 rounded-xl">
-                <label className="text-[13px] font-bold text-[#a855f7] ml-1">Alternativas (arraste para reordenar)</label>
+          {mostrarAlternativas && (
+            <div className="space-y-3 p-4 bg-[#f8fbfb] border border-fuchsia-200 rounded-xl">
+              <label className="text-[13px] font-bold text-[#a855f7] ml-1">Alternativas (arraste para reordenar)</label>
 
-                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                  <SortableContext items={alternativas.map((a) => a.id)} strategy={verticalListSortingStrategy}>
-                    <div className="space-y-1.5">
-                      {alternativas.map((alt, idx) => (
-                        <SortableAlt
-                          key={alt.id}
-                          alt={alt}
-                          onRemove={handleRemoverAlt}
-                          isDuplicate={editDupeIndices.has(idx)}
-                          isShaking={shakingAltId === alt.id}
-                        />
-                      ))}
-                    </div>
-                  </SortableContext>
-                </DndContext>
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={aoSoltarAlt}>
+                <SortableContext items={alternativas.map((a) => a.id)} strategy={verticalListSortingStrategy}>
+                  <div className="space-y-1.5">
+                    {alternativas.map((alt) => (
+                      <SortableAltRow
+                        key={alt.id}
+                        item={alt}
+                        isDuplicate={repetidas.has(chaveAlt(alt.alternativa))}
+                        balancando={dup.abalo === alt.id}
+                        onRemove={removerAlt}
+                      />
+                    ))}
+                  </div>
+                </SortableContext>
+              </DndContext>
 
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={novaAlt}
-                    onChange={(e) => { setNovaAlt(e.target.value); setDupWarning(''); }}
-                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAdicionarAlt(); } }}
-                    placeholder="Nova alternativa..."
-                    className={`flex-1 px-3 py-2 bg-white border-[2px] rounded-lg text-[13px] font-medium focus:outline-none ${
-                      dupWarning ? 'border-red-400 focus:border-red-500' : 'border-[#a855f7]/20 focus:border-[#a855f7]'
-                    }`}
-                  />
-                  <button type="button" onClick={handleAdicionarAlt} className="px-3 py-2 rounded-lg bg-[#a855f7] text-white text-[12px] font-bold">
-                    <Plus className="w-4 h-4" />
-                  </button>
-                </div>
-                {dupWarning && (
-                  <p className="text-[12px] font-bold text-red-600 flex items-center gap-1.5 ml-1">
-                    <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
-                    {dupWarning}
-                  </p>
-                )}
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={novaAlt}
+                  onChange={(e) => { setNovaAlt(e.target.value); dup.limparAviso(); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); adicionarAlt(); } }}
+                  placeholder="Nova alternativa..."
+                  className={classeCampoNovaAlt('bg-white', dup.aviso)}
+                />
+                <button type="button" onClick={adicionarAlt} className="px-3 py-2 rounded-lg bg-[#a855f7] text-white text-[12px] font-bold">
+                  <Plus className="w-4 h-4" />
+                </button>
               </div>
-            );
-          })()}
+              {dup.aviso && <AvisoDuplicada />}
+            </div>
+          )}
 
           <div className="flex items-center gap-3 pt-2">
             <button
@@ -409,20 +442,27 @@ export function EditModal({ pergunta, categorias, tiposResposta, tipoLabel, onCl
   );
 }
 
-function getMissingCreateFieldLabels({ categoriaId, tipoRespostaId, descricao, lockedIdStr }) {
-  const labels = [];
-  const categoriaOk = Boolean(lockedIdStr) || Boolean(categoriaId && String(categoriaId).trim());
-  if (!categoriaOk) labels.push('Categoria');
-  if (!tipoRespostaId || !String(tipoRespostaId).trim()) labels.push('Tipo de resposta');
-  if (!descricao || !String(descricao).trim()) labels.push('Descrição');
-  return labels;
+function camposFaltando({ categoriaId, tipoRespostaId, descricao, lockedIdStr }) {
+  const faltam = [];
+  if (!lockedIdStr && !(categoriaId && String(categoriaId).trim())) faltam.push('Categoria');
+  if (!tipoRespostaId || !String(tipoRespostaId).trim()) faltam.push('Tipo de resposta');
+  if (!descricao || !String(descricao).trim()) faltam.push('Descrição');
+  return faltam;
 }
 
-function formatPreenchaMessage(labels) {
+function mensagemPreencha(labels) {
   if (!labels?.length) return '';
   if (labels.length === 1) return `Preencha: ${labels[0]}`;
   if (labels.length === 2) return `Preencha: ${labels[0]} e ${labels[1]}`;
   return `Preencha: ${labels.slice(0, -1).join(', ')} e ${labels[labels.length - 1]}`;
+}
+
+function classeCampoObrigatorio(base, destacar) {
+  return `${base} ${
+    destacar
+      ? 'border-2 border-red-500 focus:ring-4 focus:ring-red-200/40 focus:border-red-500'
+      : 'border border-app-border focus:ring-4 focus:ring-[#00a88e]/20 focus:border-[#00a88e]'
+  }`;
 }
 
 // ── Main component ─────────────────────────────────────────────────────────────
@@ -456,8 +496,7 @@ export function QuestionManager({
   const [erro, setErro] = useState('');
   const [showRequiredFieldHighlights, setShowRequiredFieldHighlights] = useState(false);
   const [validationBannerDismissed, setValidationBannerDismissed] = useState(false);
-  const [createDupWarning, setCreateDupWarning] = useState('');
-  const [createShakingIdx, setCreateShakingIdx] = useState(null);
+  const dup = useAvisoDuplicada();
 
   // edit
   const [editingPergunta, setEditingPergunta] = useState(null);
@@ -479,9 +518,10 @@ export function QuestionManager({
   }, [tiposResposta, tipoRespostaId]);
 
   const precisaAlternativas = TIPOS_COM_ALTERNATIVAS.includes(tipoSelecionado);
+  const repetidas = useMemo(() => chavesRepetidas(alternativas), [alternativas]);
 
   const missingCreateFieldLabels = useMemo(
-    () => getMissingCreateFieldLabels({ categoriaId, tipoRespostaId, descricao, lockedIdStr }),
+    () => camposFaltando({ categoriaId, tipoRespostaId, descricao, lockedIdStr }),
     [categoriaId, tipoRespostaId, descricao, lockedIdStr]
   );
 
@@ -535,16 +575,12 @@ export function QuestionManager({
   const handleAdicionarAlternativa = () => {
     const texto = novaAlternativa.trim();
     if (!texto) return;
-    const normTexto = texto.toLowerCase();
-    const existingIdx = alternativas.findIndex((a) => (a.alternativa || '').trim().toLowerCase() === normTexto);
-    if (existingIdx !== -1) {
-      setCreateDupWarning('Essa alternativa já existe.');
-      setCreateShakingIdx(existingIdx);
-      setTimeout(() => setCreateShakingIdx(null), 450);
-      setTimeout(() => setCreateDupWarning(''), 3000);
+    const posicao = alternativas.findIndex((a) => chaveAlt(a.alternativa) === chaveAlt(texto));
+    if (posicao >= 0) {
+      dup.disparar(posicao);
       return;
     }
-    setCreateDupWarning('');
+    dup.limparAviso();
     setAlternativas((prev) => [...prev, { alternativa: texto, ordem: prev.length + 1 }]);
     setNovaAlternativa('');
   };
@@ -567,8 +603,7 @@ export function QuestionManager({
 
   const handleCriar = async (e) => {
     e.preventDefault();
-    const missing = getMissingCreateFieldLabels({ categoriaId, tipoRespostaId, descricao, lockedIdStr });
-    if (missing.length > 0) {
+    if (camposFaltando({ categoriaId, tipoRespostaId, descricao, lockedIdStr }).length > 0) {
       setShowRequiredFieldHighlights(true);
       setValidationBannerDismissed(false);
       setErro('');
@@ -580,13 +615,9 @@ export function QuestionManager({
       setErro('Adicione pelo menos 2 alternativas para perguntas de escolha.');
       return;
     }
-    if (precisaAlternativas && alternativas.length > 0) {
-      const textosNorm = alternativas.map((a) => (a.alternativa || '').trim().toLowerCase());
-      const avisoDeDuplicada = 'Remova alternativas duplicadas antes de salvar.';
-      if (new Set(textosNorm).size !== textosNorm.length) {
-        setErro(avisoDeDuplicada);
-        return;
-      }
+    if (precisaAlternativas && repetidas.size > 0) {
+      setErro(ERRO_DUPLICADAS_AO_SALVAR);
+      return;
     }
     setErro('');
     setCriando(true);
@@ -694,6 +725,12 @@ export function QuestionManager({
   // All type badges use the same blue style
   const tipoBadgeColor = () => 'bg-blue-50 text-blue-700 border-blue-200';
 
+  const destacarCategoria = showRequiredFieldHighlights && !categoriaId;
+  const destacarTipo = showRequiredFieldHighlights && !tipoRespostaId;
+  const destacarDescricao = showRequiredFieldHighlights && !descricao.trim();
+  const nomeCategoriaTravada =
+    panelTitle || categorias.find((c) => String(c.id) === lockedIdStr)?.nome;
+
   return (
     <div className="space-y-6">
       {/* Edit modal */}
@@ -746,8 +783,8 @@ export function QuestionManager({
           {lockedIdStr ? (
             <>
               <span className="text-[13px] font-bold text-[#64748b] flex-shrink-0">Categoria:</span>
-              <span className="text-[13px] font-bold text-[#0f172a] truncate" title={panelTitle || categorias.find((c) => String(c.id) === lockedIdStr)?.nome}>
-                {panelTitle || categorias.find((c) => String(c.id) === lockedIdStr)?.nome || '…'}
+              <span className="text-[13px] font-bold text-[#0f172a] truncate" title={nomeCategoriaTravada}>
+                {nomeCategoriaTravada || '…'}
               </span>
             </>
           ) : (
@@ -792,7 +829,7 @@ export function QuestionManager({
 
           {showRequiredFieldHighlights && !validationBannerDismissed && missingCreateFieldLabels.length > 0 && (
             <div className="bg-red-50 text-red-600 border border-red-200 rounded-xl p-3 text-[13px] font-bold flex items-start gap-2">
-              <span className="flex-1 min-w-0">{formatPreenchaMessage(missingCreateFieldLabels)}</span>
+              <span className="flex-1 min-w-0">{mensagemPreencha(missingCreateFieldLabels)}</span>
               <button
                 type="button"
                 onClick={() => setValidationBannerDismissed(true)}
@@ -813,18 +850,14 @@ export function QuestionManager({
               <label className="text-[13px] font-bold text-[#00a88e] ml-1">Categoria *</label>
               {lockedIdStr ? (
                 <div className="w-full px-4 py-3 bg-[#f1f5f9] border border-app-border rounded-xl text-[14px] font-medium text-[#475569]">
-                  {panelTitle || categorias.find((c) => String(c.id) === lockedIdStr)?.nome || '—'}
+                  {nomeCategoriaTravada || '—'}
                 </div>
               ) : (
                 <select
                   value={categoriaId}
                   onChange={(e) => setCategoriaId(e.target.value)}
-                  aria-invalid={showRequiredFieldHighlights && !categoriaId}
-                  className={`w-full px-4 py-3 bg-white rounded-xl text-[14px] font-medium outline-none appearance-none ${
-                    showRequiredFieldHighlights && !categoriaId
-                      ? 'border-2 border-red-500 focus:ring-4 focus:ring-red-200/40 focus:border-red-500'
-                      : 'border border-app-border focus:ring-4 focus:ring-[#00a88e]/20 focus:border-[#00a88e]'
-                  }`}
+                  aria-invalid={destacarCategoria}
+                  className={classeCampoObrigatorio('w-full px-4 py-3 bg-white rounded-xl text-[14px] font-medium outline-none appearance-none', destacarCategoria)}
                 >
                   <option value="">Selecione...</option>
                   {categorias.map((c) => (
@@ -839,12 +872,8 @@ export function QuestionManager({
               <select
                 value={tipoRespostaId}
                 onChange={(e) => { setTipoRespostaId(e.target.value); setAlternativas([]); }}
-                aria-invalid={showRequiredFieldHighlights && !tipoRespostaId}
-                className={`w-full px-4 py-3 bg-white rounded-xl text-[14px] font-medium outline-none appearance-none ${
-                  showRequiredFieldHighlights && !tipoRespostaId
-                    ? 'border-2 border-red-500 focus:ring-4 focus:ring-red-200/40 focus:border-red-500'
-                    : 'border border-app-border focus:ring-4 focus:ring-[#00a88e]/20 focus:border-[#00a88e]'
-                }`}
+                aria-invalid={destacarTipo}
+                className={classeCampoObrigatorio('w-full px-4 py-3 bg-white rounded-xl text-[14px] font-medium outline-none appearance-none', destacarTipo)}
               >
                 <option value="">Selecione...</option>
                 {tiposResposta.filter((t) => t.ativo !== false).map((t) => (
@@ -879,101 +908,53 @@ export function QuestionManager({
               rows={2}
               maxLength={DESCRICAO_MAX_CHARS}
               placeholder="Ex: O paciente faz uso de medicamentos controlados?"
-              aria-invalid={showRequiredFieldHighlights && !descricao.trim()}
-              className={`w-full px-4 py-3 bg-white rounded-xl text-[14px] font-medium outline-none ${
-                showRequiredFieldHighlights && !descricao.trim()
-                  ? 'border-2 border-red-500 focus:ring-4 focus:ring-red-200/40 focus:border-red-500'
-                  : 'border border-app-border focus:ring-4 focus:ring-[#00a88e]/20 focus:border-[#00a88e]'
-              }`}
+              aria-invalid={destacarDescricao}
+              className={classeCampoObrigatorio('w-full px-4 py-3 bg-white rounded-xl text-[14px] font-medium outline-none', destacarDescricao)}
             />
           </div>
 
           {/* Preview in create form for non-choice types */}
-          {tipoSelecionado === 'texto' && (
-            <div className="pl-3 border-l-[3px] border-blue-200">
-              <p className="text-[10px] font-bold text-blue-400 uppercase tracking-wide mb-1">Pré-visualização</p>
-              <input
-                disabled
-                placeholder="Resposta do paciente"
-                className="w-full px-3 py-2 bg-slate-50 border-[2px] border-dashed border-slate-300 rounded-lg text-[12px] text-slate-400 cursor-not-allowed"
-              />
-            </div>
-          )}
-
-          {tipoSelecionado === 'booleano' && (
-            <div className="pl-3 border-l-[3px] border-emerald-200">
-              <p className="text-[10px] font-bold text-emerald-500 uppercase tracking-wide mb-1.5">Pré-visualização</p>
-              <div className="flex gap-2">
-                <span className="px-4 py-1.5 rounded-lg border-[2px] border-emerald-300 bg-emerald-50 text-emerald-700 text-[12px] font-bold select-none">
-                  Sim
-                </span>
-                <span className="px-4 py-1.5 rounded-lg border-[2px] border-slate-200 bg-slate-50 text-slate-500 text-[12px] font-bold select-none">
-                  Não
-                </span>
-              </div>
-            </div>
-          )}
-
-          {tipoSelecionado === 'numero' && (
-            <div className="pl-3 border-l-[3px] border-cyan-200">
-              <p className="text-[10px] font-bold text-cyan-500 uppercase tracking-wide mb-1">Pré-visualização</p>
-              <input
-                type="number"
-                disabled
-                placeholder="Resposta do paciente"
-                className="w-32 px-3 py-2 bg-slate-50 border-[2px] border-dashed border-slate-300 rounded-lg text-[12px] text-slate-400 cursor-not-allowed"
-              />
-            </div>
-          )}
+          <PreviewTipo tipo={tipoSelecionado} />
 
           {precisaAlternativas && (
             <div className="space-y-3 p-4 bg-white border border-fuchsia-200 rounded-xl">
               <label className="text-[13px] font-bold text-[#a855f7] ml-1">Alternativas *</label>
 
-              {(() => {
-                const createDupeIndices = findDuplicateIndices(alternativas);
-                return alternativas.map((alt, idx) => (
-                  <div
-                    key={idx}
-                    className={`flex items-center gap-2 rounded-lg px-2 py-1 transition-colors ${
-                      createDupeIndices.has(idx) ? 'bg-red-50 ring-1 ring-red-300' : ''
-                    } ${createShakingIdx === idx ? 'animate-[shake_0.4s_ease-in-out]' : ''}`}
-                  >
-                    <span className="w-6 h-6 rounded-full bg-[#a855f7]/10 text-[#a855f7] text-[11px] font-bold flex items-center justify-center flex-shrink-0">{alt.ordem}</span>
-                    <span className="flex-1 text-[14px] font-medium text-[#0f172a]">{alt.alternativa}</span>
-                    {createDupeIndices.has(idx) && (
-                      <span title="Alternativa duplicada" className="flex-shrink-0 text-red-500">
-                        <AlertTriangle className="w-3.5 h-3.5" strokeWidth={2.5} />
-                      </span>
-                    )}
-                    <button type="button" onClick={() => handleRemoverAlternativa(idx)} className="w-7 h-7 rounded-lg hover:bg-red-50 text-red-400 hover:text-red-600 flex items-center justify-center">
-                      <X className="w-4 h-4" strokeWidth={2.5} />
-                    </button>
-                  </div>
-                ));
-              })()}
+              <div className="space-y-1.5">
+                {alternativas.map((alt, idx) => {
+                  const repetida = repetidas.has(chaveAlt(alt.alternativa));
+                  const aparencia = repetida ? 'bg-red-50 ring-1 ring-red-300' : '';
+                  const abalo = dup.abalo === idx ? ANIMACAO_SHAKE : '';
+                  return (
+                    <div
+                      key={idx}
+                      className={`flex items-center gap-2 rounded-lg px-2 py-1 transition-colors ${aparencia} ${abalo}`}
+                    >
+                      <span className="w-6 h-6 rounded-full bg-[#a855f7]/10 text-[#a855f7] text-[11px] font-bold flex items-center justify-center flex-shrink-0">{alt.ordem}</span>
+                      <span className="flex-1 text-[14px] font-medium text-[#0f172a]">{alt.alternativa}</span>
+                      {repetida && <IconeDuplicada strokeWidth={2} />}
+                      <button type="button" onClick={() => handleRemoverAlternativa(idx)} className="w-7 h-7 rounded-lg hover:bg-red-50 text-red-400 hover:text-red-600 flex items-center justify-center">
+                        <X className="w-4 h-4" strokeWidth={2.5} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
 
               <div className="flex items-center gap-2">
                 <input
                   type="text"
                   value={novaAlternativa}
-                  onChange={(e) => { setNovaAlternativa(e.target.value); setCreateDupWarning(''); }}
+                  onChange={(e) => { setNovaAlternativa(e.target.value); dup.limparAviso(); }}
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAdicionarAlternativa(); } }}
                   placeholder="Digitar alternativa e pressionar Enter..."
-                  className={`flex-1 px-3 py-2 bg-[#f8fbfb] border-[2px] rounded-lg text-[13px] font-medium focus:outline-none ${
-                    createDupWarning ? 'border-red-400 focus:border-red-500' : 'border-[#a855f7]/20 focus:border-[#a855f7]'
-                  }`}
+                  className={classeCampoNovaAlt('bg-[#f8fbfb]', dup.aviso)}
                 />
                 <button type="button" onClick={handleAdicionarAlternativa} className="px-3 py-2 rounded-lg bg-[#a855f7] text-white text-[12px] font-bold">
                   <Plus className="w-4 h-4" />
                 </button>
               </div>
-              {createDupWarning && (
-                <p className="text-[12px] font-bold text-red-600 flex items-center gap-1.5 ml-1">
-                  <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
-                  {createDupWarning}
-                </p>
-              )}
+              {dup.aviso && <AvisoDuplicada />}
             </div>
           )}
 
@@ -1139,42 +1120,7 @@ export function QuestionManager({
                 )}
 
                 {/* Preview for non-choice types */}
-                {p.tipoResposta === 'texto' && (
-                  <div className="mt-3 pl-3 border-l-[3px] border-blue-200">
-                    <p className="text-[10px] font-bold text-blue-400 uppercase tracking-wide mb-1">Pré-visualização</p>
-                    <input
-                      disabled
-                      placeholder="Resposta do paciente"
-                      className="w-full px-3 py-2 bg-slate-50 border-[2px] border-dashed border-slate-300 rounded-lg text-[12px] text-slate-400 cursor-not-allowed"
-                    />
-                  </div>
-                )}
-
-                {p.tipoResposta === 'booleano' && (
-                  <div className="mt-3 pl-3 border-l-[3px] border-emerald-200">
-                    <p className="text-[10px] font-bold text-emerald-500 uppercase tracking-wide mb-1.5">Pré-visualização</p>
-                    <div className="flex gap-2">
-                      <span className="px-4 py-1.5 rounded-lg border-[2px] border-emerald-300 bg-emerald-50 text-emerald-700 text-[12px] font-bold select-none">
-                        Sim
-                      </span>
-                      <span className="px-4 py-1.5 rounded-lg border-[2px] border-slate-200 bg-slate-50 text-slate-500 text-[12px] font-bold select-none">
-                        Não
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                {p.tipoResposta === 'numero' && (
-                  <div className="mt-3 pl-3 border-l-[3px] border-cyan-200">
-                    <p className="text-[10px] font-bold text-cyan-500 uppercase tracking-wide mb-1">Pré-visualização</p>
-                    <input
-                      type="number"
-                      disabled
-                      placeholder="Resposta do paciente"
-                      className="w-32 px-3 py-2 bg-slate-50 border-[2px] border-dashed border-slate-300 rounded-lg text-[12px] text-slate-400 cursor-not-allowed"
-                    />
-                  </div>
-                )}
+                <PreviewTipo tipo={p.tipoResposta} comMargem />
               </div>
             );
           })}

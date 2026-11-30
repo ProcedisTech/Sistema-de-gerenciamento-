@@ -47,7 +47,6 @@ export function extractOrganizacaoIdFromAuthResponse(data) {
   }
   return null;
 }
-
 // Aliases legados e níveis antigos convergem para os níveis; o resto segue em maiúsculas.
 // Map (não objeto) para que papéis como "constructor" não casem com o protótipo.
 const PAPEL_PARA_NIVEL = new Map([
@@ -60,10 +59,9 @@ const PAPEL_PARA_NIVEL = new Map([
   ["NIVEL_2", "NIVEL_2"],
   ["NIVEL_1", "NIVEL_1"],
 ]);
-
 // RECEPCIONISTA não é mais nível: vira papel sem peso, como qualquer desconhecido.
 export function resolverPapel(nome) {
   if (!nome) return null;
-  const papel = String(nome).trim().toUpperCase();
-  return PAPEL_PARA_NIVEL.get(papel) ?? papel;
+  const chave = String(nome).trim().toUpperCase();
+  return PAPEL_PARA_NIVEL.has(chave) ? PAPEL_PARA_NIVEL.get(chave) : chave;
 }

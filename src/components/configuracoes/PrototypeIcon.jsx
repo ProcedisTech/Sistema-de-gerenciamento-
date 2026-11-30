@@ -39,7 +39,6 @@ import {
   Users,
   X,
 } from "lucide-react";
-
 // Chave curta (herdada do protótipo de Equipe) -> ícone do lucide-react.
 // "book" e "sparkles" desenham o mesmo ícone, "fold" e "file" também (o teste de contrato fixa isso).
 const ICONES = {
@@ -99,11 +98,13 @@ function pixels(size) {
  */
 export function PrototypeIcon({ name, size, className = "", ...rest }) {
   const Icone = ICONES[name] || Shield;
+  const classes = ["shrink-0", "prototype-icon", className].join(" ").trim();
+  // `rest` vem por último: quem chama pode trocar o aria-hidden.
   return (
     <Icone
-      size={pixels(size)}
-      className={`prototype-icon shrink-0 ${className}`.trim()}
       aria-hidden="true"
+      size={pixels(size)}
+      className={classes}
       {...rest}
     />
   );

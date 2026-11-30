@@ -32,8 +32,8 @@ export function TermoFolha({
   clinicaCtx,
   profissionalCtx,
   procedimentoCtx,
-  nomeProcedimento,
   procedimentos,
+  nomeProcedimento,
   quillRef,
 }) {
   const tituloExibicao = titulo || 'Termo de Consentimento LGPD';
@@ -61,12 +61,21 @@ export function TermoFolha({
       pac: pacienteCtx || {},
       clinica: clinicaCtx || {},
       prof: profissionalCtx || {},
-      procedimento: procedimentoCtx || nomeProcedimento,
-      nomeProcedimento,
+      procedimento: procedimentoCtx,
       procedimentos,
+      nomeProcedimento,
     });
     return DOMPurify.sanitize(substituido, { ADD_ATTR: ['class'] });
-  }, [editavel, conteudo, pacienteCtx, clinicaCtx, profissionalCtx, procedimentoCtx, nomeProcedimento, procedimentos]);
+  }, [
+    editavel,
+    conteudo,
+    pacienteCtx,
+    clinicaCtx,
+    profissionalCtx,
+    procedimentoCtx,
+    procedimentos,
+    nomeProcedimento,
+  ]);
 
   const valorExibido = editavel ? conteudo : conteudoView;
 

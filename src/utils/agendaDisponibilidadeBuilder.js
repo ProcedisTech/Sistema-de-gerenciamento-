@@ -239,27 +239,18 @@ export function buildDaySlotList({
     };
   }
 
-  const hasProf = Boolean(profissionalRoleUserId);
   let windows;
   let isFallback = false;
 
-  if (hasProf) {
-    const real = getDayWindowsForIso(iso, disponibilidade);
-    if (real.length === 0) {
-      windows = commercialWindowsForIso(iso);
-      isFallback = true;
-    } else {
-      windows = real;
-      isFallback = false;
-    }
+  if (profissionalRoleUserId) {
+    const grade = getDayWindowsForIso(iso, disponibilidade);
+    isFallback = grade.length === 0;
+    windows = isFallback ? commercialWindowsForIso(iso) : grade;
   } else if (Array.isArray(clinicaHorarios) && clinicaHorarios.length > 0) {
-    // Clínica configurada / autônomo: dia fechado → windows [] → zero slots (sem comercial).
     windows = getDayWindowsForIso(iso, clinicaHorarios);
-    isFallback = false;
   } else {
     // Clínica sem cadastro / erro na busca → comportamento atual (comercial).
     windows = commercialWindowsForIso(iso);
-    isFallback = false;
   }
   const { dayStartMin, dayEndMin } = dayBoundsFromWindows(windows);
   const dur = Number(duracaoMin) || AGENDA_SLOT_STEP_MIN;
@@ -285,9 +276,8 @@ export function buildDaySlotList({
   const slots = [];
 
   for (let t = dayStartMin; t < dayEndMin; t += step) {
-    {
-      const blockEnd = t + step;
-      if (!intervalWithinWindows(t, blockEnd, windows)) continue;
+    const blockEnd = t + step;
+    if (!intervalWithinWindows(t, blockEnd, windows)) continue;
 
     const proposedEnd = t + dur;
     const canStart =
@@ -295,7 +285,6 @@ export function buildDaySlotList({
       intervalWithinWindows(t, proposedEnd, windows) &&
       !segmentAtSlot(segments, t, proposedEnd);
 
-    const hhmm = minutesToHhmm(t);
     let state = 'livre';
     let label = '';
     let sublabel = '';
@@ -319,39 +308,34 @@ export function buildDaySlotList({
       state = 'selecionado';
     } else {
       const hit = segmentAtSlot(segments, t, blockEnd);
-      if (hit) {
-        if (hit.kind === 'bloqueio') {
-          state = 'bloqueio';
-          observacao =
-            (hit.dto?.observacao && String(hit.dto.observacao).trim()) ||
-            hit.dto?.catalogoProcedimentoNome ||
-            'Bloqueio';
-        } else {
-          state = 'ocupado';
-          label = abbreviatePatientName(hit.dto?.pacienteNome);
-          sublabel =
-            hit.dto?.catalogoProcedimentoNome?.trim() ||
-            (hit.dto?.observacao && String(hit.dto.observacao).trim()) ||
-            '';
-          agendaId = hit.dto?.id != null ? String(hit.dto.id) : undefined;
-        }
+      if (hit?.kind === 'bloqueio') {
+        state = 'bloqueio';
+        observacao =
+          (hit.dto?.observacao && String(hit.dto.observacao).trim()) ||
+          hit.dto?.catalogoProcedimentoNome ||
+          'Bloqueio';
+      } else if (hit) {
+        state = 'ocupado';
+        label = abbreviatePatientName(hit.dto?.pacienteNome);
+        sublabel =
+          hit.dto?.catalogoProcedimentoNome?.trim() ||
+          (hit.dto?.observacao && String(hit.dto.observacao).trim()) ||
+          '';
+        agendaId = hit.dto?.id != null ? String(hit.dto.id) : undefined;
       }
     }
-
-    const clickable = state === 'selecionado' || (state === 'livre' && canStart);
 
     slots.push({
       startMin: t,
       endMin: blockEnd,
-      hhmm,
+      hhmm: minutesToHhmm(t),
       state,
-      clickable,
+      clickable: state === 'selecionado' || (state === 'livre' && canStart),
       label,
       sublabel,
       observacao,
       agendaId,
     });
-    }
   }
 
   return {

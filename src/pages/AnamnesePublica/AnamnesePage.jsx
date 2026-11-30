@@ -14,49 +14,186 @@ import { aplicarMudancaResposta, collectPerguntaIdsVisiveis, perguntaFilhaVisive
 import { searchCatalogoPublico } from '../../components/anamnese/anamneseCatalogoSearch.js';
 import { FUSO_PADRAO, formatarDataCalendario, formatarInstante } from '../../utils/datasClinica';
 import { resolveApiUrl } from '../../config/apiEnv';
+
+const MSG_HIDRATACAO_FALHOU = 'Não foi possível carregar as respostas da entrevista. Recarregue a página ou peça ajuda à recepção.';
+const MSG_ERRO_ENVIO = 'Erro ao enviar respostas. Tente novamente.';
+const MSG_CPF_INVALIDO = 'CPF inválido. Digite 11 números.';
+const CABECALHOS_JSON = {
+  'Content-Type': 'application/json',
+  'X-Requested-With': 'XMLHttpRequest',
+};
+
+const ESTILO = {
+  cartao: 'mx-auto w-full max-w-[480px] rounded-[24px] border border-slate-200 bg-white p-8 shadow-sm',
+  cartaoAnimado: 'animate-in fade-in zoom-in-95 duration-300',
+  coluna: 'flex w-full flex-col gap-6',
+  colunaAnimada: 'animate-in fade-in duration-500',
+  cabecalho: 'mb-2 text-center',
+  tituloFicha: 'text-2xl font-bold text-slate-800',
+  saudacao: 'mt-2 text-sm text-slate-500',
+  erro: 'rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-600',
+  alerta: 'rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800',
+  categoria: 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm',
+  tituloCategoria: 'mb-4 border-b border-slate-100 pb-2 text-lg font-semibold text-slate-800',
+  listaPerguntas: 'flex flex-col gap-4',
+  perguntaBase: 'flex flex-col gap-3 rounded-2xl border p-5 transition-all',
+  perguntaAlerta: 'border-red-200 bg-red-50/10',
+  perguntaNormal: 'border-slate-100 bg-slate-50/20',
+  principal: 'flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-teal-600 text-[15px] font-bold text-white shadow-md transition-colors hover:bg-teal-700 active:bg-teal-800 disabled:cursor-not-allowed',
+  secundario: 'h-10 w-full rounded-xl border border-slate-200 text-sm font-semibold text-slate-500 transition-colors hover:bg-slate-50 disabled:opacity-70',
+  voltar: 'flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-70',
+  girando: 'h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent',
+};
+
 function buildPerguntaTipoByIdFromModelo(modelo) {
-  const map = {};
-  for (const cat of modelo?.categorias || []) {
-    for (const p of cat.perguntas || []) {
-      if (p?.perguntaId != null && p?.tipo) map[String(p.perguntaId)] = p.tipo;
-    }
-  }
-  return map;
+  const tipos = {};
+  const perguntas = (modelo?.categorias || []).flatMap((cat) => cat.perguntas || []);
+  perguntas.forEach((p) => {
+    if (p?.perguntaId != null && p?.tipo) tipos[String(p.perguntaId)] = p.tipo;
+  });
+  return tipos;
 }
 
 function hydrateRespostasFromLookup(data) {
-  const count = data?.respostaExistenteCount ?? 0;
-  const apiRespostas = data?.respostas;
-  if (count <= 0 || !Array.isArray(apiRespostas) || apiRespostas.length === 0) {
-    return { respostas: {}, hydrationStatus: 'none' };
-  }
-  const merged = mergeApiRespostasToMap(
-    apiRespostas,
-    buildPerguntaTipoByIdFromModelo(data?.modelo),
-  );
-  if (Object.keys(merged).length === 0) {
-    return { respostas: {}, hydrationStatus: 'failed' };
-  }
-  return { respostas: merged, hydrationStatus: 'ok' };
+  const vindas = data?.respostas;
+  const semDados = (data?.respostaExistenteCount ?? 0) <= 0 || !Array.isArray(vindas) || vindas.length === 0;
+  if (semDados) return { respostas: {}, hydrationStatus: 'none' };
+  const mapa = mergeApiRespostasToMap(vindas, buildPerguntaTipoByIdFromModelo(data?.modelo));
+  return Object.keys(mapa).length === 0
+    ? { respostas: {}, hydrationStatus: 'failed' }
+    : { respostas: mapa, hydrationStatus: 'ok' };
 }
 
 function formatCPF(valor) {
   const digitos = String(valor || '').replace(/\D/g, '').slice(0, 11);
-  const miolo = [digitos.slice(0, 3), digitos.slice(3, 6), digitos.slice(6, 9)].filter((parte) => parte);
-  const corpo = miolo.join('.');
-  const dv = digitos.slice(9);
-  return dv ? `${corpo}-${dv}` : corpo;
+  const blocos = [digitos.slice(0, 3), digitos.slice(3, 6), digitos.slice(6, 9)].filter(Boolean);
+  const digitoVerificador = digitos.slice(9);
+  const inicio = blocos.join('.');
+  return digitoVerificador ? `${inicio}-${digitoVerificador}` : inicio;
 }
 
-export const AnamnesePage = () => {
+function somenteDigitos(valor) {
+  return String(valor || '').replace(/\D/g, '');
+}
+
+async function lerMensagemDeErro(res) {
+  try {
+    const corpoErro = await res.json();
+    return corpoErro?.message || '';
+  } catch {
+    return '';
+  }
+}
+
+function respostaDa(respostas, pergunta) {
+  return respostas[pergunta.id] ?? respostas[String(pergunta.id)];
+}
+
+function CaixaDeErro({ texto }) {
+  return texto ? <div className={ESTILO.erro}>{texto}</div> : null;
+}
+
+function CartaoValida({ nome, validade }) {
+  return (
+    <div className="mx-auto w-full max-w-[480px] rounded-3xl border border-emerald-200 bg-emerald-50 p-8 text-center shadow-sm">
+      <h2 className="mb-2 text-xl font-bold text-emerald-800">Anamnese em dia!</h2>
+      <p className="text-sm text-emerald-700">
+        Olá, {nome}. Sua ficha está válida até{' '}
+        <strong className="font-semibold">{formatarDataCalendario(validade, 'curta')}</strong>.
+        <br />
+      </p>
+    </div>
+  );
+}
+
+function CartaoSucesso({ nome }) {
+  return (
+    <div className={`${ESTILO.cartao} text-center`}>
+      <h2 className="mb-3 text-2xl font-bold text-slate-800">Enviado com sucesso!</h2>
+      <p className="text-slate-500">Obrigado, {nome}.</p>
+      <p className="text-slate-700">
+        Suas respostas foram registradas com segurança.
+      </p>
+      <p className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm font-medium text-emerald-700">
+        Assinatura digital registrada
+      </p>
+    </div>
+  );
+}
+
+function AvisoPecaARecepcao({ nome }) {
+  return (
+    <div className={`${ESTILO.cartao} ${ESTILO.cartaoAnimado} text-center`}>
+      <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-teal-50">
+        <svg className="h-8 w-8 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+        </svg>
+      </div>
+      <h2 className="mb-2 text-xl font-bold text-slate-800">Peça à recepção</h2>
+      <p className="text-sm leading-relaxed text-slate-600">
+        {`Olá${nome ? `, ${nome}` : ''}. `}
+        Para preencher sua ficha, peça à recepção para liberar o acesso. Elas vão gerar um QR na hora ou enviar o link no WhatsApp.
+      </p>
+    </div>
+  );
+}
+
+function EntradaDoCpf({ cpf, aoMudar, erro, bloqueado, aoContinuar }) {
+  return (
+    <div className={`${ESTILO.cartao} ${ESTILO.cartaoAnimado}`}>
+      <h1 className="mb-2 text-center text-2xl font-bold text-slate-800">Ficha de Anamnese</h1>
+      <p className="mb-8 text-center text-sm text-slate-500">Informe seu CPF para acessar ou preencher sua ficha.</p>
+      <label className="mb-1.5 block text-sm font-semibold text-slate-700" htmlFor="cpf-anamnese">CPF do Paciente</label>
+      <input
+        id="cpf-anamnese"
+        value={cpf}
+        placeholder="000.000.000-00"
+        onChange={(evento) => aoMudar(formatCPF(evento.target.value))}
+        className="h-12 w-full rounded-xl border border-slate-300 bg-slate-50 px-4 text-base outline-none transition-all focus:border-teal-500 focus:bg-white focus:ring-2 focus:ring-teal-500"
+      />
+      {erro ? <p className="text-center text-sm font-medium text-red-600">{erro}</p> : null}
+      <button
+        type="button"
+        onClick={aoContinuar}
+        disabled={bloqueado}
+        className={`${ESTILO.principal} disabled:opacity-70`}
+      >
+        Continuar
+      </button>
+    </div>
+  );
+}
+
+function PerguntaCartao({ raw, pergunta, resposta, aoResponder, buscar, grupos, vinculos, aoVincular }) {
+  const ehReacao = pergunta.tipoResposta === 'catalogo_reacao';
+  const props = {
+    pergunta,
+    resposta,
+    onChange: aoResponder,
+    alerta: Boolean(raw.alerta),
+    obrigatorio: Boolean(raw.obrigatorio),
+    searchFn: buscar,
+    gruposReacao: ehReacao ? grupos : null,
+    vinculosReacao: ehReacao ? vinculos : null,
+    onVinculosChange: ehReacao ? aoVincular : null,
+  };
+  const moldura = raw.alerta ? ESTILO.perguntaAlerta : ESTILO.perguntaNormal;
+  return (
+    <div className={`${ESTILO.perguntaBase} ${moldura}`}>
+      <DynamicQuestion {...props} />
+    </div>
+  );
+}
+
+export function AnamnesePage() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const clinicSlug = params.get('clinic');
   const montado = useRef(true);
   const [cpf, setCpf] = useState(() => formatCPF(params.get('cpf') || ''));
-  const [lookupData, setLookupData] = useState(void 0);
-  const [loading, setLoading] = useState(Boolean(0));
-  const [errorMsg, setErrorMsg] = useState("");
-  const [respostas, setRespostas] = useState(Object.create(null));
+  const [lookupData, setLookupData] = useState(undefined);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [respostas, setRespostas] = useState({});
   const [aceiteTermo, setAceiteTermo] = useState(false);
   const [assinatura, setAssinatura] = useState('');
   const [estado, setEstado] = useState('ENTRADA_CPF'); // ENTRADA_CPF | VALIDA | SEM_SOLICITACAO | FORMULARIO | ASSINATURA | SUCESSO
@@ -64,93 +201,79 @@ export const AnamnesePage = () => {
   const [hydrationToken, setHydrationToken] = useState(null);
   const [hydrationStatus, setHydrationStatus] = useState('none'); // none | ok | failed
   const [vinculosReacao, setVinculosReacao] = useState([]);
+
   useEffect(() => {
     montado.current = true;
     return () => {
       montado.current = false;
     };
   }, []);
+
   useEffect(() => {
     const cpfParam = params.get('cpf');
-    if (cpfParam) {
-      setCpf(formatCPF(cpfParam));
-    }
+    if (cpfParam) setCpf(formatCPF(cpfParam));
   }, [params]);
 
   const continuar = async () => {
-    const cleanCpf = String(cpf || "").replace(/\D/g, "");
-    const cpfCompleto = cleanCpf.length === 11;
-    if (!clinicSlug || !cpfCompleto) {
-      if (!cpfCompleto) setErrorMsg("CPF inválido. Digite 11 números.");
-      return (false);
+    const cleanCpf = somenteDigitos(cpf);
+    if (!clinicSlug) return;
+    if (cleanCpf.length !== 11) {
+      setErrorMsg(MSG_CPF_INVALIDO);
+      return;
     }
-    setLoading(cpfCompleto);
-    setErrorMsg("");
+    setLoading(true);
+    setErrorMsg('');
     try {
-      const endereco = resolveApiUrl(`/api/public/anamnese/lookup?cpf=${cleanCpf}&clinic=${clinicSlug}`);
-      const res = await fetch(endereco);
-      if (res.ok !== true) {
-        let message = "";
-        try {
-          const corpoErro = await res.json();
-          message = corpoErro?.message || "";
-        } catch {
-          message = "";
-        }
-        const naoAchou = res.status === 404 || message === "No message available" || message === "Not Found";
-        if (naoAchou) {
-          throw new Error("Paciente ou clínica não encontrados, ou ficha padrão não configurada. Verifique com a clínica.");
-        }
-        throw new Error("Erro ao buscar dados. Tente novamente.");
+      const res = await fetch(resolveApiUrl(`/api/public/anamnese/lookup?cpf=${cleanCpf}&clinic=${clinicSlug}`));
+      if (!res.ok) {
+        const message = await lerMensagemDeErro(res);
+        const naoAchou = res.status === 404 || message === 'No message available' || message === 'Not Found';
+        throw new Error(
+          naoAchou
+            ? 'Paciente ou clínica não encontrados, ou ficha padrão não configurada. Verifique com a clínica.'
+            : 'Erro ao buscar dados. Tente novamente.',
+        );
       }
       const data = await res.json();
-      if (montado.current !== true) return (false);
+      if (!montado.current) return;
       setLookupData(data);
-      if (data.status == "VALIDA") {
-        setEstado("VALIDA");
       setHydrationToken(data.hydrationToken ?? null);
-      } else if (data.status === 'INEXISTENTE') {
-        setEstado('SEM_SOLICITACAO');
-        const hydrated = hydrateRespostasFromLookup(data);
-        setRespostas(hydrated.respostas);
-        setHydrationStatus(hydrated.hydrationStatus);
-        setHydrationToken(data.hydrationToken ?? null);
-      } else {
-        const hydrated = hydrateRespostasFromLookup(data);
-        setRespostas(hydrated.respostas);
-        setHydrationStatus(hydrated.hydrationStatus);
-        setHydrationToken(data.hydrationToken ?? null);
-        setEstado("FORMULARIO");
+      if (data.status === 'VALIDA') {
+        setEstado('VALIDA');
+        return;
       }
+      const hidratado = hydrateRespostasFromLookup(data);
+      setRespostas(hidratado.respostas);
+      setHydrationStatus(hidratado.hydrationStatus);
+      setEstado(data.status === 'INEXISTENTE' ? 'SEM_SOLICITACAO' : 'FORMULARIO');
     } catch (falha) {
       setErrorMsg(String(falha.message));
     } finally {
-      setLoading(Boolean(0));
+      setLoading(false);
     }
   };
 
   const handleRecusar = async () => {
     if (!clinicSlug) return;
-    const cleanCpf = cpf.replace(/\D/g, '');
+    const cleanCpf = somenteDigitos(cpf);
     if (cleanCpf.length !== 11) {
-      setErrorMsg('CPF inválido. Digite 11 números.');
+      setErrorMsg(MSG_CPF_INVALIDO);
       return;
     }
-    /* a recusa segue para o servidor */
     setLoading(true);
     setErrorMsg('');
     try {
       const res = await fetch(resolveApiUrl('/api/public/anamnese/recusar'), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
-        },
+        headers: CABECALHOS_JSON,
         body: JSON.stringify({ cpf: cleanCpf, clinic: clinicSlug }),
       });
       if (!res.ok) {
-        if (res.status === 409) throw new Error('Não há solicitação ativa de anamnese.');
-        throw new Error('Não foi possível registrar a recusa. Tente novamente.');
+        throw new Error(
+          res.status === 409
+            ? 'Não há solicitação ativa de anamnese.'
+            : 'Não foi possível registrar a recusa. Tente novamente.',
+        );
       }
       setEstado('SEM_SOLICITACAO');
     } catch (err) {
@@ -172,53 +295,33 @@ export const AnamnesePage = () => {
   );
 
   useEffect(() => {
-    setVinculosReacao((prev) => syncVinculosComGrupos(gruposReacao, prev));
+    setVinculosReacao((anteriores) => syncVinculosComGrupos(gruposReacao, anteriores));
   }, [gruposReacao]);
 
-  const handleVinculosReacaoChange = useCallback((next) => {
-    setVinculosReacao(next);
-  }, []);
+  const handleVinculosReacaoChange = useCallback((proximos) => setVinculosReacao(proximos), []);
 
   const handleRespostaChange = (resposta) => {
-    setRespostas((prev) => aplicarMudancaResposta(prev, perguntasModelo, resposta));
-    if (hydrationStatus === 'failed') {
-      setErrorMsg(
-        'Não foi possível carregar as respostas da entrevista. Recarregue a página ou peça ajuda à recepção.',
-      );
-      return;
-    }
-
-    const modoConfirmacao = Boolean(lookupData?.modoConfirmacao);
-    if (modoConfirmacao) {
-      setErrorMsg('');
-      setEstado('ASSINATURA');
-      return;
-    }
-    
-    setErrorMsg('');
+    setRespostas((atuais) => aplicarMudancaResposta(atuais, perguntasModelo, resposta));
+    const hidratacaoFalhou = hydrationStatus === 'failed';
+    setErrorMsg(hidratacaoFalhou ? MSG_HIDRATACAO_FALHOU : '');
+    if (!hidratacaoFalhou && lookupData?.modoConfirmacao) setEstado('ASSINATURA');
   };
+
+  const perguntasVisiveisDe = (modelo) =>
+    (modelo?.categorias || [])
+      .flatMap((cat) => cat.perguntas || [])
+      .map((raw) => ({ raw, p: toPerguntaFromPublica(raw) }))
+      .filter(({ p }) => perguntaFilhaVisivel(p, respostas));
 
   const handleGoToSignature = () => {
     if (hydrationStatus === 'failed') {
-      setErrorMsg('Não foi possível carregar as respostas da entrevista. Recarregue a página ou peça ajuda à recepção.');
+      setErrorMsg(MSG_HIDRATACAO_FALHOU);
       return;
     }
-    const modelo = lookupData?.modelo;
-    let allAnswered = true;
-    for (const cat of modelo?.categorias || []) {
-      for (const raw of cat.perguntas) {
-        const p = toPerguntaFromPublica(raw);
-        if (!perguntaFilhaVisivel(p, respostas)) continue;
-        if (raw.obrigatorio) {
-          const val = respostas[p.id] ?? respostas[String(p.id)];
-          if (!isRespostaPreenchida(p, val)) {
-            allAnswered = false;
-          }
-        }
-      }
-      if (!allAnswered) break;
-    }
-    if (!allAnswered) {
+    const pendentes = perguntasVisiveisDe(lookupData?.modelo).filter(
+      ({ raw, p }) => raw.obrigatorio && !isRespostaPreenchida(p, respostaDa(respostas, p)),
+    );
+    if (pendentes.length > 0) {
       setErrorMsg('Por favor, responda a todas as perguntas obrigatórias antes de continuar.');
       return;
     }
@@ -226,171 +329,134 @@ export const AnamnesePage = () => {
     setEstado('ASSINATURA');
   };
 
+  const montarRespostasSerializadas = (modelo) => {
+    const mapa = {};
+    perguntasVisiveisDe(modelo).forEach(({ p }) => {
+      const serializada = serializeRespostaPublica(p, respostaDa(respostas, p));
+      if (serializada !== undefined) mapa[p.id] = serializada;
+    });
+    return mapa;
+  };
+
   const enviarRespostas = async () => {
-    if (aceiteTermo !== true) {
-      setErrorMsg("Você precisa aceitar o termo para continuar.");
-      return (false);
+    const pendencia = !aceiteTermo
+      ? 'Você precisa aceitar o termo para continuar.'
+      : !assinatura && 'Por favor, assine antes de enviar.';
+    if (pendencia) {
+      setErrorMsg(pendencia);
+      return;
     }
-    if (String(assinatura || "").length === 0) {
-      setErrorMsg("Por favor, assine antes de enviar.");
-      return (false);
-    }
-    const modelo = lookupData ? lookupData.modelo : undefined;
-    const formattedRespostas = Object.create(null);
-      const modoConfirmacao = Boolean(lookupData?.modoConfirmacao);
-      if (!modoConfirmacao) {
-        for (const cat of modelo.categorias || []) {
-          for (const raw of cat.perguntas || []) {
-            const p = toPerguntaFromPublica(raw);
-            if (!perguntaFilhaVisivel(p, respostas)) continue;
-            const val = respostas[p.id] ?? respostas[String(p.id)];
-            const serialized = serializeRespostaPublica(p, val);
-            if (serialized !== undefined) formattedRespostas[p.id] = serialized;
-          }
-        }
-      }
+    const { modelo } = lookupData;
+    const modoConfirmacao = Boolean(lookupData.modoConfirmacao);
     const corpo = {
-      cpf: cpf.replace(/\D/g, ''),
+      cpf: somenteDigitos(cpf),
       clinic: clinicSlug,
       anamneseId: modelo?.anamneseId,
-      respostas: formattedRespostas,
-        perguntaIdsVisiveis: collectPerguntaIdsVisiveis(
-          modelo.categorias,
-          respostas,
-          toPerguntaFromPublica,
-        ),
-        hydrationToken,
-        assinatura: assinatura,
-        vinculosReacao: modoConfirmacao ? [] : toVinculosReacaoPayload(vinculosReacao),
+      respostas: modoConfirmacao ? {} : montarRespostasSerializadas(modelo),
+      perguntaIdsVisiveis: collectPerguntaIdsVisiveis(modelo?.categorias, respostas, toPerguntaFromPublica),
+      hydrationToken,
+      assinatura,
+      vinculosReacao: modoConfirmacao ? [] : toVinculosReacaoPayload(vinculosReacao),
     };
+    setErrorMsg('');
     setLoading(true);
     try {
       const res = await fetch(resolveApiUrl('/api/public/anamnese/responder'), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
-        },
+        headers: CABECALHOS_JSON,
         body: JSON.stringify(corpo),
       });
       if (!res.ok) {
-        let msg = 'Erro ao enviar respostas. Tente novamente.';
-        try {
-          const errData = await res.json();
-          if (errData?.message === 'HYDRATION_INCOMPLETA') {
-            msg = 'Não foi possível confirmar o carregamento das respostas da entrevista. Recarregue a página e tente novamente.';
-          } else if (errData?.message) {
-            msg = errData.message;
-          }
-        } catch {
-          // mantém msg padrão
+        const doServidor = await lerMensagemDeErro(res);
+        let msg = doServidor || MSG_ERRO_ENVIO;
+        if (doServidor === 'HYDRATION_INCOMPLETA') {
+          msg = 'Não foi possível confirmar o carregamento das respostas da entrevista. Recarregue a página e tente novamente.';
         }
-        if (res.status === 409 && msg === 'Erro ao enviar respostas. Tente novamente.') {
+        if (res.status === 409 && msg === MSG_ERRO_ENVIO) {
           msg = 'Não há solicitação ativa de anamnese. Peça à recepção para liberar o acesso.';
         }
         throw new Error(msg);
       }
       setEstado('SUCESSO');
-    } catch (err) {
-      setErrorMsg(err.message);
+    } catch ({ message }) {
+      setErrorMsg(message);
     } finally {
       setLoading(false);
     }
   };
 
   const modelo = lookupData?.modelo || {};
-  if (estado === 'FORMULARIO') {
-    const modoConfirmacao = Boolean(lookupData?.modoConfirmacao);
-    if (modoConfirmacao) {
-      return (
-        <div className="flex flex-col gap-6 w-full animate-in fade-in duration-500">
-          <div className="text-center mb-2">
-            <h2 className="text-2xl font-bold text-slate-800">{modelo.nome}</h2>
-            <p className="text-sm text-slate-500 mt-2">
-              Olá, {lookupData.pacienteNome}. Confira as informações preenchidas na clínica e confirme com sua assinatura.
-            </p>
-          </div>
+  const modoConfirmacao = Boolean(lookupData?.modoConfirmacao);
 
-          {errorMsg && (
-            <div className="bg-red-50 text-red-600 p-4 rounded-xl text-sm border border-red-100">
-              {errorMsg}
-            </div>
-          )}
-
-          {hydrationStatus === 'failed' || !lookupData?.documento ? (
-            <div className="bg-amber-50 text-amber-800 p-4 rounded-xl text-sm border border-amber-200">
-              Não foi possível carregar o documento da entrevista. Recarregue a página antes de continuar.
-            </div>
-          ) : (
-            <AnamneseDocumentoView
-              documento={lookupData.documento}
-              variante="pacienteConfirmacao"
-              fuso={fusoPublico}
-            />
-          )}
-
-          <button
-            type="button"
-            disabled={loading || hydrationStatus === 'failed' || !lookupData?.documento}
-            onClick={handleGoToSignature}
-            className="w-full h-12 mt-2 rounded-xl bg-teal-600 text-white font-bold text-[15px] hover:bg-teal-700 active:bg-teal-800 transition-colors disabled:opacity-70 disabled:cursor-not-allowed shadow-md flex items-center justify-center gap-2"
-          >
-            {loading ? (
-              <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-            ) : (
-              <>Confirmar e assinar</>
-            )}
-          </button>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={handleRecusar}
-            className="w-full h-10 rounded-xl border border-slate-200 text-slate-500 font-semibold text-sm hover:bg-slate-50 transition-colors disabled:opacity-70"
-          >
-            Não concordo com estas informações
-          </button>
-        </div>
-      );
-    }
+  if (estado === 'FORMULARIO' && modoConfirmacao) {
+    const semDocumento = hydrationStatus === 'failed' || !lookupData?.documento;
     return (
-      <div className="flex flex-col gap-6 w-full animate-in fade-in duration-500">
-        <div className="text-center mb-2">
-          <h2 className="text-2xl font-bold text-slate-800">{modelo.nome}</h2>
-          <p className="text-sm text-slate-500 mt-2">Olá, {lookupData?.pacienteNome}. Por favor, preencha sua anamnese.</p>
+      <div className={`${ESTILO.coluna} ${ESTILO.colunaAnimada}`}>
+        <div className={ESTILO.cabecalho}>
+          <h2 className={ESTILO.tituloFicha}>{modelo.nome}</h2>
+          <p className={ESTILO.saudacao}>
+            Olá, {lookupData.pacienteNome}. Confira as informações preenchidas na clínica e confirme com sua assinatura.
+          </p>
         </div>
-        {errorMsg ? (
-          <div className="bg-red-50 text-red-600 p-4 rounded-xl text-sm border border-red-100">{errorMsg}</div>
-        ) : null}
+        <CaixaDeErro texto={errorMsg} />
+        {semDocumento ? (
+          <div className={ESTILO.alerta}>
+            Não foi possível carregar o documento da entrevista. Recarregue a página antes de continuar.
+          </div>
+        ) : (
+          <AnamneseDocumentoView
+            documento={lookupData.documento}
+            variante="pacienteConfirmacao"
+            fuso={fusoPublico}
+          />
+        )}
+        <button
+          type="button"
+          disabled={loading || semDocumento}
+          onClick={handleGoToSignature}
+          className={`${ESTILO.principal} mt-2 disabled:opacity-70`}
+        >
+          {loading ? <div className={ESTILO.girando} /> : <>Confirmar e assinar</>}
+        </button>
+        <button type="button" disabled={loading} onClick={handleRecusar} className={ESTILO.secundario}>
+          Não concordo com estas informações
+        </button>
+      </div>
+    );
+  }
+
+  if (estado === 'FORMULARIO') {
+    return (
+      <div className={`${ESTILO.coluna} ${ESTILO.colunaAnimada}`}>
+        <div className={ESTILO.cabecalho}>
+          <h2 className={ESTILO.tituloFicha}>{modelo.nome}</h2>
+          <p className={ESTILO.saudacao}>Olá, {lookupData?.pacienteNome}. Por favor, preencha sua anamnese.</p>
+        </div>
+        <CaixaDeErro texto={errorMsg} />
         {hydrationStatus === 'failed' ? (
-          <div className="bg-amber-50 text-amber-800 p-4 rounded-xl text-sm border border-amber-200">
+          <div className={ESTILO.alerta}>
             Não foi possível carregar as respostas preenchidas na clínica. Recarregue a página antes de continuar.
           </div>
         ) : null}
         {(modelo.categorias || []).map((cat) => (
-          <section key={cat.id || cat.nome} className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-            <h3 className="text-lg font-semibold text-slate-800 mb-4 pb-2 border-b border-slate-100">{cat.nome}</h3>
-            <div className="flex flex-col gap-5">
-              {cat.perguntas.map((raw) => {
+          <section key={cat.id || cat.nome} className={ESTILO.categoria}>
+            <h3 className={ESTILO.tituloCategoria}>{cat.nome}</h3>
+            <div className={ESTILO.listaPerguntas}>
+              {(cat.perguntas || []).map((raw) => {
                 const p = toPerguntaFromPublica(raw);
                 if (!perguntaFilhaVisivel(p, respostas)) return null;
                 return (
-                  <div key={p.id} className={`flex flex-col gap-3 p-5 rounded-2xl border transition-all ${raw.alerta ? 'border-red-200 bg-red-50/10' : 'border-slate-100 bg-slate-50/20'}`}>
-                    <DynamicQuestion
-                      pergunta={p}
-                      resposta={respostas[p.id] ?? respostas[String(p.id)]}
-                      onChange={handleRespostaChange}
-                      alerta={Boolean(raw.alerta)}
-                      obrigatorio={Boolean(raw.obrigatorio)}
-                      searchFn={searchCatalogoPublico(p.tipoResposta, {
-                        tipoAntecedenteCodigo: p.tipoAntecedenteCodigo,
-                      })}
-                      gruposReacao={p.tipoResposta === 'catalogo_reacao' ? gruposReacao : null}
-                      vinculosReacao={p.tipoResposta === 'catalogo_reacao' ? vinculosReacao : null}
-                      onVinculosChange={
-                        p.tipoResposta === 'catalogo_reacao' ? handleVinculosReacaoChange : null
-                      }
-                    />
-                  </div>
+                  <PerguntaCartao
+                    key={p.id}
+                    raw={raw}
+                    pergunta={p}
+                    resposta={respostaDa(respostas, p)}
+                    aoResponder={handleRespostaChange}
+                    buscar={searchCatalogoPublico(p.tipoResposta, { tipoAntecedenteCodigo: p.tipoAntecedenteCodigo })}
+                    grupos={gruposReacao}
+                    vinculos={vinculosReacao}
+                    aoVincular={handleVinculosReacaoChange}
+                  />
                 );
               })}
             </div>
@@ -399,17 +465,12 @@ export const AnamnesePage = () => {
         <button
           type="button"
           onClick={handleGoToSignature}
-          className="w-full h-12 mt-4 rounded-xl bg-teal-600 text-white font-bold text-[15px] hover:bg-teal-700 active:bg-teal-800 transition-colors disabled:opacity-70 disabled:cursor-not-allowed shadow-md flex items-center justify-center gap-2"
           disabled={loading || hydrationStatus === 'failed'}
+          className={`${ESTILO.principal} mt-4 disabled:opacity-70`}
         >
           Continuar para assinatura
         </button>
-        <button
-          type="button"
-          disabled={loading}
-          onClick={handleRecusar}
-          className="w-full h-10 rounded-xl border border-slate-200 text-slate-500 font-semibold text-sm hover:bg-slate-50 transition-colors disabled:opacity-70"
-        >
+        <button type="button" disabled={loading} onClick={handleRecusar} className={ESTILO.secundario}>
           Não desejo preencher
         </button>
       </div>
@@ -418,84 +479,63 @@ export const AnamnesePage = () => {
 
   if (estado === 'ASSINATURA') {
     const agoraMs = Date.now();
-    const textoPreenchimento = `Declaração do Paciente
-Data do preenchimento: ${formatarInstante(agoraMs, fusoPublico, 'data')} às ${formatarInstante(agoraMs, fusoPublico, { hour: '2-digit', minute: '2-digit' })}`;
+    const dataPreenchimento = formatarInstante(agoraMs, fusoPublico, 'data');
+    const horaPreenchimento = formatarInstante(agoraMs, fusoPublico, { hour: '2-digit', minute: '2-digit' });
+    const rotuloConfirmar = modoConfirmacao ? 'Confirmar e assinar' : 'Confirmar e Enviar Anamnese';
     return (
-      <div className="flex flex-col gap-6 w-full">
-        <h2 className="text-2xl font-bold text-slate-800">Declaração do Paciente</h2>
-        <p className="text-sm text-slate-700">{textoPreenchimento}</p>
-        {errorMsg ? (
-          <div className="bg-red-50 text-red-600 p-4 rounded-xl text-sm border border-red-100">{errorMsg}</div>
-        ) : null}
-        <label className="flex items-start gap-3 p-4 border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-50 transition-colors bg-white">
-          <input type="checkbox" checked={aceiteTermo} onChange={(evento) => setAceiteTermo(evento.target.checked)} className="w-5 h-5 mt-0.5 text-[#00a88e] rounded border-slate-300 focus:ring-[#00a88e] cursor-pointer flex-shrink-0" />
-          <span className="text-sm text-slate-700 font-medium leading-snug">Aceito o termo</span>
+      <div className="flex w-full flex-col gap-6">
+        <h2 className={ESTILO.tituloFicha}>Declaração do Paciente</h2>
+        <p className="text-sm text-slate-700">
+          {`Declaração do Paciente\nData do preenchimento: ${dataPreenchimento} às ${horaPreenchimento}`}
+        </p>
+        <CaixaDeErro texto={errorMsg} />
+        <label className="flex items-start gap-3">
+          <input
+            type="checkbox"
+            checked={aceiteTermo}
+            onChange={(evento) => setAceiteTermo(evento.target.checked)}
+            className="mt-0.5 h-5 w-5 flex-shrink-0 cursor-pointer rounded border-slate-300 text-[#00a88e] focus:ring-[#00a88e]"
+          />
+          <span className="text-sm font-medium leading-snug text-slate-700">Aceito o termo</span>
         </label>
-        <button type="button" onClick={() => setAssinatura('assinado')} className="self-start text-[12px] font-medium text-[#64748b] hover:text-[#475569]">Assinar agora</button>
-        <button type="button" onClick={enviarRespostas} disabled={loading} className="w-full h-12 rounded-xl bg-teal-600 text-white font-bold text-[15px] hover:bg-teal-700 active:bg-teal-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-md flex items-center justify-center gap-2">
-          
-                {lookupData?.modoConfirmacao ? 'Confirmar e assinar' : 'Confirmar e Enviar Anamnese'}
+        <button
+          type="button"
+          onClick={() => setAssinatura('assinado')}
+          className="self-start text-[12px] font-medium text-[#64748b] hover:text-[#475569]"
+        >
+          Assinar agora
         </button>
-        <button type="button" onClick={() => setEstado('FORMULARIO')} disabled={loading} className="w-full h-10 rounded-xl border border-slate-300 text-slate-600 font-semibold text-sm hover:bg-slate-50 transition-colors disabled:opacity-70 flex items-center justify-center gap-2">
-          
-            {lookupData?.modoConfirmacao ? 'Voltar à ficha' : 'Voltar e revisar respostas'}
+        <button type="button" onClick={enviarRespostas} disabled={loading} className={`${ESTILO.principal} disabled:opacity-50`}>
+          {rotuloConfirmar}
+        </button>
+        <button type="button" onClick={() => setEstado('FORMULARIO')} disabled={loading} className={ESTILO.voltar}>
+          {modoConfirmacao ? 'Voltar à ficha' : 'Voltar e revisar respostas'}
         </button>
       </div>
     );
   }
 
-  if (estado === 'SUCESSO') {
-    return (
-      <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-8 w-full max-w-[480px] mx-auto text-center">
-        <h2 className="text-2xl font-bold text-slate-800 mb-3">Enviado com sucesso!</h2>
-        <p className="text-slate-500">Obrigado, {lookupData?.pacienteNome}.</p>
-        <p className="text-slate-700">Suas respostas foram registradas com segurança.</p>
-        <p className="mt-4 p-3 bg-emerald-50 rounded-xl border border-emerald-100 text-emerald-700 text-sm font-medium">Assinatura digital registrada</p>
-      </div>
-    );
-  }
+  if (estado === 'SUCESSO') return <CartaoSucesso nome={lookupData?.pacienteNome} />;
 
   if (estado === 'VALIDA') {
-    return (
-      <div className="bg-emerald-50 rounded-[24px] border border-emerald-200 p-8 w-full max-w-[480px] mx-auto text-center animate-in fade-in zoom-in-95 duration-300 shadow-sm">
-        <h2 className="text-xl font-bold text-emerald-800 mb-2">Anamnese em dia!</h2>
-        <p className="text-emerald-700 text-sm">Olá, {lookupData?.pacienteNome}.
-              Sua ficha está válida até <strong className="font-semibold">{formatarDataCalendario(lookupData.validadeAte, 'curta')}</strong>.<br/>
-        </p>
-      </div>
-    );
+    return <CartaoValida nome={lookupData?.pacienteNome} validade={lookupData.validadeAte} />;
   }
 
   return (
-    <div className="min-h-screen w-full bg-slate-50 flex flex-col items-center py-10 px-4 font-sans">
+    <div className="flex min-h-screen w-full flex-col items-center bg-slate-50 px-4 py-10 font-sans">
       {React.version ? null : null}
-        {estado === 'SEM_SOLICITACAO' && (
-          <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-8 w-full max-w-[480px] mx-auto text-center animate-in fade-in zoom-in-95 duration-300">
-            <div className="w-16 h-16 bg-teal-50 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg className="w-8 h-8 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-              </svg>
-            </div>
-            <h2 className="text-xl font-bold text-slate-800 mb-2">Peça à recepção</h2>
-            <p className="text-slate-600 text-sm leading-relaxed">
-              Olá{lookupData?.pacienteNome ? `, ${lookupData.pacienteNome}` : ''}. Para preencher sua ficha, peça à recepção para liberar o acesso.
-              Elas vão gerar um QR na hora ou enviar o link no WhatsApp.
-            </p>
-          </div>
-        )}
+      {estado === 'SEM_SOLICITACAO' ? <AvisoPecaARecepcao nome={lookupData?.pacienteNome} /> : null}
       {!clinicSlug ? (
-        <p className="text-sm text-red-600 font-medium text-center">O link acessado é inválido (parâmetro clinic ausente).</p>
+        <p className="text-center text-sm font-medium text-red-600">O link acessado é inválido (parâmetro clinic ausente).</p>
       ) : estado === 'ENTRADA_CPF' ? (
-        <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-8 w-full max-w-[480px] mx-auto animate-in fade-in zoom-in-95 duration-300">
-          <h1 className="text-2xl font-bold text-center text-slate-800 mb-2">Ficha de Anamnese</h1>
-          <p className="text-sm text-center text-slate-500 mb-8">Informe seu CPF para acessar ou preencher sua ficha.</p>
-          <label className="text-sm font-semibold text-slate-700 mb-1.5 block" htmlFor="cpf-anamnese">CPF do Paciente</label>
-          <input id="cpf-anamnese" value={cpf} placeholder="000.000.000-00" onChange={(evento) => setCpf(formatCPF(evento.target.value))} className="w-full h-12 px-4 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none text-base transition-all bg-slate-50 focus:bg-white" />
-          {errorMsg ? <p className="text-sm text-red-600 font-medium text-center">{errorMsg}</p> : null}
-          <button type="button" onClick={continuar} disabled={!clinicSlug || loading || cpf.replace(/\D/g, '').length !== 11} className="w-full h-12 rounded-xl bg-teal-600 text-white font-bold text-[15px] hover:bg-teal-700 active:bg-teal-800 transition-colors disabled:opacity-70 disabled:cursor-not-allowed shadow-md flex items-center justify-center gap-2">Continuar</button>
-        </div>
+        <EntradaDoCpf
+          cpf={cpf}
+          aoMudar={setCpf}
+          erro={errorMsg}
+          bloqueado={loading || somenteDigitos(cpf).length !== 11}
+          aoContinuar={continuar}
+        />
       ) : null}
     </div>
   );
-};
-
+}

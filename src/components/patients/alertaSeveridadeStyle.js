@@ -1,32 +1,27 @@
 import { AlertTriangle, FlaskConical, HeartPulse, Pill, UtensilsCrossed } from 'lucide-react';
 
-function montarEstilo(cor, Icone) {
-  return { color: cor, Icon: Icone };
-}
+// Classes sempre literais: o Tailwind so gera o CSS do que aparece escrito por inteiro no codigo.
+const CAIXA = {
+  red: 'border-red-200 bg-red-50 text-red-700',
+  amber: 'border-amber-200 bg-amber-50 text-amber-800',
+  blue: 'border-blue-200 bg-blue-50 text-blue-700',
+  purple: 'border-purple-200 bg-purple-50 text-purple-700',
+};
 
-function juntarClasses(...partes) {
-  return partes.join(' ');
-}
+const estilo = (color, Icon) => ({ color, Icon });
 
-/**
- * Cor/ícone por categoria de alerta clínico — compartilhado entre a sidebar do perfil
- * e o modal "Ver todos".
- */
+/** Cor e icone por categoria de alerta clinico (sidebar do perfil e modal "Ver todos"). */
 export const SECAO_STYLE = {
-  alergiasPrincipioAtivo: montarEstilo('purple', FlaskConical),
-  antecedentes: montarEstilo('red', HeartPulse),
-  alergias: montarEstilo('amber', UtensilsCrossed),
-  medicamentos: montarEstilo('blue', Pill),
+  alergiasPrincipioAtivo: estilo('purple', FlaskConical),
+  antecedentes: estilo('red', HeartPulse),
+  alergias: estilo('amber', UtensilsCrossed),
+  medicamentos: estilo('blue', Pill),
 };
 
-export const COLOR_CLASSES = {
-  red: juntarClasses('border-red-200', 'bg-red-50', 'text-red-700'),
-  amber: juntarClasses('border-amber-200', 'bg-amber-50', 'text-amber-800'),
-  blue: juntarClasses('border-blue-200', 'bg-blue-50', 'text-blue-700'),
-  purple: juntarClasses('border-purple-200', 'bg-purple-50', 'text-purple-700'),
-};
+/** Caixa do alerta: borda, fundo e texto. */
+export const COLOR_CLASSES = CAIXA;
 
-/** Borda superior por categoria — cards agrupados da sidebar/modal. */
+/** Borda superior dos cards agrupados da sidebar/modal. */
 export const CARD_BORDER_CLASSES = {
   red: 'border-t-red-400',
   amber: 'border-t-amber-400',
@@ -34,6 +29,7 @@ export const CARD_BORDER_CLASSES = {
   purple: 'border-t-purple-400',
 };
 
+/** Rotulo do card agrupado: so a cor do texto da caixa. */
 export const CARD_LABEL_CLASSES = {
   red: 'text-red-700',
   amber: 'text-amber-800',
@@ -41,6 +37,7 @@ export const CARD_LABEL_CLASSES = {
   purple: 'text-purple-700',
 };
 
+/** Ponto de cor do card agrupado. */
 export const CARD_DOT_CLASSES = {
   red: 'bg-red-500',
   amber: 'bg-amber-500',
@@ -48,7 +45,7 @@ export const CARD_DOT_CLASSES = {
   purple: 'bg-purple-500',
 };
 
-export const ANAMNESE_STYLE = montarEstilo('red', AlertTriangle);
+export const ANAMNESE_STYLE = estilo('red', AlertTriangle);
 
 /** Paleta canônica da faixa (protótipo v4). Transição 180ms, desliga em prefers-reduced-motion. */
 export const FAIXA_EASE = 'ease-[cubic-bezier(.4,0,.2,1)]';

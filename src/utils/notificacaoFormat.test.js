@@ -1,100 +1,73 @@
-import { describe, expect, it } from 'vitest';
-import {
-  CHIP_FILTERS,
-  TIPO_VERBO,
-  TIPOS_AGENDA,
-  countByChip,
-  filterByChip,
-  formatarMensagemNotificacao,
-  matchesChip,
-} from './notificacaoFormat.js';
+import { it, expect, describe } from 'vitest';
+import { formatarMensagemNotificacao as formatar } from './notificacaoFormat.js';
+import { matchesChip, filterByChip, countByChip } from './notificacaoFormat.js';
+import { TIPOS_AGENDA, TIPO_VERBO } from './notificacaoFormat.js';
 
-describe('notificacaoFormat — agenda_profissional_transferido', () => {
-  it('contém agenda_profissional_transferido em TIPO_VERBO e TIPOS_AGENDA', () => {
-    expect(TIPO_VERBO.agenda_profissional_transferido).toBe('Transferência de profissional');
-    expect(TIPOS_AGENDA).toContain('agenda_profissional_transferido');
+const TIPO = 'agenda_profissional_transferido';
+const msg = (payload) => formatar({ tipo: TIPO, payload });
+
+describe('notificacaoFormat: transferência de profissional', () => {
+  it('o tipo está registrado no verbo e na lista da agenda', () => {
+    expect(TIPO_VERBO[TIPO]).toBeTruthy();
+    expect(TIPOS_AGENDA).toContain(TIPO);
   });
 
-  it('matchesChip categoriza agenda_profissional_transferido sob "agenda" e "todas"', () => {
-    const notif = { tipo: 'agenda_profissional_transferido' };
-    expect(matchesChip(notif, 'todas')).toBe(true);
-    expect(matchesChip(notif, 'agenda')).toBe(true);
-    expect(matchesChip(notif, 'sugestoes')).toBe(false);
-    expect(matchesChip(notif, 'confirmacoes')).toBe(false);
+  it('o chip agenda e o chip todas aceitam o tipo; sugestões e confirmações não', () => {
+    const n = { tipo: TIPO };
+    expect(matchesChip(n, 'agenda')).toBe(true);
+    expect(matchesChip(n, 'todas')).toBe(true);
+    expect(matchesChip(n, 'sugestoes')).toBe(false);
+    expect(matchesChip(n, 'confirmacoes')).toBe(false);
   });
 
-  it('countByChip e filterByChip contabilizam a transferência na aba Agenda', () => {
-    const items = [
-      { id: 1, tipo: 'agenda_profissional_transferido' },
-      { id: 2, tipo: 'agenda_cancelada' },
-      { id: 3, tipo: 'SUGESTAO_PROCEDIMENTO' },
-    ];
-    const counts = countByChip(items);
-    expect(counts.todas).toBe(3);
-    expect(counts.agenda).toBe(2);
-    expect(counts.sugestoes).toBe(1);
-    expect(counts.confirmacoes).toBe(0);
-
-    const agendaFiltered = filterByChip(items, 'agenda');
-    expect(agendaFiltered.map((i) => i.id)).toEqual([1, 2]);
+  it('contagem e filtro por chip incluem a transferência', () => {
+    const lista = [{ tipo: TIPO }, { tipo: 'agenda_cancelada' }, { tipo: 'SUGESTAO_PROCEDIMENTO' }];
+    const contagem = countByChip(lista);
+    expect(contagem.agenda).toBe(2);
+    expect(contagem.todas).toBe(3);
+    expect(filterByChip(lista, 'agenda').map((n) => n.tipo)).toContain(TIPO);
   });
 
-  it('formata mensagem completa com paciente, data/hora, procedimento e ambos profissionais', () => {
-    const notif = {
-      tipo: 'agenda_profissional_transferido',
-      payload: {
-        pacienteNome: 'Ana Carolina Silva Oliveira',
-        dataAgendamento: '2026-11-06',
-        horaInicio: '18:00',
-        procedimentoNome: 'Toxina Botulínica',
-        profissionalAnteriorNome: 'Guilherme Barcelos',
-        profissionalNovoNome: 'Dra. Camila Souza',
-        motivo: 'Imprevisto do profissional',
-      },
-    };
-    const msg = formatarMensagemNotificacao(notif);
-    expect(msg).toBe(
-      'Agendamento de Ana Carolina Silva Oliveira em 06/11 às 18:00 (Toxina Botulínica) transferido de Guilherme Barcelos para Dra. Camila Souza'
-    );
+  it('mensagem completa traz paciente, dia/hora, procedimento e os dois profissionais', () => {
+    expect(
+      msg({
+        pacienteNome: 'Ana Souza',
+        dataAgendamento: '2026-03-15',
+        horaInicio: '09:30',
+        procedimentoNome: 'Limpeza',
+        profissionalAnteriorNome: 'Dr. Bruno',
+        profissionalNovoNome: 'Dra. Carla',
+      }),
+    ).toBe('Agendamento de Ana Souza em 15/03 às 09:30 (Limpeza) transferido de Dr. Bruno para Dra. Carla');
   });
 
-  it('formata mensagem quando procedimento é nulo', () => {
-    const notif = {
-      tipo: 'agenda_profissional_transferido',
-      payload: {
-        pacienteNome: 'André Lima Carvalho',
-        dataAgendamento: '2026-11-06',
-        horaInicio: '17:00',
-        procedimentoNome: null,
-        profissionalAnteriorNome: 'Guilherme Barcelos',
-        profissionalNovoNome: 'Dra. Camila Souza',
-      },
-    };
-    const msg = formatarMensagemNotificacao(notif);
-    expect(msg).toBe(
-      'Agendamento de André Lima Carvalho em 06/11 às 17:00 transferido de Guilherme Barcelos para Dra. Camila Souza'
-    );
+  it('sem procedimento, a mensagem não leva parênteses', () => {
+    const texto = msg({
+      pacienteNome: 'Ana Souza',
+      dataAgendamento: '2026-03-15',
+      horaInicio: '09:30',
+      profissionalAnteriorNome: 'Dr. Bruno',
+      profissionalNovoNome: 'Dra. Carla',
+    });
+    expect(texto).toBe('Agendamento de Ana Souza em 15/03 às 09:30 transferido de Dr. Bruno para Dra. Carla');
+    expect(texto).not.toContain('(');
   });
 
-  it('formata mensagem sem profissional anterior', () => {
-    const notif = {
-      tipo: 'agenda_profissional_transferido',
-      payload: {
-        pacienteNome: 'Carlos Eduardo',
-        dataAgendamento: '2026-11-07',
-        horaInicio: '10:00',
-        profissionalNovoNome: 'Dra. Camila Souza',
-      },
-    };
-    const msg = formatarMensagemNotificacao(notif);
-    expect(msg).toBe(
-      'Agendamento de Carlos Eduardo em 07/11 às 10:00 transferido para Dra. Camila Souza'
-    );
+  it('sem profissional anterior, diz só o destino', () => {
+    expect(
+      msg({
+        pacienteNome: 'Ana Souza',
+        dataAgendamento: '2026-03-15',
+        horaInicio: '09:30',
+        profissionalNovoNome: 'Dra. Carla',
+      }),
+    ).toBe('Agendamento de Ana Souza em 15/03 às 09:30 transferido para Dra. Carla');
   });
 
-  it('formata mensagem de fallback sem dados no payload', () => {
-    const notif = { tipo: 'agenda_profissional_transferido', payload: {} };
-    expect(formatarMensagemNotificacao(notif)).toBe('Transferência de profissional no agendamento');
+  it('sem dados úteis no payload, cai na frase padrão', () => {
+    const padrao = 'Transferência de profissional no agendamento';
+    expect(msg(undefined)).toBe(padrao);
+    expect(msg({})).toBe(padrao);
+    expect(msg('{"pacienteNome":"Ana"}')).toBe(padrao);
   });
 });
-

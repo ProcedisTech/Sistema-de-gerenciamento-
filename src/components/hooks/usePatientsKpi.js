@@ -91,7 +91,7 @@ export function usePatientsKpi({ authEnabled = false, bump = 0 } = {}) {
       setAgendamentosHoje([]);
       setEntradasHoje([]);
       setSemPlanoList(LISTA_SEM_PLANO_VAZIA);
-      setTotalSemPlano(null);
+      setTotalSemPlano(() => TOTAL_SEM_PLANO_INICIAL);
       setLoading(false);
       return;
     }
@@ -116,8 +116,8 @@ export function usePatientsKpi({ authEnabled = false, bump = 0 } = {}) {
       pageNovos,
       pageAniversariantesMes,
       rawAgenda,
-      pageSemPlanoLista,
-      pageSemPlanoTotal,
+      paginaSemPlano,
+      paginaTotalSemPlano,
       pageProximosAniversarios,
     ] = await Promise.all([
       safe(() => pacientesApi.list({ size: 1 })),
@@ -125,7 +125,7 @@ export function usePatientsKpi({ authEnabled = false, bump = 0 } = {}) {
       safe(() => pacientesApi.list({ size: 1, statusPlano: 'plano_ativo' })),
       safe(() => pacientesApi.list({ size: 1, ehNovo: true })),
       safe(() => pacientesApi.list({ size: 1, ehAniversarianteMes: true })),
-      safe(() => agendasApi.byRange(hoje, hoje, { excluirCancelado: true })),
+      safe(() => agendasApi.byRange(...[hoje, hoje], { excluirCancelado: true })),
       // size 50 + sort client: backend stablePageable ignora sort (sempre nome). Ranking global = ticket backend.
       safe(() => pacientesApi.list({ size: 50, statusPlano: 'sem_plano' })),
       safe(() => pacientesApi.list({ statusPlano: 'sem_plano', size: 1 })),
@@ -154,14 +154,14 @@ export function usePatientsKpi({ authEnabled = false, bump = 0 } = {}) {
       aplicar(pageProximosAniversarios, (p) =>
         setAniversariantesList(Array.isArray(p?.content) ? p.content.map(mapPaciente).filter(Boolean) : []),
       );
-      aplicar(pageSemPlanoLista, (p) =>
+      aplicar(paginaSemPlano, (p) =>
         setSemPlanoList(
           Array.isArray(p?.content)
             ? sortSemPlanoByUltimaVinda(p.content.map(mapPaciente).filter(Boolean)).slice(0, 5)
             : [],
         ),
       );
-      aplicar(pageSemPlanoTotal, (p) => setTotalSemPlano(p?.totalElements ?? null));
+      aplicar(paginaTotalSemPlano, (p) => setTotalSemPlano(p?.totalElements ?? null));
     }
 
     if (geracao === geracaoAgendaRef.current) {

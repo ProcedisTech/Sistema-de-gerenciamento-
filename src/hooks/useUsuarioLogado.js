@@ -10,18 +10,18 @@ function normalizeRoleCodigo(roleNome) {
 }
 
 export function useUsuarioLogado() {
-  const { roleUserId, roleNome, apareceNaAgenda } = useOrg();
+  const org = useOrg();
+  const { roleUserId, roleNome } = org;
+  const naAgenda = Boolean(org.apareceNaAgenda);
 
-  return useMemo(() => {
-    const role = normalizeRoleCodigo(roleNome);
-    const ehProfissionalClinico = Boolean(apareceNaAgenda);
-
-    return {
+  return useMemo(
+    () => ({
       roleUserId: roleUserId ? String(roleUserId) : '',
-      role,
+      role: normalizeRoleCodigo(roleNome),
       roleNome: roleNome ? String(roleNome) : '',
-      ehProfissionalClinico,
-      apareceNaAgenda: Boolean(apareceNaAgenda),
-    };
-  }, [roleUserId, roleNome, apareceNaAgenda]);
+      ehProfissionalClinico: naAgenda,
+      apareceNaAgenda: naAgenda,
+    }),
+    [roleUserId, roleNome, naAgenda],
+  );
 }

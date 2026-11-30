@@ -397,6 +397,41 @@ function LinhaPessoa({
   );
 }
 
+// Campo de busca da barra de ferramentas: a lupa fica por cima do campo, que é controlado de fora.
+function CampoBusca({ valor, onMudar }) {
+  return (
+    <label className="flex-[1_1_240px] relative block">
+      <PrototypeIcon
+        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+        size="s"
+        name="search"
+      />
+      <input
+        type="search"
+        aria-label="Buscar pessoa"
+        className="toque:h-11 toque:text-[16px] h-10 w-full rounded-[10px] border border-slate-200 bg-white pl-9 pr-3 text-[13px] text-app-ink placeholder:text-slate-400 focus:border-app-accent focus:shadow-[0_0_0_3px_rgba(0,168,142,0.12)] focus:outline-none"
+        value={valor}
+        placeholder="Buscar por nome, e-mail ou telefone"
+        onChange={(e) => onMudar(e.target.value)}
+      />
+    </label>
+  );
+}
+
+// Botão verde de convidar: só a barra decide se ele aparece.
+function BotaoConvidar({ aoClicar }) {
+  return (
+    <button
+      className={`toque:min-h-[44px] flex h-10 items-center justify-center gap-1.5 rounded-[10px] border border-app-accent bg-app-accent px-3.5 text-[13px] font-semibold text-white hover:-translate-y-px hover:border-[#00977F] hover:bg-[#00977F] hover:shadow-[0_6px_16px_rgba(0,168,142,0.28)] ${TRANSICAO_BOTAO} ${ANEL_FOCO}`}
+      type="button"
+      onClick={aoClicar}
+    >
+      <PrototypeIcon size="s" name="uplus" />
+      <span className="font-bold">Convidar pessoa</span>
+    </button>
+  );
+}
+
 export function ListaEquipe(props) {
   const {
     usuarios,
@@ -716,32 +751,9 @@ export function ListaEquipe(props) {
           data-testid="barra-ferramentas"
           className={`mb-3 flex flex-wrap items-center justify-between gap-2 ${TEXTO_BASE} ${entrada("agenda-delay-200")}`}
         >
-          <label className="relative block flex-[1_1_240px]">
-            <PrototypeIcon
-              name="search"
-              size="s"
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              type="search"
-              aria-label="Buscar pessoa"
-              placeholder="Buscar por nome, e-mail ou telefone"
-              className="h-10 w-full rounded-[10px] border border-slate-200 bg-white pl-9 pr-3 text-[13px] text-app-ink placeholder:text-slate-400 focus:border-app-accent focus:shadow-[0_0_0_3px_rgba(0,168,142,0.12)] focus:outline-none toque:h-11 toque:text-[16px]"
-              value={searchName}
-              onChange={(e) => setSearchName(e.target.value)}
-            />
-          </label>
+          <CampoBusca valor={searchName} onMudar={setSearchName} />
           <div className="flex flex-wrap items-center gap-2">
-            {canCreateUsers && (
-              <button
-                type="button"
-                className={`flex h-10 items-center justify-center gap-1.5 rounded-[10px] border border-app-accent bg-app-accent px-3.5 text-[13px] font-semibold text-white hover:-translate-y-px hover:border-[#00977F] hover:bg-[#00977F] hover:shadow-[0_6px_16px_rgba(0,168,142,0.28)] toque:min-h-[44px] ${TRANSICAO_BOTAO} ${ANEL_FOCO}`}
-                onClick={onConvidar}
-              >
-                <PrototypeIcon name="uplus" size="s" />
-                <span className="font-bold">Convidar pessoa</span>
-              </button>
-            )}
+            {canCreateUsers && <BotaoConvidar aoClicar={onConvidar} />}
             <div className="relative">
               <button
                 ref={filterBtnRef}

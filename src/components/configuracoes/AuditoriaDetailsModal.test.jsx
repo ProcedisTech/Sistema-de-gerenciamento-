@@ -26,13 +26,13 @@ const base = {
   dadosNovos: '{"nome":"Depois","ativo":true}',
 };
 
-const mostrar = (registro, extra = {}) => {
-  const onClose = vi.fn();
-  const r = render(
-    <AuditoriaDetailsModal registro={registro} onClose={onClose} {...extra} />,
+function mostrar(registro, extra = {}) {
+  const aoFechar = vi.fn();
+  const tela = render(
+    <AuditoriaDetailsModal registro={registro} onClose={aoFechar} {...extra} />,
   );
-  return { onClose, ...r };
-};
+  return { ...tela, onClose: aoFechar };
+}
 
 describe("AuditoriaDetailsModal - detalhe do registro", () => {
   it("preserva alterações estruturadas, autorização e origem (também em StrictMode)", () => {
@@ -329,25 +329,21 @@ describe("AuditoriaDetailsModal - relatório", () => {
     expect(screen.getByText("CNPJ: Não cadastrado")).toBeInTheDocument();
   });
 
-  it("botões: Fechar, Imprimir / Salvar PDF chama exportar; exportando desabilita", async () => {
+  it("imprimir dispara a exportação, Fechar encerra e durante a geração o botão trava", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
-    const rel = relatorio();
-    const { rerender } = render(
-      <AuditoriaDetailsModal relatorio={rel} onClose={onClose} />,
+    const dados = relatorio();
+    const folha = (props) => (
+      <AuditoriaDetailsModal relatorio={props} onClose={onClose} />
     );
-    await user.click(
-      screen.getByRole("button", { name: "Imprimir / Salvar PDF" }),
-    );
-    expect(rel.exportar).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole("button", { name: "Fechar" }));
+    const { rerender } = render(folha(dados));
+    const botao = (name) => screen.getByRole("button", { name });
+    await user.click(botao("Imprimir / Salvar PDF"));
+    expect(dados.exportar).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(botao("Fechar"));
     expect(onClose).toHaveBeenCalledTimes(1);
-    rerender(
-      <AuditoriaDetailsModal
-        relatorio={{ ...rel, exportando: true }}
-        onClose={onClose}
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Gerando PDF…" })).toBeDisabled();
+    rerender(folha({ ...dados, exportando: true }));
+    expect(botao("Gerando PDF…")).toBeDisabled();
   });
 });

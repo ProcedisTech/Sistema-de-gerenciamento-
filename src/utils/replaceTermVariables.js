@@ -7,13 +7,10 @@ const CHAVES_PROCEDIMENTO = [
   "DESCRIÇÃO DO TRATAMENTO",
   "TRATAMENTO",
 ];
-
 const PROCEDIMENTO_SEM_ESPACO = new Set(
   CHAVES_PROCEDIMENTO.map((chave) => chave.replace(/\s+/g, "")),
 );
-
 const LINHA_VAZIA_PROCEDIMENTO = "_".repeat(45);
-
 const PEDACOS_COLADOS = [
   "hipertrofiad",
   "sangrame",
@@ -29,7 +26,6 @@ const PEDACOS_COLADOS = [
   "po",
   "um",
 ];
-
 const ESPACOS_INVISIVEIS = new Set([
   "\u00a0",
   "\u200b",
@@ -38,7 +34,7 @@ const ESPACOS_INVISIVEIS = new Set([
   "\ufeff",
   "\u2060",
 ]);
-
+/** Primeiro candidato que sobra com texto depois do trim (nulos são pulados). */
 function primeiroPreenchido(candidatos) {
   for (const candidato of candidatos) {
     if (candidato == null) continue;
@@ -47,7 +43,6 @@ function primeiroPreenchido(candidatos) {
   }
   return "";
 }
-
 function nomeEmObjeto(valor) {
   if (typeof valor === "string") return valor.trim();
   if (!valor || typeof valor !== "object") return "";
@@ -57,90 +52,84 @@ function nomeEmObjeto(valor) {
     valor.procedimentoNome,
   ]);
 }
-
 function nomeVindoDaLista(lista) {
   if (!Array.isArray(lista)) return "";
   return lista.map(nomeEmObjeto).filter(Boolean).join(", ");
 }
-
 function resolverProcedimento(ctx) {
   const bruto = ctx?.procedimento;
-  const vindoDoTexto = typeof bruto === "string" ? bruto.trim() : "";
-  const vindoDoObjeto =
-    bruto && typeof bruto === "object" ? nomeEmObjeto(bruto) : "";
+  const ehTexto = typeof bruto === "string";
+  const ehObjeto = Boolean(bruto) && typeof bruto === "object";
   return primeiroPreenchido([
-    vindoDoTexto,
-    vindoDoObjeto,
+    ehTexto ? bruto.trim() : "",
+    ehObjeto ? nomeEmObjeto(bruto) : "",
     ctx?.nomeProcedimento,
     nomeVindoDaLista(ctx?.procedimentos),
   ]);
 }
-
 function montarValores(ctx) {
-  const origem = ctx || {};
-  const pac = origem.pac || {};
-  const clinica = origem.clinica || {};
-  const prof = origem.prof || {};
+  const { pac = {}, clinica = {}, prof = {} } = ctx || {};
+  const doPac = pac || {};
+  const daClinica = clinica || {};
+  const doProf = prof || {};
+  const procedimento = resolverProcedimento(ctx || {});
   const valores = {
-    "NOME DO PACIENTE": primeiroPreenchido([pac.nome, pac.nomeCompleto]),
-    "CPF DO PACIENTE": primeiroPreenchido([pac.cpf]),
-    "RG DO PACIENTE": primeiroPreenchido([pac.rg]),
-    "DATA DE NASCIMENTO DO PACIENTE": formatDateBR(pac.dataNascimento),
-    "TELEFONE DO PACIENTE": primeiroPreenchido([pac.telefone]),
-    "NOME DA CLÍNICA": primeiroPreenchido([clinica.nome]),
-    "CNPJ DA CLÍNICA": primeiroPreenchido([clinica.cnpj]),
-    "NOME DO PROFISSIONAL": primeiroPreenchido([prof.nome]),
+    "NOME DO PACIENTE": primeiroPreenchido([doPac.nome, doPac.nomeCompleto]),
+    "CPF DO PACIENTE": primeiroPreenchido([doPac.cpf]),
+    "RG DO PACIENTE": primeiroPreenchido([doPac.rg]),
+    "DATA DE NASCIMENTO DO PACIENTE": formatDateBR(doPac.dataNascimento),
+    "TELEFONE DO PACIENTE": primeiroPreenchido([doPac.telefone]),
+    "NOME DA CLÍNICA": primeiroPreenchido([daClinica.nome]),
+    "CNPJ DA CLÍNICA": primeiroPreenchido([daClinica.cnpj]),
+    "NOME DO PROFISSIONAL": primeiroPreenchido([doProf.nome]),
   };
-  const procedimento = resolverProcedimento(origem);
-  for (const chave of CHAVES_PROCEDIMENTO) {
+  CHAVES_PROCEDIMENTO.forEach((chave) => {
     valores[chave] = procedimento;
-  }
+  });
   return valores;
 }
-
+/** Posição do próximo "[" (ou da entidade &#91;) a partir de `desde`, ou -1. */
 function indiceDoAbre(html, desde) {
   const busca = /\[|&#91;/gi;
   busca.lastIndex = desde;
   const achado = busca.exec(html);
   return achado ? achado.index : -1;
 }
-
+/**
+ * Lê o que há entre o colchete que abre em `inicio` e o que fecha (também como
+ * entidade). Tags no meio entram no miolo. Sem fechamento: null.
+ */
 function lerColchete(html, inicio) {
-  const largura = html[inicio] === "[" ? 1 : 5;
-  let cursor = inicio + largura;
+  let cursor = inicio + (html[inicio] === "[" ? 1 : 5);
   let miolo = "";
   while (cursor < html.length) {
-    if (html[cursor] === "]") {
-      return { miolo, fim: cursor + 1 };
-    }
+    const atual = html[cursor];
+    if (atual === "]") return { miolo, fim: cursor + 1 };
     if (html.slice(cursor, cursor + 5).toLowerCase() === "&#93;") {
       return { miolo, fim: cursor + 5 };
     }
-    if (html[cursor] === "<") {
+    if (atual === "<") {
       const fechaTag = html.indexOf(">", cursor);
       if (fechaTag === -1) return null;
       miolo += html.slice(cursor, fechaTag + 1);
       cursor = fechaTag + 1;
       continue;
     }
-    miolo += html[cursor];
+    miolo += atual;
     cursor += 1;
   }
   return null;
 }
-
 function semInvisivel(texto) {
   return Array.from(texto)
     .filter((caractere) => !ESPACOS_INVISIVEIS.has(caractere))
     .join("");
 }
-
+/** Nome da variável sem tag, nbsp, invisíveis nem espaço, em caixa alta. */
 function chaveCanonico(miolo) {
-  return semInvisivel(miolo.replace(/<[^>]*>/g, "").replace(/&nbsp;/gi, ""))
-    .replace(/\s+/g, "")
-    .toUpperCase();
+  const semMarcacao = miolo.replace(/<[^>]*>/g, "").replace(/&nbsp;/gi, "");
+  return semInvisivel(semMarcacao).replace(/\s+/g, "").toUpperCase();
 }
-
 function indiceSemEspaco(valores) {
   const indice = new Map();
   for (const [chave, valor] of Object.entries(valores)) {
@@ -167,38 +156,33 @@ function trocarColchetes(html, valores) {
       continue;
     }
     const chave = chaveCanonico(lido.miolo);
-    const conhecido = indice.has(chave);
-    const valor = conhecido ? indice.get(chave) : "";
-    if (conhecido && PROCEDIMENTO_SEM_ESPACO.has(chave) && !valor) {
+    const valor = indice.has(chave) ? indice.get(chave) : "";
+    if (indice.has(chave) && PROCEDIMENTO_SEM_ESPACO.has(chave) && !valor) {
       saida += LINHA_VAZIA_PROCEDIMENTO;
-    } else if (valor) {
-      saida += valor;
     } else {
-      saida += html.slice(abre, lido.fim);
+      // Sem valor (ou variável desconhecida), o trecho original fica como estava.
+      saida += valor || html.slice(abre, lido.fim);
     }
     cursor = lido.fim;
   }
   return saida;
 }
-
+/** Sem RG, a frase "portador do RG [..] e" perde o RG e o "e". */
 function omitirRgAusente(html) {
   return html.replace(
     /portador do\s+RG\s*(?:\[|&#91;)[\s\S]*?(?:\]|&#93;)\s*e/gi,
     "portador do",
   );
 }
-
 function linhasDeHtml(html) {
   return String(html)
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/p>\s*<p[^>]*>/gi, "\n")
     .split("\n");
 }
-
 function textoSemTag(linha) {
   return linha.replace(/<[^>]*>/g, "");
 }
-
 function pedacoFinal(linha) {
   const visivel = textoSemTag(linha).replace(/\s+$/g, "").toLowerCase();
   for (const pedaco of PEDACOS_COLADOS) {
@@ -206,7 +190,6 @@ function pedacoFinal(linha) {
   }
   return /(^|\s)d$/i.test(visivel);
 }
-
 function juntarLinhas(linhas) {
   const acumulado = [];
   for (const linha of linhas) {
@@ -241,7 +224,6 @@ function juntarLinhas(linhas) {
   }
   return acumulado;
 }
-
 function marcadorSolto(linha) {
   const visivel = textoSemTag(linha).trim();
   if (/^[-*•]$/.test(visivel)) return "<li></li>";
@@ -249,7 +231,6 @@ function marcadorSolto(linha) {
   if (!item) return linha;
   return `<li>${item[2]}</li>`;
 }
-
 function letraMinuscula(texto) {
   const caractere = Array.from(texto)[0] || "";
   return (
@@ -258,38 +239,34 @@ function letraMinuscula(texto) {
     caractere.toUpperCase() !== caractere
   );
 }
-
+/** Texto todo em caixa alta (mais de 6 caracteres) vira negrito. */
 function negritoCaixaAlta(html) {
   const visivel = textoSemTag(html).replace(/\s+/g, " ").trim();
   if (visivel.length <= 6) return html;
   const letras = Array.from(visivel)
     .filter((caractere) => caractere.toLowerCase() !== caractere.toUpperCase())
     .join("");
-  if (!letras || letras !== letras.toUpperCase()) return html;
-  return `<strong>${html}</strong>`;
+  const todasMaiusculas = letras !== "" && letras === letras.toUpperCase();
+  return todasMaiusculas ? `<strong>${html}</strong>` : html;
 }
-
 export function formatDateBR(isoDate) {
   if (isoDate == null || String(isoDate).trim() === "") return "";
   const bruto = String(isoDate).trim();
   if (/^\d{2}\/\d{2}\/\d{4}/.test(bruto)) return bruto;
   const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(bruto);
   if (!iso) return bruto;
-  return `${iso[3]}/${iso[2]}/${iso[1]}${bruto.slice(iso[0].length)}`;
+  const [prefixo, ano, mes, dia] = iso;
+  return `${dia}/${mes}/${ano}${bruto.slice(prefixo.length)}`;
 }
-
 export function normalizeTermHtml(inputHtml) {
   if (inputHtml == null || inputHtml === "") return "";
   const juntas = juntarLinhas(linhasDeHtml(inputHtml)).map(marcadorSolto);
   return negritoCaixaAlta(juntas.join("\n"));
 }
-
 export function replaceTermVariables(html, ctx) {
   if (html == null || html === "") return "";
   const valores = montarValores(ctx);
   let trabalho = String(html);
-  if (!valores["RG DO PACIENTE"]) {
-    trabalho = omitirRgAusente(trabalho);
-  }
+  if (!valores["RG DO PACIENTE"]) trabalho = omitirRgAusente(trabalho);
   return normalizeTermHtml(trocarColchetes(trabalho, valores));
 }

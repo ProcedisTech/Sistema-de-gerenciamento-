@@ -20,7 +20,6 @@ import {
 
 const ITENS_POR_PAGINA = 5;
 const LIMITE_CARGA = 200;
-
 const OPCOES_PERIODO = [
   ["", "Todo o período"],
   ["1h", "Última hora"],
@@ -49,14 +48,12 @@ const marcadoSuspeito = (reg) => (reg.suspeito ?? reg.isSuspeito) === true;
 const motivoSuspeita = (reg) => reg.motivoSuspeita || reg.motivo;
 const nomeDaAcao = (codigo) =>
   ACOES_MAP[codigo]?.label || (codigo ? codigo.replace(/_/g, " ") : "Ação");
-
 function iconePara(nome) {
   if (nome.startsWith("Convite")) return "mail";
   if (nome.includes("perfil") || nome.startsWith("Perfil")) return "shield";
   if (nome.startsWith("Acesso")) return "lock";
   return "pen";
 }
-
 // O jsPDF não desenha setas e pontuação tipográfica na fonte padrão.
 function textoSeguroPdf(entrada) {
   return String(entrada ?? "")
@@ -68,7 +65,6 @@ function textoSeguroPdf(entrada) {
     .replace(/\r\n/g, "\n")
     .trim();
 }
-
 function descricaoPdf(entrada) {
   if (!entrada) return "-";
   const texto = textoSeguroPdf(entrada);
@@ -458,10 +454,9 @@ function Paginador({ atual, total, classeEntrada, irPara }) {
 }
 
 export function AuditoriaView({ roleUserId = "" } = {}) {
-  const { canExportPdf } = usePapel();
   const toast = useToast();
+  const { canExportPdf } = usePapel();
   const { fuso } = useFusoClinica();
-
   const [itens, setItens] = useState([]);
   const [totalServidor, setTotalServidor] = useState(0);
   const [equipe, setEquipe] = useState([]);
@@ -478,7 +473,6 @@ export function AuditoriaView({ roleUserId = "" } = {}) {
   const [apenasSuspeitas, setApenasSuspeitas] = useState(false);
   const [sentido, setSentido] = useState("desc");
   const [pagina, setPagina] = useState(1);
-
   const [aberto, setAberto] = useState(null);
   const [mostrarRelatorio, setMostrarRelatorio] = useState(false);
   const [gerando, setGerando] = useState(false);
@@ -486,14 +480,12 @@ export function AuditoriaView({ roleUserId = "" } = {}) {
   const [propVista, setPropVista] = useState(roleUserId);
   // Dentro da ficha da pessoa (recebe o responsável): cartões mais compactos.
   const embutido = !!roleUserId;
-
   // A prop manda no filtro de responsável quando muda (ajuste no render, sem efeito).
   if (propVista !== roleUserId) {
     setPropVista(roleUserId);
     setResponsavel(roleUserId || "");
     setPagina(1);
   }
-
   const buscarHistorico = useCallback(async () => {
     try {
       const resp = await auditoriaApi.list({ page: 0, size: LIMITE_CARGA });
@@ -508,7 +500,6 @@ export function AuditoriaView({ roleUserId = "" } = {}) {
       setCarregando(false);
     }
   }, []);
-
   const buscarClinica = useCallback(async () => {
     try {
       setClinica(await clinicaApi.buscar());
@@ -517,7 +508,6 @@ export function AuditoriaView({ roleUserId = "" } = {}) {
       setFalhouClinica(true);
     }
   }, []);
-
   const buscarEquipe = useCallback(async () => {
     try {
       setEquipe((await equipeApi.list()) ?? []);
@@ -564,7 +554,6 @@ export function AuditoriaView({ roleUserId = "" } = {}) {
     setSentido("desc");
     setPagina(1);
   };
-
   const visiveis = useMemo(() => {
     const agora = Date.now();
     let lista = periodo
@@ -613,7 +602,6 @@ export function AuditoriaView({ roleUserId = "" } = {}) {
     (paginaVigente - 1) * ITENS_POR_PAGINA,
     paginaVigente * ITENS_POR_PAGINA,
   );
-
   const opcoesResponsavel = useMemo(() => {
     const conhecidos = new Set(equipe.map((p) => p.id));
     const adicionais = [];
@@ -628,7 +616,6 @@ export function AuditoriaView({ roleUserId = "" } = {}) {
     });
     return [...equipe, ...adicionais];
   }, [equipe, itens]);
-
   const opcoesAcao = useMemo(() => {
     const codigos = new Set([
       ...Object.keys(ACOES_MAP),
@@ -638,7 +625,6 @@ export function AuditoriaView({ roleUserId = "" } = {}) {
       .map((codigo) => ({ codigo, rotulo: nomeDaAcao(codigo) }))
       .sort((a, b) => a.rotulo.localeCompare(b.rotulo, "pt-BR"));
   }, [itens]);
-
   const qtdSuspeitas = visiveis.filter(marcadoSuspeito).length;
   const qtdPessoas = new Set(visiveis.map((r) => r.roleUserId).filter(Boolean))
     .size;

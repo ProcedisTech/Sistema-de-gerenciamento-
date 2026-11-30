@@ -111,7 +111,6 @@ export function mapResumoToLegacy(resumo) {
     totalCount: alertasPerfil.length + alertasAnamnese.length,
   };
 }
-
 const resumoClinicoCache = new Map();
 
 export function clearResumoClinicoCache(pacienteId) {
@@ -133,6 +132,7 @@ export function useAlertasClinicos(pacienteId, { refreshKey } = {}) {
       setIsLoading(false);
       return undefined;
     }
+
     const currentCached = resumoClinicoCache.get(String(pacienteId));
     if (currentCached && !refreshKey) {
       setResumoRaw(currentCached);
@@ -142,7 +142,7 @@ export function useAlertasClinicos(pacienteId, { refreshKey } = {}) {
     }
 
     let cancelled = false;
-    (async () => {
+    const carregar = async () => {
       try {
         const dto = await perfilClinicoApi.resumo(pacienteId);
         if (!cancelled) {
@@ -154,7 +154,8 @@ export function useAlertasClinicos(pacienteId, { refreshKey } = {}) {
       } finally {
         if (!cancelled) setIsLoading(false);
       }
-    })();
+    };
+    carregar();
     return () => {
       cancelled = true;
     };

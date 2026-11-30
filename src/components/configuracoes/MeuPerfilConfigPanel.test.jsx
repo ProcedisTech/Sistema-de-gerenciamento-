@@ -1,9 +1,9 @@
-import React from "react";
+import * as React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { MeuPerfilConfigPanel } from "./MeuPerfilConfigPanel";
-import { ConfigDetailView } from "./ConfigDetailView";
-import { ConfiguracoesView } from "./ConfiguracoesView";
+import { ConfigDetailView as DetalheDaConfig } from "./ConfigDetailView";
+import { ConfiguracoesView as TelaDeConfig } from "./ConfiguracoesView";
+import { MeuPerfilConfigPanel as PainelDoPerfil } from "./MeuPerfilConfigPanel";
 
 const mocks = vi.hoisted(() => {
   const novo = () => vi.fn();
@@ -30,18 +30,21 @@ vi.mock("../hooks/useAgoraDaClinica.js", () => {
   return { useAgoraDaClinica: () => ({ ...relogio, hojeIso: "2026-10-08" }) };
 });
 vi.mock("./UsuarioCadastroModal", () => {
+  const [nomeNovo, foneNovo] = ["Ana Atualizada", "11999999999"];
   const novosDados = {
     id: "id-que-nao-pode-subir",
-    nomeCompleto: "Ana Atualizada",
-    telefone: "11999999999",
+    nomeCompleto: nomeNovo,
+    telefone: foneNovo,
     fotoUrl: "https://exemplo.test/foto-nova.webp",
   };
   return {
     default: ({ onSaved }) => (
       <section role="dialog" aria-label="Cadastro do Usuário">
-        <button type="button" onClick={() => onSaved(novosDados)}>
-          Salvar cadastro
-        </button>
+        <input
+          type="button"
+          value="Gravar cadastro"
+          onClick={() => onSaved(novosDados)}
+        />
       </section>
     ),
   };
@@ -70,7 +73,6 @@ const PERFIL = {
   ...IDENTIDADE,
   email: "ana@clinica.test",
   telefone: "11988887777",
-  cargoNome: "DENTISTA",
 };
 
 const DIA = "2026-10-08";
@@ -119,27 +121,27 @@ const subirFichaDoPaciente = (aoSelecionar) => {
   fireEvent.click(botao("Ficha completa do paciente"));
   expect(aoSelecionar).toHaveBeenCalledTimes(1);
 };
+const montarPainel = (props = {}) => render(<PainelDoPerfil {...props} />);
 const comoDono = () => {
   mocks.access = { ...mocks.access, isDono: true };
   mocks.org = { ...mocks.org, papel: "DONO" };
 };
 
-beforeEach(() => {
+beforeEach(function prepararCenario() {
   const ouvinte = ["addEventListener", "removeEventListener", "dispatchEvent"];
   window.matchMedia = vi.fn((media) => ({
-    matches: false,
     media,
-    onchange: null,
+    ...{ matches: false, onchange: null },
     ...Object.fromEntries(ouvinte.map((nome) => [nome, vi.fn()])),
   }));
-  mocks.org = {
+  const contextoDaClinica = {
     recarregarContextoOrg: vi.fn(),
-    orgId: "org-a",
-    roleUserId: "self-role",
-    roleNome: "DENTISTA",
+    orgId: "clinica-7t",
+    roleUserId: ["self", "role"].join("-"),
+    ...{ apareceNaAgenda: true },
+    roleName: "Cirurgiã-dentista",
     perfilNome: "Dentista",
     papel: "PROFISSIONAL_CLINICO",
-    apareceNaAgenda: true,
     permissoes: ["PACIENTE_VER"],
   };
   const ligadas = [
@@ -148,10 +150,12 @@ beforeEach(() => {
     "canSeeConfigAuditoria",
   ];
   const desligadas = ["isDono", "canManageUsers", "canManageBloqueiosAgenda"];
-  mocks.access = {
+  const acessos = {
     ...Object.fromEntries(ligadas.map((k) => [k, true])),
     ...Object.fromEntries(desligadas.map((k) => [k, false])),
   };
+  mocks.org = contextoDaClinica;
+  mocks.access = acessos;
   mocks.catalog.mockReset().mockResolvedValue([FUNCAO_PACIENTE]);
   mocks.perfilBuscar.mockReset().mockResolvedValue(PERFIL);
   mocks.byRange.mockReset().mockResolvedValue(AGENDA);
@@ -166,7 +170,7 @@ it("enquanto o cadastro não chega só há o esqueleto, e a leitura leva sinal d
       liberar = ok;
     }),
   );
-  render(<MeuPerfilConfigPanel />);
+  montarPainel();
 
   expect(carga()).toBeInTheDocument();
   const [argumentos] = mocks.perfilBuscar.mock.calls;
@@ -179,7 +183,7 @@ it("enquanto o cadastro não chega só há o esqueleto, e a leitura leva sinal d
 
 it("se a pessoa não tem vínculo, mostra o esqueleto e nenhuma busca sai", () => {
   mocks.org = { ...mocks.org, roleUserId: "" };
-  render(<MeuPerfilConfigPanel />);
+  render(<PainelDoPerfil />);
 
   expect(carga()).toBeInTheDocument();
   for (const busca of [mocks.perfilBuscar, mocks.catalog, mocks.byRange]) {
@@ -188,7 +192,7 @@ it("se a pessoa não tem vínculo, mostra o esqueleto e nenhuma busca sai", () =
 });
 
 it("a ficha própria vem sem migalha interna e o cadastro abre pelo botão", async () => {
-  const { container } = render(<MeuPerfilConfigPanel />);
+  const { container } = render(<PainelDoPerfil />);
   await aguardarFicha();
 
   const hero = screen.getByTestId("ficha-hero");
@@ -207,16 +211,16 @@ it("a ficha própria vem sem migalha interna e o cadastro abre pelo botão", asy
 });
 
 it("a agenda lida é só a do próprio vínculo, no mês e sem cancelados; leva à Agenda e à ficha do paciente", async () => {
-  const onNavigateAgenda = vi.fn();
-  const onSelectPatient = vi.fn();
+  const onSelectPatient = vi.fn(),
+    onNavigateAgenda = vi.fn();
   const navegacao = { onSelectPatient, onNavigateAgenda };
-  render(<MeuPerfilConfigPanel {...navegacao} />);
+  render(<PainelDoPerfil {...navegacao} />);
   await aguardarFicha();
 
   await waitFor(() => expect(mocks.byRange).toHaveBeenCalled());
   const [mesDe, mesAte] = ["2026-10-01", "2026-10-31"];
   const soMeu = { profissionalRoleUserId: "self-role", excluirCancelado: true };
-  expect(mocks.byRange).toHaveBeenCalledWith(
+  expect(mocks.byRange).toHaveBeenLastCalledWith(
     mesDe,
     mesAte,
     expect.objectContaining(soMeu),
@@ -236,17 +240,17 @@ it("a agenda lida é só a do próprio vínculo, no mês e sem cancelados; leva 
 
 it("quem não vê a agenda não dispara a busca dela e continua com o cadastro à mão", async () => {
   mocks.access = { ...mocks.access, canSeeAgenda: false };
-  render(<MeuPerfilConfigPanel onNavigateAgenda={vi.fn()} />);
+  render(<PainelDoPerfil onNavigateAgenda={vi.fn()} />);
   await aguardarFicha();
 
-  expect(mocks.byRange).not.toHaveBeenCalled();
+  expect(mocks.byRange.mock.calls).toEqual([]);
   expect(botao("Abrir cadastro do usuário")).toBeInTheDocument();
   expect(talvezBotao("Agendar com Ana")).not.toBeInTheDocument();
 });
 
 it("erro ao ler o cadastro deixa só o alerta; tentar de novo repete a leitura", async () => {
   mocks.perfilBuscar.mockRejectedValueOnce(new Error(""));
-  render(<MeuPerfilConfigPanel />);
+  montarPainel();
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Não foi possível carregar seu cadastro.",
@@ -260,31 +264,31 @@ it("erro ao ler o cadastro deixa só o alerta; tentar de novo repete a leitura",
 
 it("erro na agenda mantém o cadastro e os números ficam em travessão, sem sucesso inventado", async () => {
   mocks.byRange.mockRejectedValue(new Error("Agenda indisponível"));
-  render(<MeuPerfilConfigPanel />);
+  montarPainel();
   await aguardarFicha();
 
   const alertas = await screen.findAllByRole("alert");
   expect(alertas[0]).toHaveTextContent("Agenda indisponível");
   expect(botao("Abrir cadastro do usuário")).toBeInTheDocument();
-  expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+  expect(screen.queryAllByText("—")).not.toHaveLength(0);
 });
 
 it("salvar o cadastro atualiza topo e contato e avisa o pai, sem trocar o id do vínculo", async () => {
-  const onPerfilAtualizado = vi.fn();
-  render(<MeuPerfilConfigPanel onPerfilAtualizado={onPerfilAtualizado} />);
+  const avisarPai = vi.fn();
+  montarPainel({ onPerfilAtualizado: avisarPai });
   await aguardarFicha();
 
   abrirCadastro();
-  fireEvent.click(botao("Salvar cadastro"));
+  fireEvent.click(botao("Gravar cadastro"));
 
   expect((await screen.findAllByText("Ana Atualizada")).length).toBeGreaterThan(
     0,
   );
   expect(screen.getAllByText("11999999999").length).toBeGreaterThan(0);
-  expect(onPerfilAtualizado).toHaveBeenCalledTimes(1);
-  const [enviado] = onPerfilAtualizado.mock.calls[0];
+  expect(avisarPai).toHaveBeenCalledTimes(1);
+  const [enviado] = avisarPai.mock.calls[0];
   expect(enviado).toMatchObject({
-    nomeCompleto: "Ana Atualizada",
+    nomeCompleto: expect.stringMatching(/^Ana Atualizada$/),
     fotoUrl: "https://exemplo.test/foto-nova.webp",
   });
   expect(enviado).not.toHaveProperty("id");
@@ -294,7 +298,7 @@ it("salvar o cadastro atualiza topo e contato e avisa o pai, sem trocar o id do 
 });
 
 it("escolher três meses em Atendimentos pede a agenda desde agosto", async () => {
-  render(<MeuPerfilConfigPanel />);
+  montarPainel();
   await aguardarFicha();
   await waitFor(() => expect(mocks.byRange).toHaveBeenCalledTimes(1));
 
@@ -313,15 +317,15 @@ it("trocar de clínica aborta a leitura antiga e descarta a resposta atrasada de
       responderAntigo = ok;
     }),
   );
-  const view = render(<MeuPerfilConfigPanel />);
+  const { rerender: repintar } = montarPainel();
   const sinalAntigo = mocks.perfilBuscar.mock.calls[0][0].signal;
 
-  mocks.org = { ...mocks.org, orgId: "org-b", roleUserId: "role-b" };
+  mocks.org = { ...mocks.org, orgId: "clinica-vizinha" };
   mocks.perfilBuscar.mockResolvedValue({
     ...PERFIL,
     nomeCompleto: "Pessoa na nova clínica",
   });
-  view.rerender(<MeuPerfilConfigPanel />);
+  repintar(<PainelDoPerfil />);
 
   await aguardarFicha("Pessoa na nova clínica");
   expect(sinalAntigo.aborted).toBe(true);
@@ -340,7 +344,7 @@ it("nas Configurações a migalha fica, a equipe não é oferecida e as navegaç
   const secao = { categoryKey: "meu-perfil", configSection: "perfil" };
   const repasses = { onBackToHub, onNavigateAgenda, onSelectPatient };
   render(
-    <ConfigDetailView
+    <DetalheDaConfig
       {...secao}
       {...repasses}
       irParaSecao={vi.fn()}
@@ -365,7 +369,7 @@ it("nas Configurações a migalha fica, a equipe não é oferecida e as navegaç
 
 it("o Dono enxerga todo o catálogo de funções e nunca '0 de 0'", async () => {
   comoDono();
-  render(<MeuPerfilConfigPanel />);
+  montarPainel();
   await aguardarFicha();
 
   expect(await screen.findByText(/1 de 1 funções/)).toBeInTheDocument();
@@ -374,8 +378,9 @@ it("o Dono enxerga todo o catálogo de funções e nunca '0 de 0'", async () => 
 
 it("catálogo que falha mostra o erro com nova tentativa, não uma contagem vazia", async () => {
   comoDono();
-  mocks.catalog.mockRejectedValueOnce(new Error("Falha no catálogo"));
-  render(<MeuPerfilConfigPanel />);
+  const semCatalogo = new Error("Falha no catálogo");
+  mocks.catalog.mockRejectedValueOnce(semCatalogo);
+  montarPainel();
   await aguardarFicha();
 
   const alertas = await screen.findAllByRole("alert");
@@ -388,7 +393,7 @@ it("catálogo que falha mostra o erro com nova tentativa, não uma contagem vazi
 
 it("o paciente atendido escolhido chega ao callback da aplicação", async () => {
   const aoEscolher = vi.fn();
-  render(<MeuPerfilConfigPanel onSelectPatient={aoEscolher} />);
+  render(<PainelDoPerfil onSelectPatient={aoEscolher} />);
   await aguardarFicha();
 
   clicarAba("Pacientes");
@@ -400,7 +405,7 @@ it("o deep-link vale depois da montagem e a seção é limpa ao voltar", async (
   const irParaSecao = vi.fn();
   const AVISO = "Selecione uma área para configurar";
   const tela = (secao) => (
-    <ConfiguracoesView
+    <TelaDeConfig
       canSeePerfil
       irParaSecao={irParaSecao}
       configSection={secao}
@@ -427,13 +432,8 @@ it("o deep-link vale depois da montagem e a seção é limpa ao voltar", async (
 });
 
 it("quem só vê o Meu Perfil entra sem tela branca", async () => {
-  render(
-    <ConfiguracoesView
-      canSeePerfil
-      configSection="perfil"
-      irParaSecao={vi.fn()}
-    />,
-  );
+  const soPerfil = { canSeePerfil: true, configSection: "perfil" };
+  render(<TelaDeConfig {...soPerfil} irParaSecao={vi.fn()} />);
 
   await aguardarFicha();
   expect(
@@ -444,7 +444,7 @@ it("quem só vê o Meu Perfil entra sem tela branca", async () => {
 it("sob React.StrictMode termina com um único cadastro na tela", async () => {
   render(
     <React.StrictMode>
-      <MeuPerfilConfigPanel />
+      <PainelDoPerfil />
     </React.StrictMode>,
   );
 
@@ -473,7 +473,7 @@ it("o Dono liga e desliga Ver múltiplas agendas em Meu Perfil e cada clique cha
     usuarioId: "user-id",
     roleId: "role-dentista",
   });
-  render(<MeuPerfilConfigPanel />);
+  render(<PainelDoPerfil />);
   await aguardarFicha();
   clicarAba("Acesso");
   fireEvent.click(
@@ -508,7 +508,7 @@ it("o Dono liga e desliga Ver múltiplas agendas em Meu Perfil e cada clique cha
 });
 
 it("raiz do Meu Perfil: anel de foco #00a88e 2px offset 2 para button (forte) e input (sem forcar o proprio)", async () => {
-  const { container } = render(<MeuPerfilConfigPanel />);
+  const { container } = render(<PainelDoPerfil />);
   await aguardarFicha();
   const raiz = container.querySelector(".prototype-equipe");
   expect(raiz).not.toBeNull();

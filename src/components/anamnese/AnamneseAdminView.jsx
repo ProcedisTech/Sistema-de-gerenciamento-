@@ -1,6 +1,6 @@
 // ⚠️ APOSENTADO — substituído pelo roteamento direto em ConfigDetailView (PerguntasCategoriasPanel + FichasPanel). Não usar/importar. Remover após validação em produção.
 import React, { useState, useCallback, useEffect } from 'react';
-import { ClipboardList, Tag, HelpCircle, FileText, X, Settings } from 'lucide-react';
+import { X, Tag, Settings, HelpCircle, FileText, ClipboardList } from 'lucide-react';
 import { CategoryManager } from './CategoryManager';
 import { QuestionManager } from './QuestionManager';
 import { FichaBuilder } from './FichaBuilder';
@@ -100,6 +100,13 @@ export function AnamneseAdminView({ embeddedSection } = {}) {
     };
   }, [painelCategoria, fecharPainelCategoria, activeTab]);
 
+  const painelAcessoPublico =
+    activeTab === 'config' ? (
+      <div className="p-4 sm:p-6 lg:p-8">
+        <AnamneseConfigPublicaPanel />
+      </div>
+    ) : null;
+
   return (
     <div className={`flex flex-col ${embedded ? '' : 'lg:flex-row lg:gap-8 xl:gap-10'}`}>
       {/* Coluna esquerda: contexto + abas (mobile: topo; desktop: sidebar) — oculto quando embutido em Configurações */}
@@ -192,11 +199,7 @@ export function AnamneseAdminView({ embeddedSection } = {}) {
         )}
         {activeTab === 'perguntas' && <QuestionManager />}
         {activeTab === 'fichas' && <FichaBuilder />}
-        {activeTab === 'config' && (
-          <div className={['p-4', 'sm:p-6', 'lg:p-8'].join(' ')}>
-            <AnamneseConfigPublicaPanel />
-          </div>
-        )}
+        {painelAcessoPublico}
       </div>
     </div>
   );

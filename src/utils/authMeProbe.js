@@ -4,18 +4,36 @@ import { authHeadersForFetch, getOrgId } from '../services/api.js';
 const AUTH_ME_PATH = '/api/auth/me';
 const TTL_MS = 5000;
 
-let cache = {
-  key: '',
-  /** @type {Promise<{ status: number, payload: object | null, ok: boolean }> | null} */
+/** @typedef {{ status: number, payload: object | null, ok: boolean }} AuthMeSnapshot */
+
+// Um único espaço de cache, valendo para uma organização por vez (chave = org do momento).
+const cache = {
+  /** @type {string | null} */
+  chave: null,
+  /** @type {Promise<AuthMeSnapshot> | null} */
   inFlight: null,
   /** @type {number} */
   expiresAt: 0,
-  /** @type {{ status: number, payload: object | null, ok: boolean } | null} */
+  /** @type {AuthMeSnapshot | null} */
   snapshot: null,
 };
 
 export function invalidateAuthMeCache() {
-  cache = { key: '', inFlight: null, expiresAt: 0, snapshot: null };
+  cache.chave = null;
+  cache.inFlight = null;
+  cache.expiresAt = 0;
+  cache.snapshot = null;
+}
+
+async function buscar(url, headers) {
+  const res = await fetch(url, {
+    method: 'GET',
+    credentials: 'include',
+    cache: 'no-store',
+    headers,
+  });
+  const payload = res.ok ? await res.json().catch(() => ({})) : null;
+  return { status: res.status, payload, ok: res.ok };
 }
 
 /**
@@ -27,41 +45,31 @@ export function invalidateAuthMeCache() {
  * Se você está logado e vê 401 em /auth/me e em /api/v1/*, confira VITE_API_BASE_URL vazio em dev (proxy :5173).
  */
 export async function fetchAuthMeSnapshot() {
-  const headers = { ...(await authHeadersForFetch({ needsOrg: false })) };
-  const key = `${headers.Authorization ?? ''}:${getOrgId()}`;
-  const now = Date.now();
-  if (cache.key === key && cache.snapshot && cache.expiresAt > now) {
+  const headers = authHeadersForFetch({ needsOrg: false });
+  const chave = String(getOrgId());
+  const mesmaOrg = cache.chave === chave;
+
+  if (mesmaOrg && cache.snapshot && Date.now() < cache.expiresAt) {
     return cache.snapshot;
   }
-  if (cache.key === key && cache.inFlight) {
+  if (mesmaOrg && cache.inFlight) {
     return cache.inFlight;
   }
 
   const url = resolveApiUrl(AUTH_ME_PATH);
-  const inFlight = (async () => {
-    try {
-      const res = await fetch(url, {
-        method: 'GET',
-        credentials: 'include',
-        cache: 'no-store',
-        headers,
-      });
-      const status = res.status;
-      let payload = null;
-      if (res.ok) {
-        payload = await res.json().catch(() => ({}));
-      }
-      const data = { status, payload, ok: res.ok };
-      if (cache.key === key) {
+  cache.chave = chave;
+  const voo = buscar(url, headers)
+    .then((data) => {
+      // só guarda se a org não mudou nem o cache foi invalidado durante o pedido
+      if (cache.chave === chave) {
         cache.snapshot = data;
         cache.expiresAt = Date.now() + TTL_MS;
       }
       return data;
-    } finally {
-      if (cache.key === key) cache.inFlight = null;
-    }
-  })();
-  cache = { key, inFlight, expiresAt: 0, snapshot: null };
-
-  return inFlight;
+    })
+    .finally(() => {
+      cache.inFlight = null;
+    });
+  cache.inFlight = voo;
+  return voo;
 }

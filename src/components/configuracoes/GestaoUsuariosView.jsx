@@ -1,17 +1,17 @@
-// Gestão de Equipe (casca): decide qual vista aparece (lista, ficha da pessoa, perfis, auditoria),
-// guarda filtros e janelas e entrega tudo pronto aos filhos. Dados vêm de useEquipeDados, regras de
-// filtrosEquipe; a lista e a barra de perfis são ListaEquipe e BarraPerfis.
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useOrg } from "../../contexts/OrgContext";
+// Gestão de Equipe (casca): escolhe a vista (lista, ficha da pessoa, perfis, auditoria), mantém os
+// filtros acima das vistas e entrega tudo pronto aos filhos. Dados: useEquipeDados; regras de filtro:
+// filtrosEquipe e useFiltrosEquipe; lista e barra de perfis: ListaEquipe e BarraPerfis.
+import React, { useLayoutEffect, useMemo, useState } from "react";
 import { usePapel } from "../../hooks/usePapel";
+import { useOrg } from "../../contexts/OrgContext";
 import { useToast } from "../../contexts/useToast.js";
 import { getApiErrorToastMessage } from "../../services/api";
 import { useAgoraDaClinica } from "../hooks/useAgoraDaClinica.js";
 import {
-  sortProfilesByHierarchy,
-  prunePinnedProfileIds,
   catalogFunctionTotal,
   profileFunctionCount,
+  prunePinnedProfileIds,
+  sortProfilesByHierarchy,
 } from "./equipePrototypeUtils";
 import { useNavigate } from "react-router";
 import { useRotaAtual } from "../../rotas/useRotaAtual.js";
@@ -27,6 +27,7 @@ import { AuditoriaView } from "./AuditoriaView";
 import EquipePessoaView from "./EquipePessoaView";
 import { ListaEquipe } from "./ListaEquipe";
 import { useEquipeDados } from "./useEquipeDados";
+import { useFiltrosEquipe } from "./useFiltrosEquipe";
 import {
   calcularStats,
   contarFiltrosAtivos,
@@ -98,8 +99,8 @@ function useFixadosNaBarra(orgId, perfisAcesso, perfisOrdenados, usuarios) {
     gravarFixados(orgId, proximos);
   };
 
-  // Ao carregar os perfis, ids guardados que não existem mais saem da lista (só regrava se mudou).
-  useEffect(() => {
+  // Ao carregar os perfis, ids guardados que não existem mais saem da lista (só regrava se mudou). Layout: grava no mesmo commit em que a barra aparece filtrada.
+  useLayoutEffect(() => {
     if (!guardados) return;
     const limpos = prunePinnedProfileIds(guardados, perfisAcesso);
     if (limpos.length !== guardados.length) gravar(limpos);
@@ -143,14 +144,31 @@ function useFixadosNaBarra(orgId, perfisAcesso, perfisOrdenados, usuarios) {
 }
 
 export function GestaoUsuariosView({
+  onSelectPatient,
+  onNavigateAgenda,
+  onEquipeDirtyChange = () => {},
   onDisponibilidadeInvalidate,
   onEquipeInvalidate,
-  onNavigateAgenda,
-  onSelectPatient,
   onPerfilAtualizado,
-  onEquipeDirtyChange = () => {},
 }) {
   const toast = useToast();
+  const papelDoUsuario = usePapel();
+  const {
+    // agenda
+    canSeeAgenda,
+    canSeeAgendaMulti,
+    canManageBloqueiosAgenda,
+    // pessoas da equipe
+    canCreateUsers,
+    canManageUsers,
+    canDeleteUsers,
+    canSeeConfigEquipe,
+    // perfis e auditoria
+    canSeeConfigPerfil,
+    canEditConfigPerfil,
+    canSeeConfigAuditoria,
+    isDono,
+  } = papelDoUsuario;
   const {
     roleUserId: meuRoleUserId,
     recarregarContextoOrg,
@@ -159,114 +177,37 @@ export function GestaoUsuariosView({
     papel,
     apareceNaAgenda,
   } = useOrg();
-  const {
-    isDono,
-    canSeeConfigEquipe,
-    canCreateUsers,
-    canManageUsers,
-    canDeleteUsers,
-    canSeeConfigPerfil,
-    canEditConfigPerfil,
-    canSeeConfigAuditoria,
-    canSeeAgenda,
-    canSeeAgendaMulti,
-    canManageBloqueiosAgenda,
-  } = usePapel();
   const rota = useRotaAtual();
   const navigate = useNavigate();
   const { fuso, hojeIso } = useAgoraDaClinica(60000);
-  const alvoDaRota = rota.membroId === "me" ? meuRoleUserId : rota.membroId;
-  const aba = rota.equipeAba ?? "membros"; // 'membros' | 'auditoria' | 'perfis'
-  const irParaAba = (destino) =>
-    destino !== aba &&
-    navigate(caminhos.equipe(destino === "membros" ? undefined : destino));
+  const entrada = useEntradaTela("lista");
+  const filtros = useFiltrosEquipe();
 
-  // Filtros e janelas ficam aqui para valerem também ao trocar de aba ou abrir uma ficha.
-  const [busca, setBusca] = useState("");
-  const [nivelLegado, setNivelLegado] = useState("");
-  const [perfisMarcados, setPerfisMarcados] = useState([]);
-  const [statusLegado, setStatusLegado] = useState(""); // ativos | inativos | agenda | hoje | mes
-  const [statusMarcados, setStatusMarcados] = useState([]);
-  const [agendaLegado, setAgendaLegado] = useState("all");
-  const [agendaMarcados, setAgendaMarcados] = useState([]);
-  const [atendimentoMarcados, setAtendimentoMarcados] = useState([]);
-  const [ordem, setOrdem] = useState("hier"); // 'hier' | 'az' | 'za' | 'perfil' | 'atendimentos'
-  const [perfilEmFoco, setPerfilEmFoco] = useState(null);
+  const aba = rota.equipeAba ?? "membros";
+  const irParaAba = (destino) => {
+    if (destino === aba) return;
+    navigate(caminhos.equipe(destino === "membros" ? undefined : destino));
+  };
+  const idDaFicha =
+    (rota.membroId === "me" ? meuRoleUserId : rota.membroId) || null;
+  const idDaFichaTexto = idDaFicha ? String(idDaFicha) : null;
+  const ehOProprio = Boolean(
+    meuRoleUserId && idDaFichaTexto && idDaFichaTexto === String(meuRoleUserId),
+  );
+  const soOProprio = !canSeeConfigEquipe && ehOProprio;
+
   const [janelaPerfisAberta, setJanelaPerfisAberta] = useState(false);
   const [buscaJanelaPerfis, setBuscaJanelaPerfis] = useState("");
   const [conviteAberto, setConviteAberto] = useState(false);
   const [rascunhoConvite, setRascunhoConvite] = useState(null);
   const [vincularAberto, setVincularAberto] = useState(false);
   const [pessoaSemPerfil, setPessoaSemPerfil] = useState(null);
-  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
-  const [menuOrdemAberto, setMenuOrdemAberto] = useState(false);
   const [perfilParaEditor, setPerfilParaEditor] = useState(null);
   const [senhaNovoPerfil, setSenhaNovoPerfil] = useState(0);
-  const [periodo, setPeriodo] = useState("mes"); // mes | 3m | ano
+  const [periodo, setPeriodo] = useState("mes");
   const [agendaDonoAberta, setAgendaDonoAberta] = useState(false);
-  const botaoFiltrosRef = useRef(null);
-  const envoltorioOrdemRef = useRef(null);
 
-  // Pede à aba de perfis para abrir um perfil (id, ou "copy:<id>" para partir de uma cópia).
-  const editarPerfilNaAba = (perfilAcessoId) => {
-    setPerfilParaEditor(String(perfilAcessoId));
-    irParaAba("perfis");
-  };
-  const idDaFicha = alvoDaRota ? String(alvoDaRota) : null;
-  const ehOProprio = Boolean(
-    meuRoleUserId && idDaFicha && idDaFicha === String(meuRoleUserId),
-  );
-  const soOProprio = !canSeeConfigEquipe && ehOProprio;
-  // Só nos blocos de conteúdo; a chave não muda ao filtrar, buscar ou salvar.
-  const entrada = useEntradaTela("lista");
-
-  // Clique fora fecha o menu de ordenação; Escape fecha ele e a folha de filtros.
-  useEffect(() => {
-    if (!filtrosAbertos && !menuOrdemAberto) return undefined;
-    const fecharAoClicarFora = (e) => {
-      const envoltorio = envoltorioOrdemRef.current;
-      if (envoltorio && !envoltorio.contains(e.target))
-        setMenuOrdemAberto(false);
-    };
-    const fecharComEsc = (e) => {
-      if (e.key !== "Escape") return;
-      setMenuOrdemAberto(false);
-      setFiltrosAbertos(false);
-    };
-    document.addEventListener("mousedown", fecharAoClicarFora);
-    document.addEventListener("keydown", fecharComEsc);
-    return () => {
-      document.removeEventListener("mousedown", fecharAoClicarFora);
-      document.removeEventListener("keydown", fecharComEsc);
-    };
-  }, [filtrosAbertos, menuOrdemAberto]);
-
-  const {
-    usuarios,
-    setUsuarios,
-    roles,
-    perfisAcesso,
-    especialidadesList,
-    permissoes,
-    permissionsByProfile,
-    setPermissionsByProfile,
-    agenda,
-    agendaError,
-    recarregarAgenda,
-    loading,
-    loadError,
-    previewLoading,
-    previewError,
-    fetchHeaders,
-    loadData,
-    tentarNovamente,
-    saveAccess,
-    handleDeactivate,
-    donoLogado,
-    savingOwnerAgenda,
-    ownerAgendaError,
-    changeOwnerAgenda,
-  } = useEquipeDados({
+  const dados = useEquipeDados({
     orgId,
     canSeeConfigEquipe,
     canSeeAgenda,
@@ -284,86 +225,28 @@ export function GestaoUsuariosView({
     onEquipeInvalidate,
     onDisponibilidadeInvalidate,
   });
-
-  const pessoaDaFicha = idDaFicha
-    ? usuarios.find((u) => String(u.id) === idDaFicha)
-    : null;
-  const nomeMes = nomeDoMes(hojeIso);
-  const stats = calcularStats(usuarios, agenda, hojeIso);
-
-  // O filtro legado vale só enquanto não há marcação nova no mesmo grupo.
-  const statusEfetivos = statusMarcados.length
-    ? statusMarcados
-    : ["ativos", "inativos"].includes(statusLegado)
-      ? [statusLegado]
-      : [];
-  const agendaEfetivos = agendaMarcados.length
-    ? agendaMarcados
-    : agendaLegado === "all"
-      ? []
-      : [agendaLegado];
-  const perfisEfetivos = perfisMarcados.length
-    ? perfisMarcados
-    : nivelLegado
-      ? [String(nivelLegado)]
-      : [];
-
-  const listaFiltrada = filtrarEOrdenarEquipe(usuarios, {
-    searchName: busca,
-    effectiveProfileIds: perfisEfetivos,
-    effectiveStatusFilters: statusEfetivos,
-    effectiveAgendaFilters: agendaEfetivos,
-    selectedAtendimentoFilters: atendimentoMarcados,
-    statusFilter: statusLegado,
-    agenda,
-    hojeIso,
-    sortOption: ordem,
+  const {
+    usuarios,
     perfisAcesso,
-    permissionsByProfile,
     permissoes,
-  });
-  const totalFiltrosAtivos = contarFiltrosAtivos({
-    searchName: busca,
-    effectiveStatusFilters: statusEfetivos,
-    effectiveProfileIds: perfisEfetivos,
-    effectiveAgendaFilters: agendaEfetivos,
-    selectedAtendimentoFilters: atendimentoMarcados,
-    statusFilter: statusLegado,
-  });
+    permissionsByProfile,
+    agenda,
+    loading,
+    loadError,
+  } = dados;
 
-  const limparFiltros = () => {
-    setBusca("");
-    setNivelLegado("");
-    setPerfisMarcados([]);
-    setStatusLegado("");
-    setStatusMarcados([]);
-    setAgendaLegado("all");
-    setAgendaMarcados([]);
-    setAtendimentoMarcados([]);
-    setPerfilEmFoco(null);
-  };
-
-  const abrirFichaDa = (u) => {
-    setPeriodo("mes");
-    navigate(caminhos.membro(u.id));
-  };
-
-  // Criar perfil: vai à aba de perfis e manda o editor abrir um perfil novo.
-  const criarPerfil = () => {
-    setPerfilParaEditor(null);
-    setSenhaNovoPerfil((n) => n + 1);
-    irParaAba("perfis");
-  };
-
+  const pessoaDaFicha = idDaFichaTexto
+    ? usuarios.find((u) => String(u.id) === idDaFichaTexto)
+    : null;
   const perfisOrdenados = useMemo(
     () =>
       sortProfilesByHierarchy(perfisAcesso, permissionsByProfile, permissoes),
     [perfisAcesso, permissionsByProfile, permissoes],
   );
-  const perfilEscolhido = perfilEmFoco
-    ? perfisAcesso.find((p) => String(p.id) === String(perfilEmFoco)) || null
+  const perfilEscolhido = filtros.perfilEmFoco
+    ? perfisAcesso.find((p) => String(p.id) === String(filtros.perfilEmFoco)) ||
+      null
     : null;
-
   const fixados = useFixadosNaBarra(
     orgId,
     perfisAcesso,
@@ -371,14 +254,60 @@ export function GestaoUsuariosView({
     usuarios,
   );
 
-  const funcoesDoPerfil = (p) => permissionsByProfile[p.id];
+  const nomeMes = nomeDoMes(hojeIso);
+  const stats = calcularStats(usuarios, agenda, hojeIso);
+  const listaFiltrada = filtrarEOrdenarEquipe(usuarios, {
+    searchName: filtros.busca,
+    effectiveProfileIds: filtros.perfisEfetivos,
+    effectiveStatusFilters: filtros.statusEfetivos,
+    effectiveAgendaFilters: filtros.agendaEfetivos,
+    selectedAtendimentoFilters: filtros.atendimentoMarcados,
+    statusFilter: filtros.statusLegado,
+    agenda,
+    hojeIso,
+    sortOption: filtros.ordem,
+    perfisAcesso,
+    permissionsByProfile,
+    permissoes,
+  });
+  const totalFiltrosAtivos = contarFiltrosAtivos({
+    searchName: filtros.busca,
+    effectiveStatusFilters: filtros.statusEfetivos,
+    effectiveProfileIds: filtros.perfisEfetivos,
+    effectiveAgendaFilters: filtros.agendaEfetivos,
+    selectedAtendimentoFilters: filtros.atendimentoMarcados,
+    statusFilter: filtros.statusLegado,
+  });
+
+  // --- navegação entre abas e fichas ---
+  const editarPerfilNaAba = (perfilAcessoId) => {
+    setPerfilParaEditor(String(perfilAcessoId));
+    irParaAba("perfis");
+  };
+  const criarPerfil = () => {
+    setPerfilParaEditor(null);
+    setSenhaNovoPerfil((n) => n + 1);
+    irParaAba("perfis");
+  };
+  const abrirFichaDa = (pessoa) => navigate(caminhos.membro(pessoa.id));
+  const voltarParaEquipe = (opcoes) =>
+    navigate(caminhos.equipe(), {
+      state: opcoes?.semGuarda ? { semGuarda: true } : undefined,
+    });
+  const recarregarTudo = () => {
+    dados.loadData();
+    dados.recarregarAgenda();
+  };
+
+  // --- funções de cada perfil (legenda, "atende") ---
+  const funcoesDoPerfil = (perfil) => permissionsByProfile[perfil.id];
   const idAgendaAparecer = permissoes.find(
-    (p) => p.codigo === "AGENDA_APARECER",
+    (f) => f.codigo === "AGENDA_APARECER",
   )?.permissaoId;
-  const perfilAtende = (p) =>
-    Boolean(funcoesDoPerfil(p)?.includes(idAgendaAparecer));
+  const perfilAtende = (perfil) =>
+    Boolean(funcoesDoPerfil(perfil)?.includes(idAgendaAparecer));
   const legendaDoPerfil = (perfil) => {
-    if (previewLoading) return "Carregando funções…";
+    if (dados.previewLoading) return "Carregando funções…";
     const funcoes = funcoesDoPerfil(perfil);
     if (!funcoes) return "Funções indisponíveis";
     const tem = profileFunctionCount(
@@ -386,59 +315,40 @@ export function GestaoUsuariosView({
       permissoes,
       perfil.codigo === "DONO",
     );
-    return `${tem} de ${catalogFunctionTotal(permissoes)} · ${perfilAtende(perfil) ? "atende" : "não atende"}`;
+    const situacao = perfilAtende(perfil) ? "atende" : "não atende";
+    return `${tem} de ${catalogFunctionTotal(permissoes)} · ${situacao}`;
   };
 
-  const escolherPerfil = (p) => {
-    const id = String(p.id);
-    setPerfilEmFoco(id);
-    setNivelLegado(id);
-    setPerfisMarcados([id]);
-  };
-  const soltarPerfil = () => {
-    setPerfilEmFoco(null);
-    setNivelLegado("");
-    setPerfisMarcados([]);
-  };
-  // Tira só este perfil do filtro (a faixa e as pílulas usam o mesmo gesto).
-  const tirarPerfilDoFiltro = (idTexto) => {
-    setPerfisMarcados((antes) => antes.filter((id) => id !== idTexto));
-    setNivelLegado((nivel) => (nivel === idTexto ? "" : nivel));
-    setPerfilEmFoco((atual) => (atual === idTexto ? null : atual));
-  };
-
-  const voltarParaEquipe = (opts) => {
-    navigate(caminhos.equipe(), {
-      state: opts?.semGuarda ? { semGuarda: true } : undefined,
-    });
-  };
-
-  // A ficha do próprio usuário avisou que o perfil mudou: reflete na lista e nas funções do perfil.
+  // A ficha do próprio usuário mudou o perfil: espelha na lista e nas funções do perfil.
   const aoAtualizarPerfilProprio = (campos) => {
     if (!pessoaDaFicha || String(pessoaDaFicha.id) !== String(meuRoleUserId))
       return;
-    const { id: _id, ...resto } = campos || {};
-    setUsuarios((prev) =>
-      prev.map((u) => (u.id === pessoaDaFicha.id ? { ...u, ...resto } : u)),
+    const { id: _ignorado, ...alteracoes } = campos || {};
+    dados.setUsuarios((anteriores) =>
+      anteriores.map((u) =>
+        u.id === pessoaDaFicha.id ? { ...u, ...alteracoes } : u,
+      ),
     );
-    for (const [campo, codigo] of [
+    const perfilId = pessoaDaFicha.perfilAcessoId;
+    [
       ["apareceNaAgenda", "AGENDA_APARECER"],
       ["agendaMultiVer", "AGENDA_MULTI_VER"],
-    ]) {
-      if (!(campo in resto)) continue;
-      const funcao = permissoes.find((p) => p.codigo === codigo);
-      if (!funcao || !pessoaDaFicha.perfilAcessoId) continue;
-      setPermissionsByProfile((prev) => {
-        const atuais = prev[pessoaDaFicha.perfilAcessoId] || [];
-        const semEla = atuais.filter((id) => id !== funcao.permissaoId);
+    ].forEach(([campo, codigo]) => {
+      if (!(campo in alteracoes)) return;
+      const funcao = permissoes.find((f) => f.codigo === codigo);
+      if (!funcao || !perfilId) return;
+      dados.setPermissionsByProfile((anteriores) => {
+        const semEla = (anteriores[perfilId] || []).filter(
+          (id) => id !== funcao.permissaoId,
+        );
         return {
-          ...prev,
-          [pessoaDaFicha.perfilAcessoId]: resto[campo]
+          ...anteriores,
+          [perfilId]: alteracoes[campo]
             ? [...semEla, funcao.permissaoId]
             : semEla,
         };
       });
-    }
+    });
     onPerfilAtualizado?.(campos);
   };
 
@@ -447,11 +357,6 @@ export function GestaoUsuariosView({
         (p) => String(p.id) === String(pessoaDaFicha.perfilAcessoId),
       ) || (soOProprio ? { codigo: papel, nome: papel } : undefined)
     : undefined;
-
-  const recarregarTudo = () => {
-    loadData();
-    recarregarAgenda();
-  };
 
   // Sem permissão de equipe e fora da própria ficha: só o aviso (depois de todos os ganchos).
   if (!canSeeConfigEquipe && !ehOProprio) {
@@ -464,10 +369,10 @@ export function GestaoUsuariosView({
 
   const barra = {
     loading,
-    detailId: idDaFicha,
+    detailId: idDaFichaTexto,
     activeTab: aba,
-    viewingProfileId: perfilEmFoco,
-    effectiveProfileIds: perfisEfetivos,
+    viewingProfileId: filtros.perfilEmFoco,
+    effectiveProfileIds: filtros.perfisEfetivos,
     railProfiles: fixados.perfisNoTrilho,
     selectedProfile: perfilEscolhido,
     perfisAcesso,
@@ -478,10 +383,10 @@ export function GestaoUsuariosView({
     attends: perfilAtende,
     subtituloPerfil: legendaDoPerfil,
     stats,
-    selecionarPerfil: escolherPerfil,
-    limparPerfil: soltarPerfil,
+    selecionarPerfil: filtros.focarPerfil,
+    limparPerfil: filtros.desfocarPerfil,
     fecharFaixa: () =>
-      perfilEscolhido && tirarPerfilDoFiltro(String(perfilEscolhido.id)),
+      perfilEscolhido && filtros.retirarPerfil(String(perfilEscolhido.id)),
     newProfile: criarPerfil,
     onEditarPerfilNaAba: editarPerfilNaAba,
     onVincular: () => setVincularAberto(true),
@@ -497,170 +402,195 @@ export function GestaoUsuariosView({
     allPinned: fixados.todos,
     pinAllProfiles: fixados.fixarTodos,
     unpinAllProfiles: fixados.deixarSoDono,
-    previewLoading,
-    previewError,
-    onRetryPermissoes: loadData,
-    donoLogado,
+    previewLoading: dados.previewLoading,
+    previewError: dados.previewError,
+    onRetryPermissoes: dados.loadData,
+    donoLogado: dados.donoLogado,
     permissionsByProfile,
     isOwnerAgendaOpen: agendaDonoAberta,
     setIsOwnerAgendaOpen: setAgendaDonoAberta,
-    savingOwnerAgenda,
-    ownerAgendaError,
-    changeOwnerAgenda,
+    savingOwnerAgenda: dados.savingOwnerAgenda,
+    ownerAgendaError: dados.ownerAgendaError,
+    changeOwnerAgenda: dados.changeOwnerAgenda,
   };
 
-  let conteudo;
-  if (loadError) {
-    conteudo = (
-      <AvisoErroEquipe mensagem={loadError} aoTentar={tentarNovamente} />
-    );
-  } else if (loading) {
-    conteudo = <ConfigTableSkeleton rows={6} mobileCards />;
-  } else if (idDaFicha && !pessoaDaFicha) {
-    conteudo = <NaoEncontrado />;
-  } else if (pessoaDaFicha) {
-    conteudo = (
+  const montarFicha = () => {
+    const permissoesDoPerfil =
+      permissionsByProfile[pessoaDaFicha.perfilAcessoId] || [];
+    const gestorSemSerEu = !soOProprio && canManageUsers;
+    const eleMesmo = String(pessoaDaFicha.id) === String(meuRoleUserId);
+    return (
       <EquipePessoaView
-        key={pessoaDaFicha.id}
-        pessoa={pessoaDaFicha}
-        isSelf={String(pessoaDaFicha.id) === String(meuRoleUserId)}
-        onPerfilAtualizado={aoAtualizarPerfilProprio}
-        perfil={perfilDaFicha}
-        pessoas={usuarios}
-        permissoes={permissoes}
-        permissoesPerfil={
-          permissionsByProfile[pessoaDaFicha.perfilAcessoId] || []
-        }
-        loadingPermissoes={previewLoading}
-        permissoesError={previewError}
-        onRetryPermissoes={soOProprio ? undefined : loadData}
-        agenda={agenda || []}
-        loadingAgenda={Boolean(canSeeAgenda) && agenda === null}
-        agendaError={agendaError}
-        fuso={fuso}
-        hojeIso={hojeIso}
-        canManageUsers={!soOProprio && canManageUsers}
-        canDeleteUsers={!soOProprio && canDeleteUsers}
+        viewerIsDono={Boolean(isDono)}
         canSeeAgenda={canSeeAgenda}
+        canManageUsers={gestorSemSerEu}
+        canDeleteUsers={!soOProprio && canDeleteUsers}
+        canEditPerfis={!soOProprio && canEditConfigPerfil}
         canSeeConfigPerfil={canSeeConfigPerfil}
         canSeeConfigAuditoria={canSeeConfigAuditoria}
-        onBack={voltarParaEquipe}
-        onEditarPerfil={editarPerfilNaAba}
-        onDesativar={(pessoa) =>
-          handleDeactivate(pessoa?.id ? pessoa : pessoaDaFicha)
-        }
-        orgId={orgId}
         canManageDisponibilidade={Boolean(
           isDono || canManageUsers || canManageBloqueiosAgenda,
         )}
+        key={pessoaDaFicha.id}
+        isSelf={eleMesmo}
+        pessoa={pessoaDaFicha}
+        pessoas={usuarios}
+        perfil={perfilDaFicha}
+        perfisAcesso={perfisAcesso}
+        roles={dados.roles}
+        permissoes={permissoes}
+        permissoesPerfil={permissoesDoPerfil}
+        permissionsByProfile={permissionsByProfile}
+        orgId={orgId}
+        fuso={fuso}
+        hojeIso={hojeIso}
+        agenda={agenda ?? []}
+        agendaError={dados.agendaError}
+        loadingAgenda={Boolean(canSeeAgenda) && agenda === null}
+        loadingPermissoes={dados.previewLoading}
+        permissoesError={dados.previewError}
+        onRetryPermissoes={soOProprio ? undefined : dados.loadData}
+        onSalvarAcesso={dados.saveAccess}
+        onPeriodoChange={setPeriodo}
+        onBack={voltarParaEquipe}
+        onEditarPerfil={editarPerfilNaAba}
+        onPerfilAtualizado={aoAtualizarPerfilProprio}
+        onDirtyChange={onEquipeDirtyChange}
+        onSelectPatient={onSelectPatient}
+        onNavigateAgenda={onNavigateAgenda}
         onDisponibilidadeInvalidate={onDisponibilidadeInvalidate}
+        onDesativar={(alvo) =>
+          dados.handleDeactivate(alvo?.id ? alvo : pessoaDaFicha)
+        }
         onEquipeInvalidate={() => {
           recarregarContextoOrg?.();
           onEquipeInvalidate?.();
         }}
-        onSelectPatient={onSelectPatient}
-        onNavigateAgenda={onNavigateAgenda}
-        onSalvarAcesso={saveAccess}
-        roles={roles}
-        perfisAcesso={perfisAcesso}
-        onPeriodoChange={setPeriodo}
-        permissionsByProfile={permissionsByProfile}
-        canEditPerfis={!soOProprio && canEditConfigPerfil}
-        viewerIsDono={Boolean(isDono)}
-        onDirtyChange={onEquipeDirtyChange}
       />
     );
+  };
+
+  const montarAbaPerfis = () => (
+    <GestaoPerfisTab
+      perfisAcesso={perfisAcesso}
+      permissoes={permissoes}
+      usuarios={usuarios}
+      onReload={dados.loadData}
+      fetchHeaders={dados.fetchHeaders}
+      perfilParaAbrir={perfilParaEditor}
+      onPerfilParaAbrirConsumido={() => setPerfilParaEditor(null)}
+      criarNovoNonce={senhaNovoPerfil}
+      canEdit={canEditConfigPerfil}
+      onDirtyChange={onEquipeDirtyChange}
+      onBack={(opcoes) => {
+        voltarParaEquipe(opcoes);
+        // Convite em andamento antes de ir editar o perfil: reabre com o rascunho guardado.
+        if (rascunhoConvite) setConviteAberto(true);
+      }}
+      onSaved={(perfil) => {
+        if (perfil?.id == null) return;
+        setRascunhoConvite((rascunho) =>
+          rascunho
+            ? {
+                ...rascunho,
+                form: { ...rascunho.form, perfilAcessoId: String(perfil.id) },
+              }
+            : rascunho,
+        );
+      }}
+    />
+  );
+
+  const montarLista = () => (
+    <ListaEquipe
+      usuarios={usuarios}
+      filteredUsers={listaFiltrada}
+      stats={stats}
+      agenda={agenda}
+      agendaError={dados.agendaError}
+      previewError={dados.previewError}
+      onTentarNovamenteDados={recarregarTudo}
+      hojeIso={hojeIso}
+      monthName={nomeMes}
+      entrada={entrada}
+      perfisAcesso={perfisAcesso}
+      permissoes={permissoes}
+      permissionsByProfile={permissionsByProfile}
+      profileIds={funcoesDoPerfil}
+      count={fixados.contarAtivos}
+      canCreateUsers={canCreateUsers}
+      canManageUsers={canManageUsers}
+      canSeeAgendaMulti={canSeeAgendaMulti}
+      onConvidar={() => setConviteAberto(true)}
+      abrirFicha={abrirFichaDa}
+      setAtribuirPessoa={setPessoaSemPerfil}
+      searchName={filtros.busca}
+      setSearchName={filtros.setBusca}
+      sortOption={filtros.ordem}
+      setSortOption={filtros.setOrdem}
+      statusFilter={filtros.statusLegado}
+      setStatusFilter={filtros.setStatusLegado}
+      selectedStatusFilters={filtros.statusMarcados}
+      setSelectedStatusFilters={filtros.setStatusMarcados}
+      effectiveStatusFilters={filtros.statusEfetivos}
+      setAgendaAvailabilityFilter={filtros.setAgendaLegado}
+      agendaAvailabilityFilter={filtros.agendaLegado}
+      selectedAgendaFilters={filtros.agendaMarcados}
+      setSelectedAgendaFilters={filtros.setAgendaMarcados}
+      effectiveAgendaFilters={filtros.agendaEfetivos}
+      selectedAtendimentoFilters={filtros.atendimentoMarcados}
+      setSelectedAtendimentoFilters={filtros.setAtendimentoMarcados}
+      setSelectedProfileIds={filtros.setPerfisMarcados}
+      setFilterLevel={filtros.setNivelLegado}
+      effectiveProfileIds={filtros.perfisEfetivos}
+      removerPerfil={filtros.retirarPerfil}
+      isFilterPopoverOpen={filtros.folhaAberta}
+      setIsFilterPopoverOpen={filtros.setFolhaAberta}
+      isSortMenuOpen={filtros.menuOrdemAberto}
+      setIsSortMenuOpen={filtros.setMenuOrdemAberto}
+      filterBtnRef={filtros.botaoFiltrosRef}
+      sortWrapperRef={filtros.envoltorioOrdemRef}
+      activeFiltersCount={totalFiltrosAtivos}
+      clearAllFilters={filtros.limparTudo}
+      barra={barra}
+    />
+  );
+
+  let conteudo;
+  if (loadError) {
+    conteudo = (
+      <AvisoErroEquipe mensagem={loadError} aoTentar={dados.tentarNovamente} />
+    );
+  } else if (loading) {
+    conteudo = <ConfigTableSkeleton rows={6} mobileCards />;
+  } else if (idDaFichaTexto && !pessoaDaFicha) {
+    conteudo = <NaoEncontrado />;
+  } else if (pessoaDaFicha) {
+    conteudo = montarFicha();
   } else if (soOProprio) {
     conteudo = <p role="status">Carregando seu usuário…</p>;
   } else if (aba === "perfis") {
-    conteudo = (
-      <GestaoPerfisTab
-        perfisAcesso={perfisAcesso}
-        permissoes={permissoes}
-        usuarios={usuarios}
-        onReload={loadData}
-        fetchHeaders={fetchHeaders}
-        perfilParaAbrir={perfilParaEditor}
-        onPerfilParaAbrirConsumido={() => setPerfilParaEditor(null)}
-        criarNovoNonce={senhaNovoPerfil}
-        canEdit={canEditConfigPerfil}
-        onDirtyChange={onEquipeDirtyChange}
-        onBack={(opts) => {
-          voltarParaEquipe(opts);
-          // Voltou do editor: se o convite estava em andamento, ele reabre com o rascunho.
-          if (rascunhoConvite) setConviteAberto(true);
-        }}
-        onSaved={(perfil) => {
-          if (perfil?.id == null) return;
-          setRascunhoConvite((rascunho) =>
-            rascunho
-              ? {
-                  ...rascunho,
-                  form: { ...rascunho.form, perfilAcessoId: String(perfil.id) },
-                }
-              : rascunho,
-          );
-        }}
-      />
-    );
+    conteudo = montarAbaPerfis();
   } else if (aba === "auditoria") {
     conteudo = <VistaAuditoria voltar={() => irParaAba("membros")} />;
   } else {
-    conteudo = (
-      <ListaEquipe
-        usuarios={usuarios}
-        filteredUsers={listaFiltrada}
-        stats={stats}
-        agenda={agenda}
-        agendaError={agendaError}
-        previewError={previewError}
-        onTentarNovamenteDados={recarregarTudo}
-        hojeIso={hojeIso}
-        monthName={nomeMes}
-        entrada={entrada}
-        perfisAcesso={perfisAcesso}
-        permissoes={permissoes}
-        permissionsByProfile={permissionsByProfile}
-        profileIds={funcoesDoPerfil}
-        count={fixados.contarAtivos}
-        canCreateUsers={canCreateUsers}
-        canManageUsers={canManageUsers}
-        canSeeAgendaMulti={canSeeAgendaMulti}
-        onConvidar={() => setConviteAberto(true)}
-        abrirFicha={abrirFichaDa}
-        setAtribuirPessoa={setPessoaSemPerfil}
-        searchName={busca}
-        setSearchName={setBusca}
-        sortOption={ordem}
-        setSortOption={setOrdem}
-        statusFilter={statusLegado}
-        setStatusFilter={setStatusLegado}
-        selectedStatusFilters={statusMarcados}
-        setSelectedStatusFilters={setStatusMarcados}
-        effectiveStatusFilters={statusEfetivos}
-        setAgendaAvailabilityFilter={setAgendaLegado}
-        agendaAvailabilityFilter={agendaLegado}
-        selectedAgendaFilters={agendaMarcados}
-        setSelectedAgendaFilters={setAgendaMarcados}
-        effectiveAgendaFilters={agendaEfetivos}
-        selectedAtendimentoFilters={atendimentoMarcados}
-        setSelectedAtendimentoFilters={setAtendimentoMarcados}
-        setSelectedProfileIds={setPerfisMarcados}
-        setFilterLevel={setNivelLegado}
-        effectiveProfileIds={perfisEfetivos}
-        removerPerfil={tirarPerfilDoFiltro}
-        isFilterPopoverOpen={filtrosAbertos}
-        setIsFilterPopoverOpen={setFiltrosAbertos}
-        isSortMenuOpen={menuOrdemAberto}
-        setIsSortMenuOpen={setMenuOrdemAberto}
-        filterBtnRef={botaoFiltrosRef}
-        sortWrapperRef={envoltorioOrdemRef}
-        activeFiltersCount={totalFiltrosAtivos}
-        clearAllFilters={limparFiltros}
-        barra={barra}
-      />
-    );
+    conteudo = montarLista();
   }
+
+  const fecharConvite = () => {
+    setConviteAberto(false);
+    setRascunhoConvite(null);
+  };
+  const confirmarAtribuicao = async (perfilId) => {
+    try {
+      await dados.saveAccess(pessoaSemPerfil, { perfilAcessoId: perfilId });
+      setPessoaSemPerfil(null);
+    } catch (err) {
+      toast.error(
+        getApiErrorToastMessage(err, "Não foi possível atribuir o perfil."),
+      );
+    }
+  };
 
   return (
     <div className={CLASSE_RAIZ} data-testid="equipe-raiz">
@@ -668,28 +598,24 @@ export function GestaoUsuariosView({
 
       {conviteAberto && (
         <InviteModal
-          roles={roles}
-          perfisAcesso={perfisAcesso}
-          permissoes={permissoes}
-          especialidadesList={especialidadesList}
-          initialDraft={rascunhoConvite}
-          canEditConfigPerfil={canEditConfigPerfil}
-          fetchHeaders={fetchHeaders}
-          onClose={() => {
-            setConviteAberto(false);
-            setRascunhoConvite(null);
-          }}
-          onSuccess={() => {
-            setConviteAberto(false);
-            setRascunhoConvite(null);
-            loadData();
-            onEquipeInvalidate?.();
-          }}
           onEditarPerfilNaAba={(id, rascunho) => {
             setRascunhoConvite(rascunho);
             setConviteAberto(false);
             editarPerfilNaAba(id);
           }}
+          onSuccess={() => {
+            fecharConvite();
+            dados.loadData();
+            onEquipeInvalidate?.();
+          }}
+          onClose={fecharConvite}
+          initialDraft={rascunhoConvite}
+          canEditConfigPerfil={canEditConfigPerfil}
+          fetchHeaders={dados.fetchHeaders}
+          especialidadesList={dados.especialidadesList}
+          permissoes={permissoes}
+          perfisAcesso={perfisAcesso}
+          roles={dados.roles}
         />
       )}
       {/* Portal para o body e só Tailwind: não depende de nenhuma raiz de CSS antiga. */}
@@ -700,19 +626,7 @@ export function GestaoUsuariosView({
         permissionsByProfile={permissionsByProfile}
         catalogo={permissoes}
         onFechar={() => setPessoaSemPerfil(null)}
-        onConfirmar={async (perfilId) => {
-          try {
-            await saveAccess(pessoaSemPerfil, { perfilAcessoId: perfilId });
-            setPessoaSemPerfil(null);
-          } catch (err) {
-            toast.error(
-              getApiErrorToastMessage(
-                err,
-                "Não foi possível atribuir o perfil.",
-              ),
-            );
-          }
-        }}
+        onConfirmar={confirmarAtribuicao}
       />
       {vincularAberto && (
         <VincularMembrosAoPerfilModal
@@ -721,8 +635,8 @@ export function GestaoUsuariosView({
           selectedProfile={perfilEscolhido}
           usuarios={usuarios}
           perfisAcesso={perfisAcesso}
-          onSuccess={async () => {
-            await loadData();
+          onSuccess={() => {
+            dados.loadData();
             onEquipeInvalidate?.();
           }}
         />
