@@ -422,3 +422,19 @@ describe("BancoProcedimentosPanel · ligar e desligar", () => {
     ).toBe(attrs(crio));
   });
 });
+
+describe("BancoProcedimentosPanel · identidade das linhas", () => {
+  it("reordenar o catálogo move a mesma linha e o mesmo cartão, sem aviso de chave", () => {
+    const erro = vi.spyOn(console, "error");
+    const { rerender } = montar();
+    const linha = () => screen.getAllByText("Botox")[0].closest("tr");
+    const cartao = () => screen.getAllByText("Botox")[1].closest("div.rounded-xl");
+    const antes = [linha(), cartao()];
+    banco.catalogo = [...ITENS].reverse();
+    rerender(<BancoProcedimentosPanel />);
+    expect(linha()).toBe(antes[0]);
+    expect(cartao()).toBe(antes[1]);
+    expect(erro.mock.calls.filter((c) => /key/i.test(String(c[0])))).toEqual([]);
+    erro.mockRestore();
+  });
+});

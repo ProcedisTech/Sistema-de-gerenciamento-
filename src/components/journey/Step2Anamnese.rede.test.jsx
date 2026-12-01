@@ -418,7 +418,9 @@ describe("Step2Anamnese rede — carregamento e estado inicial", () => {
     });
     await screen.findByText("Fuma?");
     expect(onQueixaVisibilityChange.mock.calls[0]).toEqual([true]);
-    expect(ultimo(onQueixaVisibilityChange.mock.calls)).toEqual([false]);
+    await waitFor(() =>
+      expect(ultimo(onQueixaVisibilityChange.mock.calls)).toEqual([false]),
+    );
     expect(p.setQueixa).not.toHaveBeenCalled();
   });
 

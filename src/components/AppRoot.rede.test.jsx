@@ -5,13 +5,19 @@ import AppRoot from "./AppRoot.jsx";
 
 const m = vi.hoisted(() => ({ aviso: null, ordem: [], cair: false }));
 
-vi.mock("./App.jsx", () => ({
-  default: () => {
-    if (m.cair) throw new Error("queda");
-    m.ordem.push("app");
-    return <div data-testid="app">app</div>;
-  },
-}));
+vi.mock("./App.jsx", async () => {
+  const { useEffect } = await import("react");
+  return {
+    default: function AppDeTeste() {
+      useEffect(() => {
+        m.ordem.push("efeito-app");
+      }, []);
+      if (m.cair) throw new Error("queda");
+      m.ordem.push("app");
+      return <div data-testid="app">app</div>;
+    },
+  };
+});
 vi.mock("./system/BackendGate.jsx", () => ({
   BackendGate: ({ children }) => <div data-testid="gate">{children}</div>,
 }));
@@ -60,5 +66,14 @@ describe("AppRoot (rede)", () => {
     ).toBeInTheDocument();
     expect(screen.queryByTestId("gate")).toBeNull();
     m.cair = false;
+  });
+
+  it("o aviso da base da API roda antes dos efeitos do aplicativo (vem antes dele na arvore)", () => {
+    m.aviso.mockClear();
+    m.ordem.length = 0;
+    m.aviso.mockImplementation(() => m.ordem.push("aviso"));
+    render(<AppRoot />);
+    expect(m.ordem).toEqual(["app", "aviso", "efeito-app"]);
+    m.aviso.mockReset();
   });
 });

@@ -1,5 +1,11 @@
 import React from "react";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  fireEvent,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CatalogoChipSection } from "./CatalogoChipSection.jsx";
@@ -93,6 +99,8 @@ describe("rede2 chips", () => {
     montar();
     digitar("dip");
     await screen.findByText("Dipirona");
+    // o ouvinte de clique fora entra num efeito; com carga ele pode atrasar
+    await act(async () => {});
     fireEvent.mouseDown(document.body);
     expect(screen.queryByText("Dipirona")).toBeNull();
     fireEvent.focus(caixa());

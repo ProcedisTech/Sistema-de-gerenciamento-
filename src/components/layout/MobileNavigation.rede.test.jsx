@@ -133,6 +133,26 @@ describe("MobileNavigation rede: barra de baixo", () => {
     expect(screen.queryByRole("button", { name: "Equipe" })).toBeNull();
     expect(screen.getAllByRole("button")).toHaveLength(3);
   });
+
+  it("os botoes da barra sao type=button e nao enviam formulario", () => {
+    const enviar = vi.fn((e) => e.preventDefault());
+    render(
+      <form onSubmit={enviar}>
+        <MobileNavigation
+          activeView="x"
+          irParaTela={vi.fn()}
+          onLogout={vi.fn()}
+        />
+      </form>,
+    );
+    const botoes = screen.getAllByRole("button");
+    expect(botoes).toHaveLength(4);
+    botoes.forEach((b) => {
+      expect(b).toHaveAttribute("type", "button");
+      fireEvent.click(b);
+    });
+    expect(enviar).not.toHaveBeenCalled();
+  });
 });
 
 describe("MobileNavigation rede: painel do Menu", () => {

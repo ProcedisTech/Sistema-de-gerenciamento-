@@ -213,6 +213,24 @@ describe("AppRefactored (rede) — pergunta de cadastrar fora do catálogo (D11)
   );
 
   it(
+    "a comparação com /catalogos ignora maiúsculas e espaços nas pontas",
+    async () => {
+      const srv = await consultaComNomes(["Limpeza de pele"], {
+        catalogos: [
+          "GET",
+          /^\/api\/v1\/catalogos$/,
+          () => [
+            { id: IDS.CATALOGO_1, nomeProcedimento: "  LIMPEZA de Pele  " },
+          ],
+        ],
+      });
+      expect(perguntasNaTela()).toEqual([]);
+      expect(cadastros(srv)).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  it(
     "cadastro recusado pelo servidor: a tentativa é registrada e a pergunta some",
     async () => {
       const srv = await consultaComNomes(["Peeling caseiro"], {

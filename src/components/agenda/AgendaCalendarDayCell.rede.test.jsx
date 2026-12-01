@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -294,5 +295,24 @@ describe("AgendaCalendarDayCell (rede)", () => {
       />,
     );
     expect(rotulo()).toBe("10 de maio, 1 agendamento(s)");
+  });
+
+  it("lista de eventos: um div entre o cabecalho e a barra, com as mesmas classes em qualquer estado", () => {
+    for (const props of [{}, { isSelected: true }, { isEmptyFilter: true }]) {
+      const a = montar({ ...props, dayAppointments: [ag(1, "08:00")] });
+      const [, lista, barra] = a.cel().children;
+      expect(a.cel().children).toHaveLength(3);
+      expect(lista.getAttributeNames()).toEqual(["class"]);
+      expect(lista.textContent).toContain("08:00");
+      expect(barra.className).toContain("mt-auto");
+      const classes = [...lista.classList].sort();
+      expect(classes).toHaveLength(7);
+      expect(createHash("sha1").update(classes.join(" ")).digest("hex")).toBe(
+        "e6ffaf1b6cb3504174ec1923fcf337f08edddf07",
+      );
+      a.unmount();
+    }
+    // sem eventos o div continua, vazio
+    expect(montar().cel().children[1].childNodes).toHaveLength(0);
   });
 });

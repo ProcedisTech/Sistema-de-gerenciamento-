@@ -440,6 +440,33 @@ describe("rede - AgendaGroupedAppointmentCard: callbacks", () => {
     expect(aoEnviar.mock.calls[0][0]).toBe(p.group);
   });
 
+  it("anamnese: um argumento so; sem funcao o clique nao gera erro", () => {
+    const aoEnviar = vi.fn();
+    const p = { group: grupo([linha()]), onEnviarAnamnese: aoEnviar };
+    const { unmount } = desenhar(p);
+    fireEvent.click(screen.getByLabelText("Enviar Anamnese"));
+    expect(aoEnviar.mock.calls[0]).toHaveLength(1);
+    unmount();
+    const erros = [];
+    const anotar = (e) => {
+      erros.push(e.message);      e.preventDefault();
+    };
+    window.addEventListener("error", anotar);
+    [undefined, null].forEach((valor) => {
+      const aoAbrir = vi.fn();
+      const tela = desenhar({
+        group: grupo([linha()]),
+        onEnviarAnamnese: valor,
+        onOpenSlotDetail: aoAbrir,
+      });
+      fireEvent.click(screen.getByLabelText("Enviar Anamnese"));
+      expect(aoAbrir).not.toHaveBeenCalled();
+      tela.unmount();
+    });
+    window.removeEventListener("error", anotar);
+    expect(erros).toEqual([]);
+  });
+
   it("voltar a consulta recebe o id do atendimento", () => {
     const p = CENARIOS.emAndamentoMinha();
     desenhar(p);

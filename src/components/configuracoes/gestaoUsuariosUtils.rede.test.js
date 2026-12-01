@@ -68,4 +68,13 @@ describe("gestaoUsuariosUtils - rede", () => {
       atualizarPermissoesDoPerfil({ perfilId: 3, fetchHeaders: {} }),
     ).rejects.toThrow("Erro ao atualizar as permissões do perfil.");
   });
+
+  it("atualizar: sucesso devolve true sem ler o corpo", async () => {
+    const json = vi.fn();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json }));
+    await expect(
+      atualizarPermissoesDoPerfil({ perfilId: 3, fetchHeaders: {} }),
+    ).resolves.toBe(true);
+    expect(json).not.toHaveBeenCalled();
+  });
 });

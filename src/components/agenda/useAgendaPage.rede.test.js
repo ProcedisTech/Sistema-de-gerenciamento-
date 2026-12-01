@@ -29,6 +29,7 @@ vi.mock("../../hooks/usePapel", () => ({
     canEncaixarForaDisp: false,
     canDeleteAgenda: false,
     canAparecerNaAgenda: true,
+    ...state.papel,
   }),
 }));
 vi.mock("../../hooks/useProcedimentosOptions", () => ({
@@ -112,6 +113,7 @@ const EQUIPE_BRUTA = [
 describe("rede · agenda", () => {
   beforeEach(() => {
     state.bloqueio = null;
+    state.papel = {};
     state.org = {
       orgId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       roleUserId: "prof-1",
@@ -170,6 +172,23 @@ describe("rede · agenda", () => {
     expect(result.current.bloqueioForm.horaInicio).toBe("08:00");
     expect(result.current.bloqueioForm.horaFim).toBe("18:45");
   });
+
+  it.each(["canSeeAgendaPropria", "canEncaixarForaDisp", "canDeleteAgenda", null])(
+    "devolve as permissões do papel (só %s ligada)",
+    async (ligada) => {
+      state.papel = {
+        canSeeAgendaPropria: false,
+        canEncaixarForaDisp: false,
+        canDeleteAgenda: false,
+        canAparecerNaAgenda: false,
+      };
+      if (ligada) state.papel[ligada] = true;
+      const { result } = renderHook(() => useAgendaPage({ authEnabled: true }));
+      await waitFor(() => expect(result.current.equipeList).toHaveLength(3));
+      const vistos = Object.entries(result.current).filter(([k]) => /^(can[A-Z]|isNivel)/.test(k));
+      expect(Object.fromEntries(vistos)).toEqual(state.papel);
+    },
+  );
 
   it("trocar a clínica zera a equipe anterior", async () => {
     state.equipeList

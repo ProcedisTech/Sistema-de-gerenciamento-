@@ -173,3 +173,17 @@ describe("AuditoriaDetailsModal rede - foco e teclado", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+describe("AuditoriaDetailsModal rede - rótulo de chave desconhecida", () => {
+  it("sem espaço sobrando nas pontas: inicial maiúscula e sublinhado nas bordas", () => {
+    mostrar({
+      ...base,
+      dadosAntigos: '{"QtdItens":1,"_marca_":1,"__duplo__nome":1}',
+      dadosNovos: '{"QtdItens":2,"_marca_":2,"__duplo__nome":2}',
+    });
+    const exato = { normalizer: (t) => t };
+    for (const rotulo of ["Qtd Itens", "Marca", "Duplo  nome"]) {
+      expect(screen.getAllByText(rotulo, exato)).toHaveLength(1);
+    }
+  });
+});

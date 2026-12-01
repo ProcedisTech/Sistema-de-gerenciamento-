@@ -318,6 +318,18 @@ describe("AuditoriaView rede - icones, busca e filtros", () => {
     expect(screen.getByLabelText("Responsável")).toHaveValue("");
   });
 
+  it("trocar a prop roleUserId volta para a pagina 1", async () => {
+    const de = (p) =>
+      Array.from({ length: 7 }, (_, i) => reg(`${p}-${i}`, { roleUserId: p }));
+    prepara([...de("p1"), ...de("p2")]);
+    const user = userEvent.setup();
+    const { rerender } = await carrega({ roleUserId: "p1" });
+    await user.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(screen.getByText("Página 2 de 2")).toBeInTheDocument();
+    rerender(<AuditoriaView roleUserId="p2" />);
+    expect(screen.getByText("Página 1 de 2")).toBeInTheDocument();
+  });
+
   it("Limpar filtros zera busca, periodo, acao, suspeitas, ordem e pagina", async () => {
     prepara(
       Array.from({ length: 7 }, (_, i) => reg(`m${i}`, { suspeito: i === 0 })),

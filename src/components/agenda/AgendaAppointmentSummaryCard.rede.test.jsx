@@ -66,6 +66,24 @@ describe("rede - selo de substituicao e nivel 1 por variante", () => {
     expect(screen.queryByText(/era Dr/)).toBeNull();
   });
 
+  it("sem diferenca de nome nenhuma variante mostra selo nem sobra de texto", () => {
+    [{ variant: "panel" }, { variant: "highlight" }, { variant: "default" }, { compact: true }].forEach((extra) => {
+      const vista = desenhar({
+        appointment: compromisso({ profissionalOriginalNome: "Dr. Bruno" }),
+        ...extra,
+      });
+      expect(vista.container.textContent).not.toMatch(/era Dr|null|false|undefined/);
+      expect(screen.queryByText(/Apenas visualiza/)).toBeNull();
+      vista.unmount();
+    });
+  });
+
+  it("nivel 1 na variante padrao mostra a faixa e nao mostra as acoes", () => {
+    desenhar({ appointment: compromisso({ status: "pendente" }), isNivel1: true, variant: "default" });
+    expect(screen.getByText(/Apenas visualiza/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /confirmar|iniciar/i })).toBeNull();
+  });
+
   it("nivel 1 mostra a faixa e esconde o botao de inicio em panel e compacto", () => {
     [{ variant: "panel" }, { compact: true }].forEach((extra) => {
       const vista = desenhar({

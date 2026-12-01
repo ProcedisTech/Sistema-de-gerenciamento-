@@ -53,4 +53,24 @@ describe("rede: PrototypeIcon", () => {
     expect(svg.getAttribute("role")).toBe("img");
     expect(svg.style.color).toBe("red");
   });
+
+  it("aria-hidden vale true e quem chama pode trocar", () => {
+    expect(svgDe({ name: "x" }).getAttribute("aria-hidden")).toBe("true");
+    expect(
+      svgDe({ name: "x", "aria-hidden": false }).getAttribute("aria-hidden"),
+    ).toBe("false");
+    expect(svgDe({ name: "x" }).getAttributeNames()).toEqual([
+      "xmlns",
+      "width",
+      "height",
+      "viewBox",
+      "fill",
+      "stroke",
+      "stroke-width",
+      "stroke-linecap",
+      "stroke-linejoin",
+      "class",
+      "aria-hidden",
+    ]);
+  });
 });

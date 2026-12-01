@@ -180,6 +180,18 @@ describe("rede: PacientesInativadosPanel", () => {
     expect(tela.screen.queryByRole("dialog")).toBeNull();
   });
 
+  it.each([
+    [true, ["type", "class"]],
+    [false, ["type", "disabled", "class"]],
+    [undefined, ["type", "disabled", "class"]],
+  ])("atributos do botao Reativar com permissao %s", async (pode, nomes) => {
+    duplo.podeReativar = pode;
+    tela.render(<PacientesInativadosPanel />);
+    const botao = await tela.screen.findByRole("button", { name: "Reativar" });
+    expect(botao.getAttributeNames()).toEqual(nomes);
+    expect(botao.getAttribute("type")).toBe("button");
+  });
+
   it("paginacao pede a pagina seguinte", async () => {
     duplo.listInativos.mockResolvedValue(
       pagina({ last: false, totalPages: 2 }),
