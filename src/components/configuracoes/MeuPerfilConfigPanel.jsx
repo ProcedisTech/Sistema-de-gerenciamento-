@@ -14,6 +14,7 @@ import { effectiveProfilePermissions } from "./equipePrototypeUtils";
 
 const PERFIL_PERSONALIZADO = "Perfil Personalizado";
 const INTERVALO_RELOGIO_MS = 60000;
+const PERIODO_INICIAL = "mes";
 
 // Nome técnico de perfil personalizado nunca vai para a tela.
 const ehPersonalizado = (nome) => /^CST_/i.test(String(nome ?? "").trim());
@@ -122,7 +123,7 @@ export function MeuPerfilConfigPanel({
     acesso;
   const { fuso, hojeIso } = useAgoraDaClinica(INTERVALO_RELOGIO_MS);
 
-  const [periodo, setPeriodo] = useState("mes");
+  const [periodo, setPeriodo] = useState(PERIODO_INICIAL);
   const [reload, setReload] = useState(0);
   const vinculado = Boolean(roleUserId);
   const escopo = `${orgId}:${roleUserId}`;
@@ -202,9 +203,8 @@ export function MeuPerfilConfigPanel({
 
   if (!vinculado) return <Esqueleto />;
   if (perfilCarga?.erro) {
-    return (
-      <ErroDoCadastro aoTentar={tentarDeNovo} mensagem={perfilCarga.erro} />
-    );
+    const aviso = { aoTentar: tentarDeNovo, mensagem: perfilCarga.erro };
+    return <ErroDoCadastro {...aviso} />;
   }
   if (!pessoa) return <Esqueleto />;
 
@@ -229,7 +229,7 @@ export function MeuPerfilConfigPanel({
     onDisponibilidadeInvalidate,
     onEquipeInvalidate: () => {
       contexto.recarregarContextoOrg?.();
-      onEquipeInvalidate?.();
+      if (onEquipeInvalidate) onEquipeInvalidate();
     },
     onNavigateAgenda: (alvo) =>
       onNavigateAgenda?.(alvo, { onAgendaSaved: tentarDeNovo }),

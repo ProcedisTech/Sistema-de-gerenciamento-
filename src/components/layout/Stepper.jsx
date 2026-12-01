@@ -32,8 +32,7 @@ export function Stepper({ currentStep }) {
   const active = ETAPAS.find((s) => s.id === currentStep) || ETAPAS[0];
   const ActiveIcon = active.icon;
 
-  return (
-    <>
+  return <>
       {/* Mobile (&lt;640px): só etapa atual */}
       <div className="flex shrink-0 items-center gap-2 border-b border-[#e2e8f0] pb-3 sm:hidden [-webkit-overflow-scrolling:touch]">
         <span className="h-2 w-2 shrink-0 rounded-full bg-[#00a88e]" aria-hidden />
@@ -54,8 +53,7 @@ export function Stepper({ currentStep }) {
         {ETAPAS.map((step, indice) => {
           const estado = estadoDaEtapa(step.id, currentStep);
           const Icon = estado === 'feita' ? CheckCircle : step.icon;
-          return (
-            <Fragment key={step.id}>
+          return <Fragment key={step.id}>
               <div
                 className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center rounded-xl border px-2 py-2 shadow-app-card transition-all sm:min-w-[118px] sm:px-3 sm:py-3 md:min-w-[140px] ${CARTAO[estado]}`}
               >
@@ -65,11 +63,7 @@ export function Stepper({ currentStep }) {
                   <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={2.5} />{' '}
                   <span className="truncate">{step.title}</span>
                 </div>
-                <p
-                  className={`text-center text-[10px] font-medium sm:text-[11px] ${SUBTITULO[estado]}`}
-                >
-                  {step.sub}
-                </p>
+                <p className={`text-center text-[10px] font-medium sm:text-[11px] ${SUBTITULO[estado]}`}>{step.sub}</p>
               </div>
               {indice < ETAPAS.length - 1 ? (
                 <div
@@ -78,10 +72,8 @@ export function Stepper({ currentStep }) {
                   }`}
                 />
               ) : null}
-            </Fragment>
-          );
+            </Fragment>;
         })}
       </div>
-    </>
-  );
+    </>;
 }

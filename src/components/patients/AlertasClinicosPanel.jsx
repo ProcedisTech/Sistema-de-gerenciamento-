@@ -69,8 +69,7 @@ function CartaoDoGrupo({ group }) {
   const borda = CARD_BORDER_CLASSES[group.color];
   const rotulo = CARD_LABEL_CLASSES[group.color];
   const ponto = CARD_DOT_CLASSES[group.color];
-  return (
-    <div
+  return (<div
       className={`rounded-lg border-t-[3px] bg-white p-2.5 shadow-sm ${borda}`}
     >
       <div
@@ -542,8 +541,7 @@ export function AlertasClinicosPanel({
         historico: historico ?? [],
       };
 
-  return (
-    <FaixaHub
+  return (<FaixaHub
       resumo={hubResumo}
       isLoading={isLoading}
       onSolicitarAnamnese={onSolicitarAnamnese}

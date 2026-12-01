@@ -320,11 +320,8 @@ function ProntuarioSessionPhotos({ fotosProc, onPreviewPhoto, selectedPatientId 
     </div>
   );
 }
-//   if (!mapa || !Array.isArray(mapa.marcacoes) || mapa.marcacoes.length === 0) return '';
-//   const angulos = [...new Set(mapa.marcacoes.map((m) => humanizeCode(m.anguloFotoCodigo)).filter(Boolean))];
-//   return angulos.join(', ');
-// }
 
+/** A lista de alertas manuais pode vir pura ou embrulhada (paginada, HAL etc.). */
 function normalizeListaAlertasManualApi(payload) {
   if (payload == null) return [];
   if (Array.isArray(payload)) return payload;
@@ -1029,9 +1026,9 @@ export function PatientProfileView({
           setAssinaturas([]);
         }
       } finally {
-      if (!cancelled) {
-        setDetailLoading(false);
-      }
+        if (!cancelled) {
+          setDetailLoading(false);
+        }
       }
     })();
     return () => {
@@ -1785,7 +1782,7 @@ export function PatientProfileView({
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <ProcedureTimelineHeading title="Prontuário eletrônico" />
-                    {canSeeProntuario && detailLoading ? (
+                    {detailLoading ? (
                       <span className="inline-flex items-center gap-2 text-[12px] font-medium text-[#64748b]">
                         <Loader2 className="h-4 w-4 animate-spin text-[#00a88e]" aria-hidden />
                         Carregando procedimentos…
@@ -2162,7 +2159,7 @@ export function PatientProfileView({
                 />
               )}
 
-              {patientDetailTab === 'planos' && canSeeOrcamentos && (
+              {patientDetailTab === 'planos' && (
                 <PlanosTab
                   variant="profile"
                   planejamentoIdAlvo={rota?.planejamentoId ?? null}
@@ -2196,8 +2193,8 @@ export function PatientProfileView({
                   procedimentosFeitos={sortedApiProcedures}
                   galeriaFotosInicial={apiGaleriaItems}
                 />
-                )}
-                {patientDetailTab === 'documentos' && (
+              )}
+              {patientDetailTab === 'documentos' && (
                   <DocumentosAssinadosTab pacienteId={selectedPatient?.id} />
                 )}
               </div>
@@ -2353,7 +2350,7 @@ export function PatientProfileView({
                         </span>
                         <div className="flex shrink-0 items-center gap-2">
                           <span className="text-[11px] text-[#94a3b8]">{nota.data}</span>
-                          {canCreateNotaPaciente && nota._fromApi ? (
+                          {nota._fromApi && canCreateNotaPaciente ? (
                             <button
                               type="button"
                               onClick={() => handleDeleteNote(nota.id)}

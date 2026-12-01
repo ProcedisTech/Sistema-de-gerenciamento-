@@ -102,5 +102,5 @@ export async function atualizarPermissoesDoPerfil({
     permissoes || [],
   );
   if (!res.ok) await falhar(res, "Erro ao atualizar as permissões do perfil.");
-  return true;
+  return res.ok; // falhar() sempre lança, então aqui é true
 }

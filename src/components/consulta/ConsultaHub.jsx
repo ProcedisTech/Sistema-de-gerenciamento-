@@ -278,7 +278,7 @@ export function ConsultaHub({
               }}
             >
               {statusDot ? (
-                <span className="absolute right-3 top-3 sm:right-3.5 sm:top-3.5">
+                <span className="absolute right-3 top-3 z-10">
                   <span
                     tabIndex={0}
                     aria-label={statusDot.tooltip}

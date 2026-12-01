@@ -45,7 +45,7 @@ function formatDataPt(isoOrRaw, fuso) {
 export function PacientesInativadosPanel({ onPacientesCatalogRefresh }) {
   const toast = useToast();
   const { fuso } = useFusoClinica();
-  const { canReativarPacientes } = usePapel();
+  const papel = usePapel();
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [meta, setMeta] = useState({
@@ -180,7 +180,7 @@ export function PacientesInativadosPanel({ onPacientesCatalogRefresh }) {
                     <td className="whitespace-nowrap px-4 py-3 text-right">
                       <button
                         type="button"
-                        disabled={!canReativarPacientes}
+                        disabled={!papel.canReativarPacientes}
                         onClick={() => abrirReativar(r.id)}
                         className={CLASSES_REATIVAR}
                       >

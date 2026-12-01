@@ -28,8 +28,7 @@ function caminhoDaLista(props) {
 }
 
 export function PatientsView(props) {
-  const {
-    patients,
+  const { patients,
     patientListItems,
     patientView,
     selectedPatientCpf,
@@ -49,8 +48,7 @@ export function PatientsView(props) {
     refreshPatients,
     roleUserId,
     clinicaInfo,
-    perfilInfo,
-  } = props;
+    perfilInfo } = props;
 
   const noPerfil = patientView === 'profile';
   const idRota = noPerfil && rota?.pacienteId != null ? String(rota.pacienteId) : null;
@@ -87,7 +85,7 @@ export function PatientsView(props) {
         refreshPatients={refreshPatients}
         setSelectedPatientCpf={setSelectedPatientCpf}
         roleUserId={roleUserId}
-        isRecepcionista={props.isRecepcionista}
+        {...{ isRecepcionista: props.isRecepcionista }}
         profileNav={props.profileNav}
         onProfileNavigatePrev={() => props.navigateProfilePatient?.(-1)}
         onProfileNavigateNext={() => props.navigateProfilePatient?.(1)}

@@ -1694,7 +1694,7 @@ export const disponibilidadeApi = {
   },
 };
 
-// ── Auditoria ──────────────────────────────────────────────
+// ── Auditoria ─────────────────────────────────────────────
 export const auditoriaApi = {
   /** Lista paginada; vão na query `page`, `size`, `roleUserId` e `search`, nessa ordem. */
   list: (opts = {}) => {
@@ -1703,8 +1703,8 @@ export const auditoriaApi = {
     if (opts.size != null) params.set('size', String(opts.size));
     if (opts.roleUserId) params.set('roleUserId', String(opts.roleUserId));
     if (opts.search) params.set('search', String(opts.search));
-    const qs = params.toString();
-    return request(`/api/v1/auditoria${qs ? `?${qs}` : ''}`);
+    const query = params.toString();
+    return request(`/api/v1/auditoria${query ? `?${query}` : ''}`);
   },
   registrarExportacao: () => request('/api/v1/auditoria/registrar-exportacao', { method: 'POST' }),
 };

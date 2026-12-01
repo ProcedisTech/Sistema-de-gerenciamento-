@@ -26,7 +26,7 @@ export function getPerguntaIdFromResp(resp) {
   }
   return null;
 }
-export function isRespostaCategoria(resp, nomeCategoria) {
+function isRespostaCategoria(resp, nomeCategoria) {
   if (resp == null || typeof resp !== "object") return false;
   const alvo = texto(nomeCategoria).trim().toLowerCase();
   if (!alvo) return false;
@@ -48,7 +48,7 @@ function escolheuOpcoes(resp) {
 function marcouOpcao(resp) {
   return Boolean(resp.perguntaOpcaoId);
 }
-export function isRespostaPositiva(resp) {
+function isRespostaPositiva(resp) {
   if (resp == null) throw new TypeError("resposta ausente");
   if (typeof resp !== "object") return false;
   const marcada = resp.respostaBoolean;
@@ -108,3 +108,4 @@ export function textoPerguntaResposta(resp) {
   if (typeof descricao === "string" && descricao !== "") return descricao;
   return "Pergunta";
 }
+export { isRespostaCategoria, isRespostaPositiva };

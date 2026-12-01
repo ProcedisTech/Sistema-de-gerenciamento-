@@ -77,9 +77,9 @@ export function AgendaNextUpCard({
               <span className="text-ink-500"> · {appointment.profissionalNome}</span>
             ) : null}
           </p>
-          {trocaDeProfissional ? (
+          {trocaDeProfissional && (
             <ProfissionalSubstituidoBadge profissionalOriginalNome={nomeOriginal} motivoTrocaProfissional={motivoDaTroca} />
-          ) : null}
+          )}
         </div>
         <div className="shrink-0 text-right">
           <p className="font-mono text-[10px] font-medium uppercase text-ink-500">Em</p>

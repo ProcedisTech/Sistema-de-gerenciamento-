@@ -14,7 +14,7 @@ function textoOuVazio(valor) {
 
 export const buildPacienteCtx = (paciente) => {
   const origem = paciente ?? {};
-  return {
+  const ctx = {
     nome: primeiroInformado([origem.nomeCompleto, origem.nome]),
     cpf: textoOuVazio(origem.cpf),
     rg: textoOuVazio(origem.rg),
@@ -26,4 +26,5 @@ export const buildPacienteCtx = (paciente) => {
       origem.telefonePrincipal,
     ]),
   };
+  return ctx;
 };

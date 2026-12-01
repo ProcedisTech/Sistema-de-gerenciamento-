@@ -138,7 +138,6 @@ export function VincularMembrosAoPerfilModal(props) {
     setErro("");
   }
   if (!visivel) return null;
-
   const perfilId = selectedProfile.id;
   const nomeDoPerfil = (id) =>
     perfisAcesso.find((perfil) => perfil.id === id)?.nome || "Sem perfil";
@@ -284,7 +283,6 @@ export function VincularMembrosAoPerfilModal(props) {
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </header>
-
         <p className="flex items-center justify-between gap-3 bg-slate-50 px-5 py-2.5 text-sm text-slate-600">
           <span className="min-w-0">
             Colaboradores vinculados assumirão todas as permissões deste perfil.
@@ -295,7 +293,6 @@ export function VincularMembrosAoPerfilModal(props) {
             </span>
           ) : null}
         </p>
-
         <div className="px-5 pt-4">
           <CampoBusca valor={busca} aoDigitar={setBusca} />
           {erro ? (

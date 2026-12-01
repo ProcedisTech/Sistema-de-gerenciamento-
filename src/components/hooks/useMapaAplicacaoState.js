@@ -654,10 +654,7 @@ export function useMapaAplicacaoState() {
 
   const restoreSnapshot = useCallback(
     (snapshot) => {
-      if (!snapshot) {
-        resetMapa();
-        return;
-      }
+      if (!snapshot) return resetMapa();
       setFotosPorVista(snapshot.fotosPorVista || {});
       setPontosPorVista(snapshot.pontosPorVista || {});
       setFotoGaleriaIdPorVista(snapshot.fotoGaleriaIdPorVista || {});

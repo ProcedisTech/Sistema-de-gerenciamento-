@@ -148,24 +148,17 @@ export function Step5Finalization({
   const lote = useMemo(() => (Array.isArray(procedimentosLote) ? procedimentosLote : []), [procedimentosLote]);
 
   // Observações do atendimento: as de cada procedimento do lote (separadas por linha em branco) ou, sem elas, a do prop.
-  const allObservacoes = useMemo(() => {
+  const allObservacoes = useMemo(function juntarObservacoes() {
     const doLote = lote.map((p) => p?.observacoesExecucao).filter(Boolean);
     return doLote.length > 0 ? doLote.join('\n\n') : observacoesProcedimento;
   }, [lote, observacoesProcedimento]);
-  const allFotosProcedimento = useMemo(() => {
+  // Fotos do resumo: as do procedimento ou, sem elas, as guardadas em cada item do lote.
+  const fotosDoResumo = useMemo(() => {
     if (Array.isArray(fotosProcedimento) && fotosProcedimento.length > 0) {
       return fotosProcedimento;
     }
-    if (procedimentosLote && procedimentosLote.length > 0) {
-      const photos = [];
-      procedimentosLote.forEach(p => {
-        if (Array.isArray(p.fotosSnapshot)) photos.push(...p.fotosSnapshot);
-      });
-      if (photos.length > 0) return photos;
-    }
-    const semFotos = [];
-    return semFotos;
-  }, [procedimentosLote, fotosProcedimento]);
+    return lote.flatMap((p) => (Array.isArray(p?.fotosSnapshot) ? p.fotosSnapshot : []));
+  }, [fotosProcedimento, lote]);
 
   /** Chaves (itemId ou índice) cujo modelo já foi pedido nesta montagem. */
   const modeloPedidoRef = useRef(new Set());
@@ -355,7 +348,7 @@ export function Step5Finalization({
       const nomesPdf =
         lote.length > 0
           ? lote.map((p) => p.procedimentoNome || p.nomeProcedimento || '').filter(Boolean)
-          : [nomeProcedimento].filter(Boolean);
+          : nomeProcedimento ? [nomeProcedimento] : [];
       if (nomesPdf.length > 0) {
         drawLabel('Procedimento Realizado');
         nomesPdf.forEach((nome) => drawValue(nome));
@@ -566,8 +559,7 @@ export function Step5Finalization({
     }
   };
 
-  return (
-    <div className="min-w-0 pb-4">
+    return (<div className="min-w-0 pb-4">
       {/* ── RESUMO DO ATENDIMENTO ── */}
       <div className="mb-6">
         <div className="mb-3 flex items-center justify-between">
@@ -648,7 +640,7 @@ export function Step5Finalization({
                           ))
                       : (!/^Procedimento\s*\d*$/i.test(String(nomeProcedimento || '').trim()) ? nomeProcedimento : '')}
                   </div>
-                  {allObservacoes ? (
+                  {allObservacoes?.length ? (
                     <div className="mt-1 text-[13px] leading-relaxed text-[#475569] whitespace-pre-wrap">
                       {allObservacoes}
                     </div>
@@ -703,7 +695,7 @@ export function Step5Finalization({
             </>
           ) : null}
 
-          {fotosAvaliacao.length > 0 || allFotosProcedimento.length > 0 ? (
+          {fotosAvaliacao.length + fotosDoResumo.length > 0 ? (
             <>
               <div className="flex items-start gap-4 py-1">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f0fdfa]">
@@ -714,7 +706,7 @@ export function Step5Finalization({
                     Registro Fotográfico
                   </div>
                   <div className="mt-0.5 text-[13px] text-[#64748b]">
-                    {fotosAvaliacao.length + allFotosProcedimento.length} foto(s) registrada(s)
+                    {fotosAvaliacao.length + fotosDoResumo.length} foto(s) registrada(s)
                   </div>
 
                   {fotosAvaliacao.length > 0 ? (
@@ -754,13 +746,13 @@ export function Step5Finalization({
                     </div>
                   ) : null}
 
-                  {allFotosProcedimento.length > 0 ? (
+                  {fotosDoResumo.length > 0 ? (
                     <div className="mt-3">
                       <div className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[#64748b]">
-                        Procedimento ({allFotosProcedimento.length})
+                        Procedimento ({fotosDoResumo.length})
                       </div>
                       <div className="grid grid-cols-3 gap-2">
-                        {allFotosProcedimento.map((foto, idx) => (
+                        {fotosDoResumo.map((foto, idx) => (
                           <div
                             key={idx}
                             className="group relative aspect-square overflow-hidden rounded-lg border border-[#e2e8f0] bg-[#f1f5f9]"

@@ -190,12 +190,9 @@ export function AgendaAppointmentCardRich({
           >
             <Stethoscope className="h-3.5 w-3.5 text-ink-400 shrink-0" />
             <span className="truncate">{appointment.profissionalNome}</span>
-            {trocaDeProfissional ? (
-              <ProfissionalSubstituidoBadge
-                profissionalOriginalNome={nomeOriginal}
-                motivoTrocaProfissional={motivoDaTroca}
-              />
-            ) : null}
+            {trocaDeProfissional && (
+              <ProfissionalSubstituidoBadge profissionalOriginalNome={nomeOriginal} motivoTrocaProfissional={motivoDaTroca} />
+            )}
           </div>
         ) : null}
         {!isNivel1 ? (

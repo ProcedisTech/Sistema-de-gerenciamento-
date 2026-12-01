@@ -41,7 +41,7 @@ export function CatalogoChipSection({
   const dropdownRef = useRef(null);
   const debounceRef = useRef(null);
 
-  const runSearch = useCallback((q) => {
+  const buscar = useCallback((q) => {
     clearTimeout(debounceRef.current);
     if (q.length < minQueryLength) {
       setResults([]);
@@ -64,11 +64,11 @@ export function CatalogoChipSection({
     }, DEBOUNCE_MS);
   }, [searchFn, minQueryLength]);
 
-  const handleQueryChange = useCallback((e) => {
-    const q = e.target.value;
-    setQuery(q);
-    runSearch(q.trim());
-  }, [runSearch]);
+  const handleQueryChange = (e) => {
+    const digitado = e.target.value;
+    setQuery(digitado);
+    buscar(digitado.trim());
+  };
 
   // Fecha dropdown ao clicar fora
   useEffect(() => {
@@ -97,7 +97,7 @@ export function CatalogoChipSection({
       fabricanteNome: null,
     };
     onAdd(chip);
-    setExpandedChip(chip.id); // abre automaticamente ao selecionar
+    setExpandedChip(chip.id);
     setQuery('');
     setResults([]);
     setShowResults(false);
@@ -225,7 +225,7 @@ export function CatalogoChipSection({
             return (
               <div
                 key={item.id}
-                className={`flex flex-col rounded-lg border border-slate-200 bg-slate-50 overflow-hidden${isExpanded ? ' w-full' : ''}`}
+                className={`flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-slate-50${isExpanded ? ' w-full' : ''}`}
               >
                 <div className="flex items-center gap-1.5 px-2.5 py-1.5">
                   <span className="text-[12px] font-medium text-slate-700">{item.nome}</span>
@@ -276,7 +276,7 @@ export function CatalogoChipSection({
                       if (!focoAindaNoPainel) setExpandedChip(null);
                     }}
                   >
-                    {renderChipTop && renderChipTop(item)}
+                    {renderChipTop?.(item)}
                     <label className="flex flex-col gap-1">
                       <span className="text-[11px] text-slate-500">Observação</span>
                       <input

@@ -845,8 +845,8 @@ export function PerfilProfissionalPanel(props) {
       {canManageUsers && onAlterarAcesso ? (
         <button
           type="button"
-          aria-label="Alterar Acesso & Permissões"
           title="Alterar cargo e permissões na aba Acesso"
+          aria-label="Alterar Acesso & Permissões"
           onClick={() => onAlterarAcesso()}
           className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-[#00a88e] bg-[#e6f7f5] px-4 py-2 text-[13px] font-bold text-[#00a88e] transition hover:bg-[#00a88e] hover:text-white"
         >
@@ -995,8 +995,8 @@ export function PerfilProfissionalPanel(props) {
         canvasRef={sigCanvasRef}
         hasStrokeRef={sigHasStrokeRef}
         mobilePortrait={mobilePortrait}
-        error={signatureError}
         saving={savingAssinatura}
+        error={signatureError}
         onConfirm={saveAssinaturaPadrao}
       />
     </form>

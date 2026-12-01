@@ -29,7 +29,7 @@ export function buildGroupedChips(alertas, alertasAnamnese) {
     grupo.items.push({ key: alerta.key, label: alerta.valor || alerta.titulo });
   });
 
-  if (alertasAnamnese.length > 0) {
+  if (alertasAnamnese.length !== 0) {
     grupos.push({
       secao: 'anamnese',
       label: 'Anamnese',

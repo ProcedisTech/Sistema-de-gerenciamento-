@@ -140,13 +140,5 @@ export function useBancoProcedimentos() {
     }
   }, [estado.vinculos, success, toastError]);
 
-  return {
-    loading: estado.loading,
-    error: estado.error,
-    catalogo: estado.catalogo,
-    vinculos: estado.vinculos,
-    vincular,
-    desvincular,
-    refetch: carregar,
-  };
+  return { ...estado, vincular, desvincular, refetch: carregar };
 }

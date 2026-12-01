@@ -21,8 +21,8 @@ export function useTermosPendentes(
   const [isLoading, setIsLoading] = useState(true);
   const [pendentes, setPendentes] = useState([]);
   const [resolucao, setResolucao] = useState(null);
-
   const catalogoKey = (catalogoIds || []).map(String).join(',');
+
 
   useEffect(() => {
     let cancelled = false;
@@ -30,7 +30,7 @@ export function useTermosPendentes(
       setPendentes([]);
       setResolucao(null);
       setIsLoading(false);
-      return undefined;
+      return;
     }
     setIsLoading(true);
     (async () => {

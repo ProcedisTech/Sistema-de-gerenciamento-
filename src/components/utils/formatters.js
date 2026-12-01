@@ -102,16 +102,12 @@ export function getPatientInitials(nome) {
     .join("");
 }
 export function generateJourneyId() {
-  const criar = globalThis.crypto && globalThis.crypto.randomUUID;
-  if (typeof criar !== "function") return `journey_${Date.now()}`;
-  let id = null;
+  const reserva = `journey_${Date.now()}`;
   try {
-    id = criar.call(globalThis.crypto);
+    return globalThis.crypto.randomUUID() ?? reserva;
   } catch {
-    return `journey_${Date.now()}`;
+    return reserva;
   }
-  if (id != null) return id;
-  return `journey_${Date.now()}`;
 }
 /** Idade máxima aceita no cadastro (anos). */
 export const MAX_BIRTH_AGE_YEARS = 130;

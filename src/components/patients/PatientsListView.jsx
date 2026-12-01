@@ -1435,8 +1435,8 @@ export function PatientsListView({
                   onVoltarConsulta={onVoltarConsulta}
                   previewAnamneseLoading={previewAnamneseLoading}
                   captureProfileNavSnapshot={captureProfileNavSnapshot}
-                  agendaSchedule={agendaSchedule}
                   previewAgendaSlot={previewAgendaSlot}
+                  agendaSchedule={agendaSchedule}
                   entradasHoje={kpi?.entradasHoje}
                   onSolicitarAnamnese={handleSolicitarAnamnese}
                   onSlotCancelar={onSlotCancelar}
@@ -1472,8 +1472,8 @@ export function PatientsListView({
                   onVoltarConsulta={onVoltarConsulta}
                   previewAnamneseLoading={previewAnamneseLoading}
                   captureProfileNavSnapshot={captureProfileNavSnapshot}
-                  agendaSchedule={agendaSchedule}
                   previewAgendaSlot={previewAgendaSlot}
+                  agendaSchedule={agendaSchedule}
                   entradasHoje={kpi?.entradasHoje}
                   onSolicitarAnamnese={handleSolicitarAnamnese}
                   onSlotCancelar={onSlotCancelar}

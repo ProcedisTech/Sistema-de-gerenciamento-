@@ -126,45 +126,36 @@ export function useAlertasClinicos(pacienteId, { refreshKey } = {}) {
   const cached = pacienteId ? resumoClinicoCache.get(String(pacienteId)) : null;
   const [resumoRaw, setResumoRaw] = useState(cached ?? null);
   const [isLoading, setIsLoading] = useState(Boolean(pacienteId && !cached));
-
   useEffect(() => {
-    if (!pacienteId) {
-      setIsLoading(false);
-      return undefined;
-    }
+    const chave = pacienteId ? String(pacienteId) : '';
+    const guardado = resumoClinicoCache.get(chave);
+    const reaproveita = Boolean(guardado) && !refreshKey;
+    // cache e fim de carga valem ja nesta passada, sem esperar a rede
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (reaproveita) setResumoRaw(guardado);
+    setIsLoading(Boolean(chave) && !reaproveita);
+    if (!chave) return undefined;
 
-    const currentCached = resumoClinicoCache.get(String(pacienteId));
-    if (currentCached && !refreshKey) {
-      setResumoRaw(currentCached);
-      setIsLoading(false);
-    } else {
-      setIsLoading(true);
-    }
-
-    let cancelled = false;
-    const carregar = async () => {
-      try {
-        const dto = await perfilClinicoApi.resumo(pacienteId);
-        if (!cancelled) {
-          resumoClinicoCache.set(String(pacienteId), dto);
-          setResumoRaw(dto);
-        }
-      } catch {
-        if (!cancelled && !currentCached) setResumoRaw(null);
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
-    };
-    carregar();
+    let ativo = true;
+    const buscar = async () => perfilClinicoApi.resumo(pacienteId);
+    buscar()
+      .then((dto) => {
+        if (!ativo) return;
+        resumoClinicoCache.set(chave, dto);
+        setResumoRaw(dto);
+      })
+      .catch(() => {
+        if (ativo && !guardado) setResumoRaw(null);
+      })
+      .finally(() => {
+        if (ativo) setIsLoading(false);
+      });
     return () => {
-      cancelled = true;
+      ativo = false;
     };
   }, [pacienteId, refreshKey]);
 
   const mapped = useMemo(() => mapResumoToLegacy(resumoRaw), [resumoRaw]);
 
-  return {
-    ...mapped,
-    isLoading,
-  };
+  return { ...mapped, isLoading };
 }

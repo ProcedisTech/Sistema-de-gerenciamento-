@@ -20,7 +20,7 @@ export const PATIENT_FILTER_SECTIONS = [
  * @property {(v: boolean | ((prev: boolean) => boolean)) => void} [setAnamneseDesatualizadaFilter]
  * @property {boolean} semRetornoFilter
  * @property {(v: boolean | ((prev: boolean) => boolean)) => void} [setSemRetornoFilter]
- * @property {boolean} semAgendamentoFuturoFilter
+ * @property {boolean} semAgendamentoFuturoFilter ligado quando a lista mostra só quem está sem agendamento futuro
  * @property {Function} [setSemAgendamentoFuturoFilter]
  * @property {boolean} ehNovoFilter
  * @property {(v: boolean | ((prev: boolean) => boolean)) => void} [setEhNovoFilter]
@@ -69,14 +69,12 @@ export const PATIENT_FILTER_DEFINITIONS = [
     disabled: (ctx) => ctx.isSearching || !ctx.setAnamneseDesatualizadaFilter,
   },
   {
-    id: 'sem_agendamento_futuro',
-    label: 'Sem agendamento futuro',
+    id: 'sem_agendamento_futuro', label: 'Sem agendamento futuro',
     section: 'status',
     scope: 'server',
     kpiCardId: 'risco',
     isActive: (ctx) => ctx.semAgendamentoFuturoFilter === true,
-    activate: (ctx) => ctx.setSemAgendamentoFuturoFilter?.(true),
-    deactivate: (ctx) => ctx.setSemAgendamentoFuturoFilter?.(false),
+    activate: (ctx) => ctx.setSemAgendamentoFuturoFilter?.(true), deactivate: (ctx) => ctx.setSemAgendamentoFuturoFilter?.(false),
     disabled: (ctx) =>
       [ctx.isSearching === true, isBirthdaySort(ctx), typeof ctx.setSemAgendamentoFuturoFilter !== 'function'].some(Boolean),
     disabledTitle: (ctx) =>
@@ -118,7 +116,7 @@ export const PATIENT_FILTER_DEFINITIONS = [
 ];
 
 const KPI_TO_FILTER_ID = {
-  risco: 'sem_agendamento_futuro',
+  'risco': 'sem_agendamento_futuro',
   planos: 'plano_ativo',
   novos: 'novos',
   aniversariantes: 'aniversariantes_mes',
@@ -143,7 +141,7 @@ export function getActivePatientFilters(ctx) {
 export function clearAllPatientFilters(ctx) {
   ctx.setStatusPlanoFilter?.('');
   ctx.setAnamneseDesatualizadaFilter?.(false);
-  ctx.setSemAgendamentoFuturoFilter?.(false);
+  ctx.setSemAgendamentoFuturoFilter?.call(ctx, false);
   ctx.setEhNovoFilter?.(false);
   ctx.setEhAniversarianteFilter?.(false);
   ctx.setQuickFilter?.('todos');
@@ -155,7 +153,7 @@ export function resolveActiveKpiCardAfterToggle(ctx, definicao, marcado) {
   const depois = marcado === true ? semEste.concat(definicao ? [definicao] : []) : semEste;
   const unico = depois.length === 1 ? depois[0] : null;
   if (unico && unico.kpiCardId) return unico.kpiCardId;
-  return null;
+  return null; // nenhum card em destaque
 }
 /**
  * @returns {null | 'risco' | 'planos' | 'novos' | 'aniversariantes'}

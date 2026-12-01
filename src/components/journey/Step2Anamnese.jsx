@@ -150,26 +150,19 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
   const [saveStatus, setSaveStatus] = useState(''); // '' | 'saving' | 'saved'
   const [fichas, setFichas] = useState([]);
   const draftValido = savedAnamneseState?.pacienteId === pacienteId;
-  const [fichaSelecionadaId, setFichaSelecionadaId] = useState(
-    () => (draftValido ? savedAnamneseState?.fichaSelecionadaId || '' : '')
-  );
+  const rascunho = draftValido ? savedAnamneseState : null;
+  const [fichaSelecionadaId, setFichaSelecionadaId] = useState(() => rascunho?.fichaSelecionadaId || '');
   const [fichaSelecionada, setFichaSelecionada] = useState(null);
-  const [respostas, setRespostas] = useState(
-    () => draftValido
-      ? mergeInitialRespostas(savedAnamneseState?.respostas, respostasAnamnese)
-      : {}
-  );
+  const [respostas, setRespostas] = useState(() => (
+    rascunho ? mergeInitialRespostas(rascunho.respostas, respostasAnamnese) : {}
+  ));
   const [vinculosReacao, setVinculosReacao] = useState(
     () => (draftValido && Array.isArray(savedAnamneseState?.vinculosReacao)
       ? savedAnamneseState.vinculosReacao
       : [])
   );
-  const [preenchimentoAnterior, setPreenchimentoAnterior] = useState(
-    () => (draftValido ? savedAnamneseState?.preenchimentoAnterior || null : null)
-  );
-  const [modoVisualizacao, setModoVisualizacao] = useState(
-    () => Boolean(draftValido && savedAnamneseState?.modoVisualizacao)
-  );
+  const [preenchimentoAnterior, setPreenchimentoAnterior] = useState(() => rascunho?.preenchimentoAnterior || null);
+  const [modoVisualizacao, setModoVisualizacao] = useState(() => Boolean(rascunho?.modoVisualizacao));
   const [fichaDropdownNovo, setFichaDropdownNovo] = useState(
     () => (draftValido ? savedAnamneseState?.fichaDropdownNovo ?? '' : '')
   );
@@ -491,9 +484,9 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
   const handleRespostaChange = useCallback((resposta) => {
     if (formularioReadOnly) return;
     const key = String(resposta.perguntaId);
-    const normalized = { ...resposta, perguntaId: resposta.perguntaId };
+    const entrada = { ...resposta };
     const perguntas = itensOrdenados.map((item) => item.pergunta).filter(Boolean);
-    const next = aplicarMudancaResposta(respostasRef.current, perguntas, normalized);
+    const next = aplicarMudancaResposta(respostasRef.current, perguntas, entrada);
     respostasRef.current = next;
     setRespostas(next);
     setErrosObrigatorias((prev) => {
@@ -512,7 +505,7 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
       preenchimentoAnterior,
       modoVisualizacao,
     });
-    salvarRespostaAnamnese(key, normalized);
+    salvarRespostaAnamnese(key, entrada);
   }, [
     modoVisualizacao,
     formularioReadOnly,
@@ -932,8 +925,7 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
     );
   }
 
-  return (
-    <div className="min-w-0">
+  return (<div className="min-w-0">
       <div className="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4">
         <Stethoscope className="h-5 w-5 shrink-0 text-[#00a88e]" strokeWidth={2} aria-hidden />
         <div className="min-w-0">
@@ -1277,7 +1269,7 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
                 {secaoItens.map((item) => {
                   const isAlerta = item.pergunta?.prioridade === 'ALERTA'
                     || item.pergunta?.prioridade === 'CRITICA';
-                  const showObrigatorio = Boolean(item.obrigatorio);
+                  const exigida = !!item.obrigatorio;
                   const perguntaId = item.pergunta?.id;
                   const hasError = perguntaId != null && errosObrigatorias.has(String(perguntaId));
                   return (
@@ -1294,7 +1286,7 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
                         resposta={respostas[item.pergunta?.id] ?? respostas[String(item.pergunta?.id)]}
                         onChange={handleRespostaChange}
                         alerta={isAlerta}
-                        obrigatorio={showObrigatorio}
+                        obrigatorio={exigida}
                         readOnly={formularioReadOnly}
                         searchFn={searchCatalogoHub(item.pergunta?.tipoResposta, {
                           sexo: pacienteSexo,
@@ -1412,8 +1404,7 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
                   <span className="text-[10px] font-bold uppercase tracking-wider">Salvo</span>
                 </div>
               )}
-              <textarea
-                value={queixa}
+              <textarea value={queixa}
                 onChange={(e) => {
                   setQueixa(e.target.value);
                   setStep2Errors((prev) => ({ ...prev, queixa: false }));
@@ -1448,8 +1439,7 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
               Expectativas do Paciente
               {!queixaOpcional ? <span className="text-red-500"> *</span> : null}
             </label>
-            <textarea
-              value={expectativas}
+            <textarea value={expectativas}
               onChange={(e) => {
                 setExpectativas(e.target.value);
                 setStep2Errors((prev) => ({ ...prev, expectativas: false }));

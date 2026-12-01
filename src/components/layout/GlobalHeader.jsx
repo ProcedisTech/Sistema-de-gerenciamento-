@@ -11,7 +11,7 @@ import { resolveIdentity } from './identityDisplay';
 /**
  * @param {{
  *   activeView: string,
- *   pageSlot?: React.ReactNode,
+ *   pageSlot?: import('react').ReactNode,
  *   onPatientSelect?: (patient: object) => void,
  *   onNovoPaciente?: () => void,
  *   onAgendamento?: () => void,
@@ -107,14 +107,12 @@ export function GlobalHeader({
             canSeeConfig={canSeeConfig}
             onOpenClinicaSettings={onOpenClinicaSettings}
           />
-          {temSlot ? (
+          {temSlot && (
             <>
               <div className="hidden h-4 w-px shrink-0 bg-[#e2e8f0] xl:block" aria-hidden="true" />
-              <div className="hidden min-w-0 items-center xl:flex">
-                {pageSlot}
-              </div>
+              <div className="hidden min-w-0 items-center xl:flex">{pageSlot}</div>
             </>
-          ) : null}
+          )}
         </div>
 
         {searchSlot}

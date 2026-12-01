@@ -64,9 +64,7 @@ export function MobileNavigation({ activeView, irParaTela, onLogout, pendenciasE
 
   // Uma aba da barra de baixo; `children` e o miolo (icone + rotulo).
   const aba = (view, children, extra) => (
-    <button
-      key={view}
-      type="button"
+    <button key={view} type="button"
       onClick={() => irParaTela(view)}
       className={tabClass(activeView === view)}
       aria-current={activeView === view ? 'page' : undefined}

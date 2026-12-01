@@ -141,7 +141,7 @@ export default function UsuarioCadastroModal(props) {
             >
               {titulo}
             </h2>
-            <p className="text-[13px] font-medium text-slate-500">
+            <p className="mt-0.5 text-[13px] font-medium text-slate-500">
               {subtitulo}
             </p>
           </div>
@@ -163,14 +163,14 @@ export default function UsuarioCadastroModal(props) {
             aria-label="Fechar cadastro do usuário"
             className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <X className="h-5 w-5" aria-hidden />
+            <X className="h-5 w-5" strokeWidth={2.5} aria-hidden />
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <PerfilProfissionalPanel
             modal
-            colaborador={pessoa}
             isSelf={isSelf}
+            colaborador={pessoa}
             canManageUsers={canManageUsers}
             onAlterarAcesso={onAlterarAcesso}
             readOnly={!isSelf || somenteLeitura}

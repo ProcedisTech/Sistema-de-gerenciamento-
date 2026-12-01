@@ -39,7 +39,7 @@ export function PatientCreateView({
   const voltarRef = useRef(voltarParaLista);
   voltarRef.current = voltarParaLista;
   const toast = useToast();
-  const { isNivel1 } = usePapel();
+  const papel = usePapel();
   const { fuso, hojeIso } = useAgoraDaClinica();
 
   const handleClose = useCallback(() => {
@@ -366,7 +366,7 @@ export function PatientCreateView({
     </div>
   );
 
-  if (isNivel1 === true) {
+  if (papel.isNivel1 === true) {
     const tituloRestrito = 'Acesso Restrito';
     const textoRestrito =
       'Seu perfil possui permissões apenas de visualização. Não é permitido cadastrar novos pacientes.';

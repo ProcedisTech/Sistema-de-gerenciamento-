@@ -187,7 +187,7 @@ function montar(extra = {}) {
   const utils = render(<InviteModal {...p} />);
   return { p, user, ...utils };
 }
-beforeEach(() => {
+beforeEach(function prepararServidor() {
   fetchMock = vi.fn(async (url, init) => {
     const metodo = init?.method ?? "GET";
     if (String(url).includes("/permissoes") && metodo === "GET")
@@ -202,7 +202,7 @@ beforeEach(() => {
   dobles.equipeCreate.mockResolvedValue({});
 });
 
-afterEach(() => {
+afterEach(function desfazerServidor() {
   vi.clearAllMocks();
   RTL.cleanup();
   vi.unstubAllGlobals();

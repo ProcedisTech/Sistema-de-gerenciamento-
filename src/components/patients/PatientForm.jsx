@@ -449,8 +449,7 @@ export function PatientForm({
   ) : null;
 
   return (
-    <form
-      onSubmit={onSubmit}
+    <form onSubmit={onSubmit}
       className={modal && !modalLargo ? "space-y-5" : "space-y-6"}
       aria-busy={salvando ? "true" : undefined}
       data-obrigatorios-preenchidos={requiredFilledCount}
@@ -605,15 +604,14 @@ export function PatientForm({
             {modalLargo ? (
               <label className="w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#00a88e]/25 bg-white text-[#00a88e] flex">
                 <Calendar className="h-4 w-4" />
-                <input
-                  type="date"
+                <input type="date"
                   className="sr-only"
                   aria-label="Calendário da data de nascimento"
                   disabled={desligado}
                   max={hojeIso || undefined}
-                  onChange={(e) => {
-                    const iso = e.target.value;
-                    if (!iso) return;
+                  onChange={({ target }) => {
+                    const { value: iso } = target;
+                    if (iso === "") return;
                     onDataNascimentoDisplayChange(formatarDataCalendario(iso));
                     clearError?.("dataNascimento");
                   }}

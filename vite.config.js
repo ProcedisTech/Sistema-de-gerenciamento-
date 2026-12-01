@@ -2,13 +2,13 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { PREFIXOS } from './src/pwa/ehRotaPublica.js'
-
-// https://vite.dev/config/
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, '.', '')
-  const frontendPort = Number(env.VITE_PORT || process.env.PORT || 5173)
+  // Prefixo vazio: carrega também as variáveis sem VITE_ (PORT, API_PORT).
+  const env = loadEnv(mode, process.cwd(), '')
+  const portaDev = Number(env.VITE_PORT || env.PORT || 5173)
+
   const apiPort = Number(env.API_PORT || 8080)
-  const proxyTarget = env.VITE_API_PROXY_TARGET || `http://localhost:${apiPort}`
+  const alvoApi = env.VITE_API_PROXY_TARGET || `http://localhost:${apiPort}`
 
   return {
     plugins: [
@@ -38,13 +38,15 @@ export default defineConfig(({ mode }) => {
     ],
     optimizeDeps: { include: ['jspdf', 'jspdf-autotable'] },
     server: {
-      port: frontendPort,
+      port: portaDev,
+      // porta ocupada é erro, em vez de pular para a próxima
       strictPort: true,
       proxy: {
-        // Spring em :8080; no browser a origem é :5173, então o cookie HttpOnly `jwt` segue same-origin via /api/*.
         '/api': {
-          target: proxyTarget,
+        // Spring em :8080; no browser a origem é :5173, então o cookie HttpOnly `jwt` segue same-origin via /api/*.
+          target: alvoApi,
           changeOrigin: true,
+          // alvo local em HTTP, sem certificado a validar
           secure: false,
           cookieDomainRewrite: { '*': '' },
           cookiePathRewrite: { '*': '/' },
@@ -58,22 +60,18 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
+    // Vitest
     test: {
-      // Ambiente DOM para testes de componente React
       environment: 'jsdom',
-      // Injeta globals (describe, it, expect, vi) automaticamente — sem imports manuais
       globals: true,
-      // Arquivo de setup para @testing-library/jest-dom matchers
       setupFiles: ['./src/test/setup.js'],
-      // Glob de arquivos de teste
       include: ['src/**/*.{test,spec}.{js,jsx,ts,tsx}'],
-      // Cobertura via V8 (nativa, mais rápida)
+      // cobertura medida só no texto de consentimento da jornada
       coverage: {
         provider: 'v8',
         reporter: ['text', 'lcov'],
         include: ['src/components/journey/lgpd/**'],
       },
-      // Permite imports de CSS sem processar
       css: false,
     },
   }

@@ -58,7 +58,7 @@ function nomeLegivel(chave) {
   const palavras = String(chave)
     .replace(/_/g, " ")
     .replace(/([A-Z])/g, " $1")
-    .trim();
+    .replace(/^\s+|\s+$/g, "");
   return palavras.charAt(0).toUpperCase() + palavras.slice(1);
 }
 
@@ -162,7 +162,7 @@ function useArmadilhaDeFoco(refDialogo, ativa, aoFechar) {
     fecharRef.current = aoFechar;
   });
 
-  useEffect(() => {
+  useEffect(function prenderFocoNoDialogo() {
     if (!ativa) return undefined;
     const gatilho = document.activeElement;
     const rolagemOriginal = document.body.style.overflow;
@@ -196,7 +196,7 @@ function useArmadilhaDeFoco(refDialogo, ativa, aoFechar) {
     }
 
     document.addEventListener("keydown", tratarTecla);
-    return () => {
+    return function soltarFoco() {
       document.removeEventListener("keydown", tratarTecla);
       document.body.style.overflow = rolagemOriginal;
       gatilho?.focus?.();
@@ -613,10 +613,8 @@ export function AuditoriaDetailsModal({ registro, relatorio, onClose }) {
 
   useArmadilhaDeFoco(dialogRef, visivel, onClose);
 
-  if (!visivel) return null;
-
   const props = { fuso, dialogRef, onClose };
-  return (
+  return !visivel ? null : (
     <div
       data-testid="auditoria-overlay"
       className={`${FUNDO_DO_MODAL} ${emRelatorio ? POSICAO_RELATORIO : POSICAO_DETALHE}`}

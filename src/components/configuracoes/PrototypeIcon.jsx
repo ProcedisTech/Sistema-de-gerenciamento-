@@ -100,14 +100,13 @@ export function PrototypeIcon({ name, size, className = "", ...rest }) {
   const Icone = ICONES[name] || Shield;
   const classes = ["shrink-0", "prototype-icon", className].join(" ").trim();
   // `rest` vem por último: quem chama pode trocar o aria-hidden.
-  return (
-    <Icone
-      aria-hidden="true"
-      size={pixels(size)}
-      className={classes}
-      {...rest}
-    />
-  );
+  const props = {
+    "aria-hidden": "true",
+    size: pixels(size),
+    className: classes,
+    ...rest,
+  };
+  return <Icone {...props} />;
 }
 
 export default PrototypeIcon;

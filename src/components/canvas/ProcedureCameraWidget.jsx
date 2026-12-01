@@ -1,6 +1,5 @@
 import React from 'react';
 import { Camera, X, SwitchCamera } from 'lucide-react';
-
 const FLUTUANTE =
   'fixed right-4 top-1/2 z-[55] flex -translate-y-1/2 flex-col items-end gap-3 md:right-6';
 const MOLDURA_MINIATURA =
@@ -25,6 +24,13 @@ const BTN_PRIMARIO = `${BTN_ACAO} text-white bg-[#00a88e] disabled:opacity-60 di
 const BTN_QUADRADO =
   'w-10 h-10 rounded-xl hover:bg-[#f8fbfb]';
 
+const FOTO_MINIATURA = 'w-full h-full object-cover';
+const FOTO_PREVIA = 'absolute inset-0 w-full h-full object-contain bg-black';
+const ICONE_DISPARADOR = 'w-7 h-7 text-white';
+const IDENTIFICACAO = 'flex items-center gap-3';
+const ICONE_TITULO = 'w-6 h-6 text-[#00a88e]';
+const TITULO = 'text-[16px] font-bold text-[#0f172a]';
+
 function legendaDaCamera({ temPrevia, pronto, abrindo }) {
   if (temPrevia || pronto) return '';
   return abrindo ? 'Abrindo camera...' : 'Carregando...';
@@ -44,7 +50,7 @@ function BotaoFlutuante({ miniatura, aoAbrir }) {
           <img
             src={miniatura}
             alt="Foto do procedimento"
-            className="w-full h-full object-cover"
+            className={FOTO_MINIATURA}
             onError={() => setMiniaturaQuebrada(true)}
           />
         </div>
@@ -55,7 +61,7 @@ function BotaoFlutuante({ miniatura, aoAbrir }) {
         aria-label="Tirar foto durante o procedimento"
         onClick={aoAbrir}
       >
-        <Camera className="w-7 h-7 text-white" strokeWidth={2.5} />
+        <Camera className={ICONE_DISPARADOR} strokeWidth={2.5} />
       </button>
     </div>
   );
@@ -66,12 +72,12 @@ function CabecalhoModal({ trocarCamera, ocupado, lado, aoFechar, comPrevia }) {
     lado === 'environment' ? 'Usar camera frontal' : 'Usar camera traseira';
   return (
     <div className={TOPO}>
-      <div className="flex items-center gap-3">
+      <div className={IDENTIFICACAO}>
         <div className="bg-[#e6f7f5] p-2 rounded-xl border border-app-border">
-          <Camera className="w-6 h-6 text-[#00a88e]" strokeWidth={2.5} />
+          <Camera className={ICONE_TITULO} strokeWidth={2.5} />
         </div>
         <div>
-          <h4 className="text-[16px] font-bold text-[#0f172a]">Foto ao vivo</h4>
+          <h4 className={TITULO}>Foto ao vivo</h4>
           <p className="text-[12px] font-medium text-[#64748b]">
             Capture durante o procedimento e confirme.
           </p>
@@ -152,7 +158,7 @@ function PalcoDoVideo({ videoRef, previaUrl }) {
         <img
           alt="Previa da foto"
           src={previaUrl}
-          className="absolute inset-0 w-full h-full object-contain bg-black"
+          className={FOTO_PREVIA}
         />
       ) : null}
     </div>

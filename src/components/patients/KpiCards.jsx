@@ -21,10 +21,9 @@ const CARDS = [
     id: 'risco',
     label: 'Sem agenda',
     sublabel: 'sem agendamento futuro',
-    icon: CalendarOff,
-    iconBg: 'bg-amber-50',
+    icon: CalendarOff, iconBg: 'bg-amber-50',
     iconColor: 'text-amber-600',
-    activeBorder: 'ring-2 ring-amber-300/50',
+    activeBorder: ['ring-2', 'ring-amber-300/50'].join(' '),
   },
   {
     id: 'planos',

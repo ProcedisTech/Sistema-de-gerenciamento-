@@ -55,11 +55,7 @@ export default defineConfig([
     languageOptions: {
       ecmaVersion: 2020,
       globals: globals.browser,
-      parserOptions: {
-        ecmaVersion: 'latest',
-        ecmaFeatures: { jsx: true },
-        sourceType: 'module',
-      },
+      parserOptions: { ecmaVersion: 'latest', ecmaFeatures: { jsx: true }, sourceType: 'module' },
     },
     rules: {
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]', argsIgnorePattern: '^_' }],
@@ -93,12 +89,8 @@ export default defineConfig([
   },
   {
     files: [
-      '**/components/estoque/ItemFormModal.jsx',
-      '**/components/estoque/LoteFormModal.jsx',
-      '**/components/estoque/MovimentacaoFormModal.jsx',
-      '**/components/hooks/usePatientState.js',
-      '**/hooks/usePacienteGaleriaArquivoBlobUrl.js',
-      '**/hooks/usePatientProfilePhotoSrc.js',
+      '**/components/estoque/{Item,Lote,Movimentacao}FormModal.jsx',
+      '**/hooks/{usePacienteGaleriaArquivoBlobUrl,usePatientProfilePhotoSrc,usePatientState}.js',
       '**/hooks/useProcedimentosOptions.js',
       '**/hooks/useAnamneseStatusPaciente.js',
       '**/hooks/agenda/useDisponibilidadeDoDia.js',

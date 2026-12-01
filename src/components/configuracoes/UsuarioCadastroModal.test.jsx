@@ -129,13 +129,13 @@ async function abrirEdicao() {
   fireEvent.click(botao("Editar"));
 }
 
-beforeEach(() => {
+beforeEach(function prepararDubles() {
   window.matchMedia = vi.fn().mockImplementation((media) => ({
     media,
     matches: false,
     onchange: null,
-    addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
+    addEventListener: vi.fn(),
     dispatchEvent: vi.fn(),
   }));
   aoFechar = vi.fn();
@@ -155,7 +155,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
 });
 
-afterEach(() => {
+afterEach(function desfazerCena() {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   cleanup();
@@ -361,7 +361,7 @@ describe("UsuarioCadastroModal", () => {
       await screen.findByRole("dialog", { name: "Assinatura padrão" }),
     ).toBeInTheDocument();
     fireEvent.click(botao("Confirmar assinatura"));
-    await waitFor(() =>
+    return waitFor(() =>
       expect(dubles.gravarAssinatura).toHaveBeenCalledWith(
         "data:image/png;base64,assinatura-falsa",
       ),

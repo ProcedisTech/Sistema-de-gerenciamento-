@@ -224,7 +224,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
   const [postLoginGate, setPostLoginGate] = React.useState(null);
   /** Incrementado após CompletarPerfil para re-rodar descoberta sem loop profile↔checking. */
   const [orgDiscoveryNonce, setOrgDiscoveryNonce] = React.useState(0);
-  const authSessionReady = authState.authReady && authState.isLoggedIn && postLoginGate === 'ready' && contextStatus === 'ready';
+  const authSessionReady = authState.authReady && authState.isLoggedIn && postLoginGate === 'ready';
   const canalAvisosAtivo = authSessionReady && !!orgId && contextStatus === 'ready';
 
   React.useEffect(() => {
@@ -854,7 +854,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
         setScheduleCancelSubmitting(false);
       }
     },
-    [agendaSchedule, canDeleteAgenda, scheduleCancelRow, toast],
+    [scheduleCancelRow, agendaSchedule, toast, canDeleteAgenda],
   );
 
   const scheduleCancelRetornosVinculados = React.useMemo(() => {
@@ -2192,7 +2192,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
   }, [navigate, location.pathname]);
 
   const onOpenClinicaSettings = React.useCallback(() => {
-      if (!canSeeConfig) return;
+    if (!canSeeConfig) return;
     navigate(caminhos.configuracoes('clinica'));
   }, [canSeeConfig, navigate]);
 
@@ -2244,7 +2244,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
             fotoUrl: String(p?.fotoUrl ?? p?.foto_url ?? '').trim(),
             cpf: String(p?.cpf ?? '').trim(),
             crm: String(p?.crm ?? '').trim(),
-            telefone: String(p?.telefone ?? p?.celular ?? '').trim(),
+            telefone: String(p?.telefone ?? '').trim(),
           });
         }
       } catch {
@@ -3259,7 +3259,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
     const skipQueixaExpectativas =
       !queixaVisivel || anamneseRef.current?.skipQueixaExpectativas?.() === true;
     if (!skipQueixaExpectativas) {
-      if (!queixa.trim() || !expectativas.trim()) {
+    if (!queixa.trim() || !expectativas.trim()) {
         const e2 = {};
         if (!queixa.trim()) e2.queixa = true;
         if (!expectativas.trim()) e2.expectativas = true;
@@ -4470,7 +4470,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
       roleUserId,
       persistirPfSessao,
       appendLotePfId,
-      loteProcedimentosFeitosIds[0],
+      loteProcedimentosFeitosIds,
     ],
   );
 
@@ -4516,7 +4516,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
         const cats = await catalogosApi.list();
         const arr = Array.isArray(cats) ? cats : cats?.content || [];
         catalogNames = (Array.isArray(arr) ? arr : [])
-          .map((c) => String(c.nomeProcedimento || c.nome || '').trim().toLowerCase())
+          .map((c) => String(c?.nomeProcedimento || '').trim().toLowerCase())
           .filter(Boolean);
       } catch (e) {
         console.warn('catalogos list:', e);
@@ -4933,7 +4933,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
   const isAssinaturaPublica =
     typeof window !== 'undefined' && window.location.pathname.startsWith('/assinar');
 
-  // ============ RENDERIZAÇÃO ============
+  // Link aberto pelo paciente não tem sessão: precisa sair antes dos portões de acesso.
   if (isPaginaPublica) {
     return <ConfirmacaoPublicaPage />;
   }
@@ -5083,7 +5083,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
         }
       />
 
-      {/* Sidebar */}
+      {/* Navegação lateral, presente em todas as telas autenticadas. */}
       <Sidebar
         activeView={activeView}
         irParaTela={(v) => irParaTela(v, { guarda: true })}

@@ -113,10 +113,10 @@ function lerColchete(html, inicio) {
       if (fechaTag === -1) return null;
       miolo += html.slice(cursor, fechaTag + 1);
       cursor = fechaTag + 1;
-      continue;
+    } else {
+      miolo += atual;
+      cursor += 1;
     }
-    miolo += atual;
-    cursor += 1;
   }
   return null;
 }
@@ -153,17 +153,16 @@ function trocarColchetes(html, valores) {
     if (!lido) {
       saida += html[abre];
       cursor = abre + 1;
-      continue;
-    }
-    const chave = chaveCanonico(lido.miolo);
-    const valor = indice.has(chave) ? indice.get(chave) : "";
-    if (indice.has(chave) && PROCEDIMENTO_SEM_ESPACO.has(chave) && !valor) {
-      saida += LINHA_VAZIA_PROCEDIMENTO;
     } else {
+      const chave = chaveCanonico(lido.miolo);
+      const valor = indice.has(chave) ? indice.get(chave) : "";
+      const emBranco =
+        !valor && indice.has(chave) && PROCEDIMENTO_SEM_ESPACO.has(chave);
       // Sem valor (ou variável desconhecida), o trecho original fica como estava.
-      saida += valor || html.slice(abre, lido.fim);
+      const original = html.slice(abre, lido.fim);
+      saida += emBranco ? LINHA_VAZIA_PROCEDIMENTO : valor || original;
+      cursor = lido.fim;
     }
-    cursor = lido.fim;
   }
   return saida;
 }

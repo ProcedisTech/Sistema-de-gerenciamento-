@@ -5,7 +5,6 @@ import { authHeadersForFetch } from "../../services/api";
 import { useAviso } from "../../contexts/useAviso.js";
 import { PREFIXO_AVISO } from "../../services/avisos/tiposAviso.js";
 import { useBuscaNoVencimento } from "../hooks/useBuscaNoVencimento.js";
-
 /**
  * @param {{ metodoCodigo: string, canalCodigo?: string|null }} escolha
  *   metodoCodigo: DISPOSITIVO_PROPRIO_LOCAL | DISPOSITIVO_PROPRIO_REMOTO | ...
@@ -129,7 +128,6 @@ export function AguardandoPacienteModal({
     setError(null);
     setConcluido(false);
     setRecusado(false);
-
     (async () => {
       try {
         const res = await fetch(
@@ -181,7 +179,6 @@ export function AguardandoPacienteModal({
     telefonePaciente,
     verificarStatus,
   ]);
-
   const handleCancelarClick = async () => {
     if (!onCancelar || cancelando) return;
     setCancelando(true);

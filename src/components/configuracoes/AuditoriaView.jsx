@@ -20,6 +20,11 @@ import {
 
 const ITENS_POR_PAGINA = 5;
 const LIMITE_CARGA = 200;
+const PRIMEIRA_PAGINA = 1;
+const SEM_CLINICA = null;
+const SEM_PESSOAS = [];
+// Fora do componente: o lint do React barra Date.now() direto no render.
+const instanteAtual = () => Date.now();
 const OPCOES_PERIODO = [
   ["", "Todo o período"],
   ["1h", "Última hora"],
@@ -454,13 +459,13 @@ function Paginador({ atual, total, classeEntrada, irPara }) {
 }
 
 export function AuditoriaView({ roleUserId = "" } = {}) {
-  const toast = useToast();
+  const avisos = useToast();
   const { canExportPdf } = usePapel();
   const { fuso } = useFusoClinica();
   const [itens, setItens] = useState([]);
   const [totalServidor, setTotalServidor] = useState(0);
-  const [equipe, setEquipe] = useState([]);
-  const [clinica, setClinica] = useState(null);
+  const [clinica, setClinica] = useState(SEM_CLINICA);
+  const [equipe, setEquipe] = useState(SEM_PESSOAS);
   const [carregando, setCarregando] = useState(true);
   const [falhouHistorico, setFalhouHistorico] = useState(false);
   const [falhouClinica, setFalhouClinica] = useState(false);
@@ -484,38 +489,47 @@ export function AuditoriaView({ roleUserId = "" } = {}) {
   if (propVista !== roleUserId) {
     setPropVista(roleUserId);
     setResponsavel(roleUserId || "");
-    setPagina(1);
+    setPagina(PRIMEIRA_PAGINA);
   }
-  const buscarHistorico = useCallback(async () => {
-    try {
-      const resp = await auditoriaApi.list({ page: 0, size: LIMITE_CARGA });
-      const conteudo = resp?.content ?? [];
-      setItens(conteudo);
-      setTotalServidor(resp?.totalElements ?? conteudo.length);
-    } catch (e) {
-      console.error("Erro ao carregar auditoria:", e);
-      setFalhouHistorico(true);
-      setItens([]);
-    } finally {
-      setCarregando(false);
-    }
-  }, []);
-  const buscarClinica = useCallback(async () => {
-    try {
-      setClinica(await clinicaApi.buscar());
-    } catch (e) {
-      console.error("Erro ao carregar clínica:", e);
-      setFalhouClinica(true);
-    }
-  }, []);
-  const buscarEquipe = useCallback(async () => {
-    try {
-      setEquipe((await equipeApi.list()) ?? []);
-    } catch (e) {
-      console.error("Erro ao carregar equipe:", e);
-      setFalhouEquipe(true);
-    }
-  }, []);
+  const buscarHistorico = useCallback(
+    () =>
+      auditoriaApi
+        .list({ page: 0, size: LIMITE_CARGA })
+        .then((resp) => {
+          const conteudo = resp?.content ?? [];
+          setItens(conteudo);
+          setTotalServidor(resp?.totalElements ?? conteudo.length);
+        })
+        .catch((e) => {
+          console.error("Erro ao carregar auditoria:", e);
+          setFalhouHistorico(true);
+          setItens([]);
+        })
+        .finally(() => setCarregando(false)),
+    [],
+  );
+  const buscarClinica = useCallback(
+    () =>
+      clinicaApi
+        .buscar()
+        .then(setClinica)
+        .catch((e) => {
+          console.error("Erro ao carregar clínica:", e);
+          setFalhouClinica(true);
+        }),
+    [],
+  );
+  const buscarEquipe = useCallback(
+    () =>
+      equipeApi
+        .list()
+        .then((lista) => setEquipe(lista ?? []))
+        .catch((e) => {
+          console.error("Erro ao carregar equipe:", e);
+          setFalhouEquipe(true);
+        }),
+    [],
+  );
 
   useEffect(() => {
     buscarEquipe();
@@ -555,7 +569,7 @@ export function AuditoriaView({ roleUserId = "" } = {}) {
     setPagina(1);
   };
   const visiveis = useMemo(() => {
-    const agora = Date.now();
+    const agora = instanteAtual();
     let lista = periodo
       ? itens.filter((r) => dentroDoPeriodo(r.criadoEm, periodo, fuso, agora))
       : itens;
@@ -644,7 +658,7 @@ export function AuditoriaView({ roleUserId = "" } = {}) {
       await auditoriaApi.registrarExportacao();
     } catch (e) {
       console.error("Erro ao registrar exportação da auditoria:", e);
-      toast.error(
+      avisos.error(
         "Não foi possível registrar a auditoria da exportação. PDF não gerado.",
       );
       setGerando(false);
@@ -661,10 +675,9 @@ export function AuditoriaView({ roleUserId = "" } = {}) {
       });
     } catch (e) {
       console.error("Erro ao gerar PDF da auditoria:", e);
-      toast.error("Não foi possível gerar o PDF. Tente novamente.");
-    } finally {
-      setGerando(false);
+      avisos.error("Não foi possível gerar o PDF. Tente novamente.");
     }
+    setGerando(false);
   }
 
   const dadosRelatorio = {

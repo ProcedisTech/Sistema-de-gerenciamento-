@@ -307,7 +307,7 @@ export function ProfileHero({
               onClick={() => {
                 if (isPerfilAtivo) onStartAttendance?.(patient);
               }}
-              disabled={!isPerfilAtivo}
+              disabled={Boolean(isPerfilAtivo) === false}
               title={
                 isPerfilAtivo
                   ? 'Iniciar atendimento'
@@ -337,14 +337,11 @@ export function ProfileHero({
               <span className="truncate">Cadastro</span>
             </button>
           ) : null}
-          <button
-            type="button"
-            onClick={onGerarPdf}
+          <button type="button" onClick={onGerarPdf}
             disabled={Boolean(gerarPdfBusy) || !patient?.id}
-            aria-busy={gerarPdfBusy}
+            aria-busy={!!gerarPdfBusy}
             className={secondaryActionBtn}
-          >
-            {gerarPdfBusy ? (
+            >{gerarPdfBusy ? (
               <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" strokeWidth={2} aria-hidden />
             ) : (
               <Download className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden />

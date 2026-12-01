@@ -169,7 +169,7 @@ export function MetodosAssinaturaPanel() {
           <PenLine size={20} color="#00a88e" />
           Métodos de Assinatura
         </h2>
-        <p className="mt-1 text-[13px] text-[#64748b]">
+        <p className="mt-1 text-sm text-[#64748b]">
           Escolha quais métodos estarão disponíveis para o paciente assinar documentos na clínica.
         </p>
       </header>

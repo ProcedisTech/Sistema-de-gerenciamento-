@@ -320,7 +320,7 @@ export function AgendaDashboard({
 
   const pedirAnamnese = React.useCallback(
     (appointment) => {
-      const patient = patients.find((item) => samePatient(item, appointment));
+      const patient = patients.find((candidato) => samePatient(candidato, appointment));
       const pacienteId = patient?.id || appointment?.pacienteId;
       if (!pacienteId) {
         toast.error('Não foi possível identificar o paciente deste agendamento.');
@@ -471,7 +471,8 @@ export function AgendaDashboard({
           onCancelar={!emAndamento && canDeleteAgenda && onSlotCancelar ? () => {
             closeOverlay?.();
             onSlotCancelar?.(items.length > 1 ? target : primary);
-          } : null}
+          }
+          : null}
           canCancelar={Boolean(!emAndamento && canDeleteAgenda && onSlotCancelar)}
           onEnviarWhatsApp={async () => {
             if (isGroup) {

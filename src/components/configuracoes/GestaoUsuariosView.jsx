@@ -38,7 +38,6 @@ import {
   nomeDoMes,
 } from "./filtrosEquipe";
 import "./gestaoEquipe.css";
-
 // Tamanho e cor base que toda a tela herda (antes vinham da raiz de CSS antiga).
 const CLASSE_RAIZ = "text-[14px] leading-[1.45] text-app-ink";
 
@@ -195,7 +194,6 @@ export function GestaoUsuariosView({
     meuRoleUserId && idDaFichaTexto && idDaFichaTexto === String(meuRoleUserId),
   );
   const soOProprio = !canSeeConfigEquipe && ehOProprio;
-
   const [janelaPerfisAberta, setJanelaPerfisAberta] = useState(false);
   const [buscaJanelaPerfis, setBuscaJanelaPerfis] = useState("");
   const [conviteAberto, setConviteAberto] = useState(false);
@@ -206,7 +204,6 @@ export function GestaoUsuariosView({
   const [senhaNovoPerfil, setSenhaNovoPerfil] = useState(0);
   const [periodo, setPeriodo] = useState("mes");
   const [agendaDonoAberta, setAgendaDonoAberta] = useState(false);
-
   const dados = useEquipeDados({
     orgId,
     canSeeConfigEquipe,
@@ -234,7 +231,6 @@ export function GestaoUsuariosView({
     loading,
     loadError,
   } = dados;
-
   const pessoaDaFicha = idDaFichaTexto
     ? usuarios.find((u) => String(u.id) === idDaFichaTexto)
     : null;
@@ -472,9 +468,9 @@ export function GestaoUsuariosView({
 
   const montarAbaPerfis = () => (
     <GestaoPerfisTab
+      usuarios={usuarios}
       perfisAcesso={perfisAcesso}
       permissoes={permissoes}
-      usuarios={usuarios}
       onReload={dados.loadData}
       fetchHeaders={dados.fetchHeaders}
       perfilParaAbrir={perfilParaEditor}
@@ -591,7 +587,6 @@ export function GestaoUsuariosView({
       );
     }
   };
-
   return (
     <div className={CLASSE_RAIZ} data-testid="equipe-raiz">
       {conteudo}

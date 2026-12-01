@@ -108,7 +108,7 @@ export function ProcedureTimelinePreviewCard({
   const nomeAgendado = profissionalAgendadoNome;
   const foiSubstituido = Boolean(nomeAgendado) && nomeAgendado !== professionalName;
   const baseDaTroca = `Agendado com ${nomeAgendado} → Realizado por ${professionalName}`;
-  const substituicaoTitle = foiSubstituido
+  const substituicaoTitle = foiSubstituido === true
     ? (motivoTrocaProfissional ? `${baseDaTroca} · Motivo: ${motivoTrocaProfissional}` : baseDaTroca)
     : `Realizado por ${professionalName}`;
 
@@ -153,7 +153,7 @@ export function ProcedureTimelinePreviewCard({
           title={substituicaoTitle}
         >
           <Stethoscope className="h-3.5 w-3.5 shrink-0 text-[#94a3b8]" strokeWidth={2} aria-hidden />
-          {foiSubstituido ? (
+          {foiSubstituido === true ? (
           <span className={['inline-flex', 'min-w-0', 'flex-wrap', 'items-center', 'gap-x-1', 'gap-y-0.5'].join(' ')}>
             <span>{`Agendado com ${profissionalAgendadoNome}`}</span>
             <ArrowLeftRight className={['h-2.5', 'w-2.5', 'shrink-0', 'text-amber-600'].join(' ')} aria-hidden />

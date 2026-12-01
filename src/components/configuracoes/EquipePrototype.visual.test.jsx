@@ -74,7 +74,7 @@ const registrosAuditoria = [
 
 let servidor;
 
-beforeEach(() => {
+beforeEach(function montarCena() {
   const permissoes = Object.values(PERMISSOES);
   cena.org = {
     orgId: ORG_ID,
@@ -123,7 +123,7 @@ beforeEach(() => {
   setOrgId(ORG_ID);
 });
 
-afterEach(() => {
+afterEach(function conferirSoLeitura() {
   // Em todo caso: telas só leem; nada de escrita e nenhum toast de erro.
   expect(servidor.escritas).toEqual([]);
   expect(cena.toast.error).not.toHaveBeenCalled();
@@ -144,7 +144,7 @@ async function abrirEquipe(caminho = "/equipe") {
   montarComRoteador(<GestaoUsuariosView />, { caminho });
   await screen.findByText("Helena Barros");
   // Contagens por perfil chegam depois da lista; o perfil personalizado tem 2 funções.
-  await waitFor(() =>
+  return waitFor(() =>
     expect(trilho().textContent).toMatch(new RegExp(`2 de ${TOTAL}`)),
   );
 }
@@ -227,7 +227,8 @@ describe("Gestão de equipe (servidor falso)", { timeout: 60000 }, () => {
     fireEvent.change(await screen.findByLabelText("Nome Completo"), {
       target: { value: "Pessoa Rascunho" },
     });
-    fireEvent.change(screen.getByLabelText("Perfil de acesso"), {
+    const seletorDePerfil = screen.getByLabelText("Perfil de acesso");
+    fireEvent.change(seletorDePerfil, {
       target: { value: "prof" },
     });
     const modulos = await screen.findByRole("group", {

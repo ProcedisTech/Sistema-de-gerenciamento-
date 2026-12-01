@@ -88,12 +88,14 @@ function NomeEDescricao({ proc }) {
   );
 }
 
+const BUSCA_VAZIA = '';
+
 export function BancoProcedimentosPanel() {
   const banco = useBancoProcedimentos();
   const { catalogo, vinculos, loading, error } = banco;
   const { vincular, desvincular } = banco;
   const isAdmin = Boolean(usePapel().isAdmin);
-  const [busca, setBusca] = useState('');
+  const [busca, setBusca] = useState(BUSCA_VAZIA);
   const [filtro, setFiltro] = useState('todos');
   const [emVoo, setEmVoo] = useState({});
 
@@ -123,7 +125,7 @@ export function BancoProcedimentosPanel() {
   );
 
   if (error && !loading) {
-    return (
+    const alerta = (
       <div
         role="alert"
         className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-5 py-4 text-center text-[14px] font-semibold text-[#991b1b]"
@@ -131,11 +133,12 @@ export function BancoProcedimentosPanel() {
         {error}
       </div>
     );
+    return alerta;
   }
 
   const chave = (proc) => {
     const vinculo = vinculosPorCatalogoId.get(proc.id);
-    return (
+    const interruptor = (
       <StatusToggle
         proc={proc}
         vinculo={vinculo}
@@ -145,6 +148,7 @@ export function BancoProcedimentosPanel() {
         onToggle={handleToggle}
       />
     );
+    return interruptor;
   };
 
   let conteudo;
@@ -172,7 +176,7 @@ export function BancoProcedimentosPanel() {
             <tbody>
               {itensFiltrados.map((proc) => (
                 <tr
-                  key={proc.id}
+                  key={String(proc.id)}
                   className="border-b border-[#e2e8f0] last:border-b-0 transition-colors hover:bg-[#f8fafc]/80"
                 >
                   <td className="px-5 py-4">

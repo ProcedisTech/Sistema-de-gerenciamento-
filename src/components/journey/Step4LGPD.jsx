@@ -1890,7 +1890,7 @@ export function Step3Termos({
               </TermoVisualizacao>
             </div>
           </>
-        ) : null}
+      ) : null}
       <SignatureFullscreenModal
         open={profSigningOpen}
         title="Assinatura do Profissional"

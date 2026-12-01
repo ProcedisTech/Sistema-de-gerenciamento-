@@ -208,7 +208,7 @@ export function PerfilClinicoBloco({
         </section>
 
         <section className={['rounded-lg', 'border-l-[3px]', 'border-l-purple-400', 'bg-purple-50/40', 'py-1', 'pl-3', 'pr-1'].join(' ')}>
-          <div className="mb-3 flex items-center gap-1.5">
+          <div className={['mb-3', 'flex', 'items-center', 'gap-1.5'].join(' ')}>
             <FlaskConical className={['h-3.5', 'w-3.5', 'shrink-0', 'text-purple-500'].join(' ')} aria-hidden />
             <h4 className={['text-[11px]', 'font-bold', 'uppercase', 'tracking-wide', 'text-purple-700/80'].join(' ')}>
             Alergias a princípios ativos
@@ -242,7 +242,7 @@ export function PerfilClinicoBloco({
         </section>
 
         <section className={['rounded-lg', 'border-l-[3px]', 'border-l-blue-400', 'bg-blue-50/40', 'py-1', 'pl-3', 'pr-1'].join(' ')}>
-          <div className="mb-3 flex items-center gap-1.5">
+          <div className={['mb-3', 'flex', 'items-center', 'gap-1.5'].join(' ')}>
             <Pill className={['h-3.5', 'w-3.5', 'shrink-0', 'text-blue-500'].join(' ')} aria-hidden />
             <h4 className={['text-[11px]', 'font-bold', 'uppercase', 'tracking-wide', 'text-blue-700/80'].join(' ')}>Medicamentos em uso</h4>
           </div>
@@ -266,7 +266,7 @@ export function PerfilClinicoBloco({
         </section>
 
         <section className={['rounded-lg', 'border-l-[3px]', 'border-l-red-400', 'bg-red-50/40', 'py-1', 'pl-3', 'pr-1'].join(' ')}>
-          <div className="mb-3 flex items-center gap-1.5">
+          <div className={['mb-3', 'flex', 'items-center', 'gap-1.5'].join(' ')}>
             <HeartPulse className={['h-3.5', 'w-3.5', 'shrink-0', 'text-red-500'].join(' ')} aria-hidden />
             <h4 className={['text-[11px]', 'font-bold', 'uppercase', 'tracking-wide', 'text-red-700/80'].join(' ')}>Antecedentes</h4>
           </div>

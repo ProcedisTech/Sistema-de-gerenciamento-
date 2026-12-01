@@ -190,7 +190,8 @@ function OpcaoDaSecao({ item, marcado, aoEscolher }) {
 }
 
 // Exclusivo do mobile da ConfiguracoesView; não vale extrair.
-function MobileSectionDropdown({ groups, activeSection, onSelectSection }) {
+function MobileSectionDropdown(props) {
+  const { activeSection, groups, onSelectSection } = props;
   const [listaAberta, setListaAberta] = useState(false);
   const itemAtivo = groups
     .flatMap((grupo) => grupo.items)
@@ -204,7 +205,7 @@ function MobileSectionDropdown({ groups, activeSection, onSelectSection }) {
   };
 
   return (
-    <div className="relative mb-4 md:hidden">
+    <div className="relative mb-4 lg:hidden">
       <button
         aria-expanded={listaAberta}
         aria-haspopup="listbox"
@@ -250,7 +251,7 @@ function MobileSectionDropdown({ groups, activeSection, onSelectSection }) {
                   <OpcaoDaSecao
                     aoEscolher={escolher}
                     item={item}
-                    key={item.id}
+                    key={String(item.id)}
                     marcado={item.id === activeSection}
                   />
                 ))}

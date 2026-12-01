@@ -28,7 +28,7 @@ export function Step1CheckIn({
   setSearchQuery,
   selectedPatientCpf,
   setSelectedPatientCpf,
-  patients,
+  selectPatient,
   nome,
   setNome,
   dataNascimento,
@@ -53,7 +53,7 @@ export function Step1CheckIn({
   setEmail,
   step1Errors,
   setStep1Errors,
-  selectPatient,
+  patients,
 }) {
   const toast = useToast();
   const { fuso } = useFusoClinica();
@@ -241,8 +241,8 @@ export function Step1CheckIn({
             </select>
             <div className="relative flex-1 min-w-0">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[#00a88e] pointer-events-none" strokeWidth={2.5} />
-              <input
-                value={searchQuery}
+                <input
+                  value={searchQuery}
                 onChange={(e) => handleBuscaChange(e.target.value)}
                 placeholder={
                   tipoBusca === 'cpf'

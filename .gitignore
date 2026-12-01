@@ -1,4 +1,4 @@
-# Logs
+# Registros de execucao
 logs
 *.log
 npm-debug.log*
@@ -10,7 +10,7 @@ lerna-debug.log*
 node_modules
 dist
 
-# API local
+# Saidas de build e arquivos so desta maquina
 server/.env
 dist-ssr
 *.local
@@ -19,7 +19,7 @@ dist-ssr
 .env
 .env.local
 
-# Editor directories and files
+# Arquivos de editor e do sistema
 .vscode/*
 !.vscode/extensions.json
 .idea
@@ -51,4 +51,4 @@ playwright-report/
 test-results/
 
 # Cofre Procedi (Junction local para documentacao/Obsidian)
-cofre/
+cofre/
