@@ -1,7 +1,7 @@
 export const ORDEM_CATEGORIAS = [
-  'antes',
-  'planejamento',
   'avaliacao',
+  'planejamento',
+  'antes',
   'mapa',
   'pos_imediato',
   'depois',

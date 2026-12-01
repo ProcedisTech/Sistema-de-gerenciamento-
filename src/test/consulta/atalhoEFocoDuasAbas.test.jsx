@@ -207,7 +207,8 @@ function dtoCon(extras = {}) {
     modulo: 'hub',
     tipoProcedimentoCodigo: 'CONSULTA',
     iniciadoEm: '2026-10-06T12:30:00Z',
-    itens: [itemDto('obs0')],
+    observacaoExecucao: 'obs0',
+    itens: [itemDto('')],
     fotos: [],
     consultaAnteriorFechada: null,
     fechadaPor: null,
@@ -228,28 +229,30 @@ const esperar = (ms) => act(async () => {
 
 function useTela({ avisar, ...props }) {
   const [sessao, setSessao] = useState([]);
+  const [obsExec, setObsExec] = useState('obs0');
   const [valores, setValores] = useState(VAZIOS);
   const servidor = useAtendimentoServidor({
     ...props,
     procedimentosSessao: sessao,
-    aparelho: { setProcedimentosSessao: setSessao },
+    observacoesExecucao: obsExec,
+    aparelho: { setProcedimentosSessao: setSessao, setObservacoesExecucao: setObsExec },
     avaliacao: { valores, aplicar: setValores },
     avisar,
   });
-  return { servidor, sessao, setSessao, valores, setValores };
+  return { servidor, sessao, setSessao, obsExec, setObsExec, valores, setValores };
 }
 
 describe('campo em foco em duas abas (F6b)', () => {
   let srv;
   let estado;
   const campos = [];
-  const patchesItem = () => srv.escritasConsulta.filter(
-    (e) => e.method === 'PATCH' && /\/itens\/i-1$/.test(e.path),
+  const patchesObs = () => srv.escritasConsulta.filter(
+    (e) => e.method === 'PATCH' && /\/observacao-execucao$/.test(e.path),
   );
   const patchesAval = () => srv.escritasConsulta.filter(
     (e) => e.method === 'PATCH' && /\/avaliacao-texto$/.test(e.path),
   );
-  const obsDe = (r) => r.result.current.sessao[0]?.observacoesExecucao;
+  const obsDe = (r) => r.result.current.obsExec;
 
   async function montarAba(nome) {
     const avisar = vi.fn();
@@ -310,36 +313,36 @@ describe('campo em foco em duas abas (F6b)', () => {
     setOrgId(null);
   });
 
-  it('(d) obs do item em foco com "B digitando": o aviso da A não sobrescreve; ao sair 1 PATCH do local, toast, servidor com o local', async () => {
+  it('(d) obs da consulta em foco com "B digitando": o aviso da A não sobrescreve; ao sair 1 PATCH do local, toast, servidor com o local', async () => {
     const b = await montarAba('B');
     expect(obsDe(b)).toBe('obs0');
-    const el = criarCampo('item:i-1:obs', 'obs0');
+    const el = criarCampo('procedimento:obs', 'obs0');
     focar(el);
     el.value = 'B digitando';
-    act(() => b.result.current.setSessao((s) => s.map((l) => ({ ...l, observacoesExecucao: 'B digitando' }))));
+    act(() => b.result.current.setObsExec('B digitando'));
 
-    await aGrava({ itens: [itemDto('A gravou')] });
+    await aGrava({ observacaoExecucao: 'A gravou' });
     expect(obsDe(b)).toBe('B digitando');
     expect(el.value).toBe('B digitando');
-    expect(patchesItem()).toHaveLength(0);
+    expect(patchesObs()).toHaveLength(0);
     expect(b.avisar).not.toHaveBeenCalled();
 
     sair(el);
-    await waitFor(() => expect(patchesItem()).toHaveLength(1), ESPERA);
-    expect(patchesItem()[0].body).toEqual({ observacaoExecucao: 'B digitando' });
+    await waitFor(() => expect(patchesObs()).toHaveLength(1), ESPERA);
+    expect(patchesObs()[0].body).toEqual({ observacaoExecucao: 'B digitando' });
     // O toast sai com o 2xx do PATCH, não ao sair do campo.
     await waitFor(() => expect(b.avisar).toHaveBeenCalledWith('info', AVISO_SOBRESCREVEU), ESPERA);
     expect(b.avisar).not.toHaveBeenCalledWith('info', AVISO);
-    expect(estado.dto.itens[0].observacaoExecucao).toBe('B digitando');
+    expect(estado.dto.observacaoExecucao).toBe('B digitando');
     await assentar();
     expect(obsDe(b)).toBe('B digitando');
   });
 
   it('(e) foco sem digitar: a A grava; ao sair o campo mostra o valor da A, ZERO PATCH e toast', async () => {
     const b = await montarAba('B');
-    const el = criarCampo('item:i-1:obs', 'obs0');
+    const el = criarCampo('procedimento:obs', 'obs0');
     focar(el);
-    await aGrava({ itens: [itemDto('A gravou')] });
+    await aGrava({ observacaoExecucao: 'A gravou' });
     expect(obsDe(b)).toBe('obs0');
     expect(b.avisar).not.toHaveBeenCalled();
 
@@ -347,9 +350,9 @@ describe('campo em foco em duas abas (F6b)', () => {
     await esperar(1000);
     await assentar();
     expect(obsDe(b)).toBe('A gravou');
-    expect(patchesItem()).toHaveLength(0);
+    expect(patchesObs()).toHaveLength(0);
     expect(b.avisar).toHaveBeenCalledWith('info', AVISO);
-    expect(estado.dto.itens[0].observacaoExecucao).toBe('A gravou');
+    expect(estado.dto.observacaoExecucao).toBe('A gravou');
   });
 
   it('(f) avaliação: queixa em foco com "B digitando" não é sobrescrita; ao sair 1 PATCH da queixa e toast', async () => {
@@ -396,31 +399,31 @@ describe('campo em foco em duas abas (F6b)', () => {
   it('(h) obs: A digita, PATCH aceito, B grava; ao sair o local vence (2º PATCH), toast de sobrescrita, servidor com o local', async () => {
     const a = await montarAba('A');
     expect(obsDe(a)).toBe('obs0');
-    const el = criarCampo('item:i-1:obs', 'obs0');
+    const el = criarCampo('procedimento:obs', 'obs0');
     focar(el);
     el.value = 'A digitou';
-    act(() => a.result.current.setSessao((s) => s.map((l) => ({ ...l, observacoesExecucao: 'A digitou' }))));
+    act(() => a.result.current.setObsExec('A digitou'));
     // O debounce (700 ms) passa e o PATCH da A é aceito: a base otimista agora é 'A digitou'.
     await esperar(800);
     await assentar();
-    await waitFor(() => expect(patchesItem()).toHaveLength(1), ESPERA);
-    expect(patchesItem()[0].body).toEqual({ observacaoExecucao: 'A digitou' });
-    expect(estado.dto.itens[0].observacaoExecucao).toBe('A digitou');
+    await waitFor(() => expect(patchesObs()).toHaveLength(1), ESPERA);
+    expect(patchesObs()[0].body).toEqual({ observacaoExecucao: 'A digitou' });
+    expect(estado.dto.observacaoExecucao).toBe('A digitou');
 
     // A B grava por cima no servidor; a A continua no campo: nada muda na tela nem sai PATCH.
-    await aGrava({ itens: [itemDto('B gravou')] });
+    await aGrava({ observacaoExecucao: 'B gravou' });
     expect(obsDe(a)).toBe('A digitou');
     expect(el.value).toBe('A digitou');
-    expect(patchesItem()).toHaveLength(1);
+    expect(patchesObs()).toHaveLength(1);
     expect(a.avisar).not.toHaveBeenCalled();
 
     sair(el);
-    await waitFor(() => expect(patchesItem()).toHaveLength(2), ESPERA);
-    expect(patchesItem()[1].body).toEqual({ observacaoExecucao: 'A digitou' });
+    await waitFor(() => expect(patchesObs()).toHaveLength(2), ESPERA);
+    expect(patchesObs()[1].body).toEqual({ observacaoExecucao: 'A digitou' });
     // O toast sai com o 2xx do PATCH, não ao sair do campo.
     await waitFor(() => expect(a.avisar).toHaveBeenCalledWith('info', AVISO_SOBRESCREVEU), ESPERA);
     expect(a.avisar).toHaveBeenCalledTimes(1);
-    expect(estado.dto.itens[0].observacaoExecucao).toBe('A digitou');
+    expect(estado.dto.observacaoExecucao).toBe('A digitou');
     await assentar();
     expect(obsDe(a)).toBe('A digitou');
   });
@@ -461,26 +464,26 @@ describe('campo em foco em duas abas (F6b)', () => {
 
   it('(h) sem remoto em espera: digitar, PATCH aceito e sair não gera PATCH extra nem toast', async () => {
     const a = await montarAba('A');
-    const el = criarCampo('item:i-1:obs', 'obs0');
+    const el = criarCampo('procedimento:obs', 'obs0');
     focar(el);
     el.value = 'A digitou';
-    act(() => a.result.current.setSessao((s) => s.map((l) => ({ ...l, observacoesExecucao: 'A digitou' }))));
+    act(() => a.result.current.setObsExec('A digitou'));
     await esperar(800);
     await assentar();
-    await waitFor(() => expect(patchesItem()).toHaveLength(1), ESPERA);
+    await waitFor(() => expect(patchesObs()).toHaveLength(1), ESPERA);
 
     sair(el);
     await esperar(1000);
     await assentar();
-    expect(patchesItem()).toHaveLength(1);
+    expect(patchesObs()).toHaveLength(1);
     expect(a.avisar).not.toHaveBeenCalled();
-    expect(estado.dto.itens[0].observacaoExecucao).toBe('A digitou');
+    expect(estado.dto.observacaoExecucao).toBe('A digitou');
     expect(obsDe(a)).toBe('A digitou');
   });
 
   it('(g) sem foco: a B recebe o valor da A normalmente, sem toast e sem PATCH', async () => {
     const b = await montarAba('B');
-    await aGrava({ itens: [itemDto('A gravou')], queixa: 'Queixa da A' });
+    await aGrava({ observacaoExecucao: 'A gravou', queixa: 'Queixa da A' });
     expect(obsDe(b)).toBe('A gravou');
     expect(b.result.current.valores.queixa).toBe('Queixa da A');
     expect(b.avisar).not.toHaveBeenCalled();

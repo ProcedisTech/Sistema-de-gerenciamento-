@@ -212,6 +212,8 @@ export function planoItemToDraftItem(raw, tipoCodigo = '') {
     dataPlanejada: raw?.dataPlanejada ? String(raw.dataPlanejada).slice(0, 10) : null,
     statusItem: raw?.statusItem ?? null,
     statusItemNome: raw?.statusItemNome ?? null,
+    procedimentoFeitoId: raw?.procedimentoFeitoId ?? null,
+    sessoes,
     sessaoAtiva: raw?.sessaoAtiva ?? pickSessaoAtiva(sessoes),
     sessaoRealizada: raw?.sessaoRealizada ?? pickSessaoRealizada(sessoes),
     sessaoRetornoAtiva: raw?.sessaoRetornoAtiva ?? pickSessaoRetornoAtiva(sessoes),

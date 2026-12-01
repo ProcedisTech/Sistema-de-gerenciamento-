@@ -86,7 +86,7 @@ function erroDefinitivo(err) {
 }
 
 /** Tipos de envio que, ao bater numa consulta já encerrada (409), viram "não entraram" em vez de sumir calados. */
-const TIPOS_QUE_NAO_ENTRAM = new Set(['item', 'itemNovo', 'avaliacao', 'termos', 'assinatura', 'modulo']);
+const TIPOS_QUE_NAO_ENTRAM = new Set(['item', 'itemNovo', 'avaliacao', 'observacaoExecucao', 'termos', 'assinatura', 'modulo']);
 
 /**
  * 409 de consulta encerrada (AtendimentoGuard: "Esta consulta já foi fechada."). O backend não manda código: só o

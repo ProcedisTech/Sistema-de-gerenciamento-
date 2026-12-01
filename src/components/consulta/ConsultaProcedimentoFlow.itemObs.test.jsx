@@ -56,22 +56,23 @@ const linha = (extra) => ({
   ...extra,
 });
 
-describe('observação da execução — data-campo-consulta por item', () => {
+describe('observação da execução — data-campo-consulta no nível da consulta', () => {
   beforeEach(prepararAmbienteSnapshot);
   afterEach(limparAmbienteSnapshot);
 
-  it('(c) com itemId o textarea recebe item:<id>:obs', async () => {
-    render(<Flow lote={[linha({ itemId: 'item-42' })]} />);
+  it('(c) textarea recebe data-campo-consulta="procedimento:obs" e aciona blur da consulta', async () => {
+    const onBlur = vi.fn();
+    render(<Flow lote={[linha({ itemId: 'item-42' })]} onObservacaoExecucaoBlur={onBlur} />);
     await assentar();
     const ta = screen.getByDisplayValue(OBS);
     expect(ta.tagName).toBe('TEXTAREA');
-    expect(ta).toHaveAttribute('data-campo-consulta', 'item:item-42:obs');
+    expect(ta).toHaveAttribute('data-campo-consulta', 'procedimento:obs');
   });
 
-  it('(c) sem itemId o textarea não tem o atributo', async () => {
+  it('(c) mesmo sem itemId o textarea mantém data-campo-consulta="procedimento:obs"', async () => {
     render(<Flow lote={[linha({})]} />);
     await assentar();
     const ta = screen.getByDisplayValue(OBS);
-    expect(ta.hasAttribute('data-campo-consulta')).toBe(false);
+    expect(ta).toHaveAttribute('data-campo-consulta', 'procedimento:obs');
   });
 });

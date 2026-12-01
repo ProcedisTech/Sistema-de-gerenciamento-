@@ -147,11 +147,13 @@ export function Step5Finalization({
   const orientacoesOk = (itensSemOrientacaoMarcada || []).length === 0;
 
   const allObservacoes = useMemo(() => {
+    const obsAtendimento = String(observacoesProcedimento || '').trim();
+    if (obsAtendimento) return obsAtendimento;
     if (procedimentosLote && procedimentosLote.length > 0) {
       const obs = procedimentosLote.map(p => p.observacoesExecucao).filter(Boolean).join('\n\n');
       if (obs) return obs;
     }
-    return observacoesProcedimento;
+    return '';
   }, [procedimentosLote, observacoesProcedimento]);
 
   const allFotosProcedimento = useMemo(() => {

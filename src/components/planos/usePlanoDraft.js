@@ -13,6 +13,7 @@ import {
 function cloneItens(itens) {
   return (Array.isArray(itens) ? itens : []).map((i) => ({
     ...i,
+    sessoes: Array.isArray(i.sessoes) ? i.sessoes.map((s) => (s ? { ...s } : s)) : [],
     sessaoAtiva: i.sessaoAtiva ? { ...i.sessaoAtiva } : null,
     sessaoRealizada: i.sessaoRealizada ? { ...i.sessaoRealizada } : null,
     sessaoRetornoAtiva: i.sessaoRetornoAtiva ? { ...i.sessaoRetornoAtiva } : null,

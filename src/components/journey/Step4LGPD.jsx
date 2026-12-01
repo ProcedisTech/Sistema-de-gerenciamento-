@@ -32,7 +32,7 @@ import {
 } from '../../services/api';
 import { ProcedimentoSearchInput } from '../agenda/ProcedimentoSearchInput.jsx';
 import { ConfirmarExclusaoProcedimentoModal } from './mapeamento/ConfirmarExclusaoProcedimentoModal.jsx';
-import { ehLinhaConsultaSemCatalogo, ehRotuloDeTela } from '../consulta/consultaServidor.js';
+import { CHAVE_OBSERVACAO_EXECUCAO, ehLinhaConsultaSemCatalogo, ehRotuloDeTela } from '../consulta/consultaServidor.js';
 import { CONSULTA_PHOTO_MAX, formatarContadorFotosConsulta } from '../../constants/fotosConsulta.js';
 import { useProcedimentosOptions } from '../../hooks/useProcedimentosOptions';
 import { TermoVisualizacao } from '../termos/TermoVisualizacao';
@@ -2093,6 +2093,7 @@ export function Step4Procedimento({
   onPrepareMapaCapture = () => { },
   onEnsureProcedimento = () => Promise.resolve(null),
   onAutoSaveProcedimento = null,
+  onObservacaoExecucaoBlur = null,
   onProcedureOpenCamera,
   onClearMapaCaptureIntent,
   /** Id do item da consulta (servidor); só com ele a observação ganha `data-campo-consulta`. */
@@ -2392,7 +2393,6 @@ export function Step4Procedimento({
           agendaId: slotBase.agendaId ?? null,
           isAgendaRetorno: Boolean(slotBase.isAgendaRetorno),
           legado: false,
-          observacoesExecucao: slotBase.observacoesExecucao ?? '',
           orient: null,
           catalogoProcedimentoSaudeId: null,
           nomeProcedimentoCatalogoId: null,
@@ -2890,9 +2890,13 @@ export function Step4Procedimento({
             )}
             <textarea
               value={observacoesExecucao}
-              data-campo-consulta={itemId ? `item:${itemId}:obs` : undefined}
+              data-campo-consulta={CHAVE_OBSERVACAO_EXECUCAO}
               onChange={(e) => setObservacoesExecucao(e.target.value)}
               onBlur={async () => {
+                if (typeof onObservacaoExecucaoBlur === 'function') {
+                  onObservacaoExecucaoBlur();
+                  return;
+                }
                 if (!observacoesExecucao?.trim() || typeof onAutoSaveProcedimento !== 'function') return;
                 setObsaveStatus('saving');
                 await onAutoSaveProcedimento(observacoesExecucao);

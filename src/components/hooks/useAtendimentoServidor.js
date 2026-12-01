@@ -16,6 +16,7 @@ import {
   baseDosItens,
   CAMPOS_AVALIACAO,
   CHAVE_AVALIACAO,
+  CHAVE_OBSERVACAO_EXECUCAO,
   camposDoItemServidor,
   camposDaLinhaSessao,
   consultaFechada,
@@ -24,7 +25,9 @@ import {
   mesmasOrientacoes,
   mesmoProcedimento,
   mesclarAvaliacao,
+  mesclarObservacaoExecucao,
   mesclarSessao,
+  textoObservacaoExecucao,
   textosDaAvaliacao,
 } from '../consulta/consultaServidor.js';
 
@@ -91,7 +94,7 @@ const PREFIXO_NAO_ENTRARAM = 'procedi_consulta_naoentraram_';
 const chaveNaoEntraram = (userId, atendimentoId) => `${PREFIXO_NAO_ENTRARAM}${userId}_${atendimentoId}`;
 
 /** F7: tipos de entrada que a pessoa digitou/escolheu e que vão para "não entraram" (`modulo` é navegação). */
-const TIPOS_QUE_NAO_ENTRAM = new Set(['item', 'itemNovo', 'avaliacao', 'termos', 'assinatura']);
+const TIPOS_QUE_NAO_ENTRAM = new Set(['item', 'itemNovo', 'avaliacao', 'observacaoExecucao', 'termos', 'assinatura']);
 
 /** F7: `seq` da declaração de pendência: crescente em toda a aba (relógio * 1000 + desempate). */
 let ultimoSeqPendencia = 0;
@@ -126,6 +129,8 @@ function textoDaEntrada(entrada) {
     }
     case 'avaliacao':
       return String(Object.values(d)[0] ?? '');
+    case 'observacaoExecucao':
+      return String(d.observacaoExecucao ?? '');
     case 'termos': {
       const n = (Array.isArray(d.termosPendentesIds) ? d.termosPendentesIds.length : 0)
         + (d.termoSelecionadoId != null ? 1 : 0);
@@ -218,6 +223,8 @@ export function useAtendimentoServidor({
   raizDeFoco = RAIZ_DE_FOCO_DA_ABA,
   esperasReleituraMs = ESPERAS_RELEITURA_MS,
   avaliacao = null,
+  observacaoExecucao = undefined,
+  observacoesExecucao = undefined,
   avisar = null,
   esperaOutraAbaMs = ESPERA_OUTRA_ABA_MS,
 }) {
@@ -311,6 +318,21 @@ export function useAtendimentoServidor({
   avaliacaoRef.current = avaliacao;
   /** F4: textos da avaliação como o servidor os tem (última leitura ou envio aceito); `null` antes de hidratar. */
   const baseAvaliacaoRef = useRef(null);
+  const obsExecValorBruto = observacaoExecucao !== undefined
+    ? (typeof observacaoExecucao === 'object' && observacaoExecucao !== null ? observacaoExecucao.valor : observacaoExecucao)
+    : (observacoesExecucao !== undefined ? observacoesExecucao : aparelho?.observacoesExecucao);
+  const obsExecAplicar = (typeof observacaoExecucao === 'object' && observacaoExecucao?.aplicar)
+    || aparelho?.setObservacoesExecucao
+    || null;
+  const obsExecControlado = obsExecValorBruto !== undefined || typeof obsExecAplicar === 'function';
+  const obsExecLocal = obsExecValorBruto == null ? '' : String(obsExecValorBruto);
+  const obsExecLocalRef = useRef(obsExecLocal);
+  obsExecLocalRef.current = obsExecLocal;
+  const obsExecAplicarRef = useRef(obsExecAplicar);
+  obsExecAplicarRef.current = obsExecAplicar;
+  const obsExecControladoRef = useRef(obsExecControlado);
+  obsExecControladoRef.current = obsExecControlado;
+  const baseObsExecucaoRef = useRef(null);
 
   useEffect(() => {
     valoresRef.current = { procedimentosSessao };
@@ -381,6 +403,7 @@ export function useAtendimentoServidor({
     hidratadoRef.current = null;
     baseItensRef.current = new Map();
     baseAvaliacaoRef.current = null;
+    baseObsExecucaoRef.current = null;
     sobrescreveuRef.current.clear();
     naoSalvoRef.current.clear();
     emReleituraRef.current.clear();
@@ -552,6 +575,14 @@ export function useAtendimentoServidor({
     remotoEmEsperaRef.current[focoRef.current] = { valor: servidor[campo] };
     baseAvaliacaoRef.current = { ...baseAvaliacaoRef.current, [campo]: baseAnterior[campo] };
   }, []);
+  const guardarRemotoDaObsExecucaoEmFoco = useCallback((baseAnterior, servidor) => {
+    if (focoRef.current !== CHAVE_OBSERVACAO_EXECUCAO || baseAnterior == null) return;
+    const servidorTrim = String(servidor ?? '').trim();
+    if (baseAnterior === servidorTrim) return;
+    if (obsExecLocalRef.current.trim() === servidorTrim) return;
+    remotoEmEsperaRef.current[CHAVE_OBSERVACAO_EXECUCAO] = { valor: servidor };
+    baseObsExecucaoRef.current = baseAnterior;
+  }, []);
 
   /** Mescla não destrutiva do detalhe no aparelho e nova base do espelho. */
   const hidratar = useCallback((dto) => {
@@ -562,6 +593,24 @@ export function useAtendimentoServidor({
     const baseItensAnterior = baseItensRef.current;
     baseItensRef.current = baseDosItens(dto.itens);
     guardarRemotoDoItemEmFoco(v.procedimentosSessao, dto.itens, baseItensAnterior);
+    // Descrição da execução clínica no nível da consulta (tb_atendimento.observacao_execucao).
+    const baseObsAnterior = baseObsExecucaoRef.current;
+    const srvObs = textoObservacaoExecucao(dto);
+    const srvObsTrim = srvObs.trim();
+    baseObsExecucaoRef.current = srvObsTrim;
+    if (obsExecControladoRef.current && typeof obsExecAplicarRef.current === 'function') {
+      const semMudancaObs = baseObsAnterior != null && baseObsAnterior === srvObsTrim;
+      const mesclaObs = mesclarObservacaoExecucao(
+        obsExecLocalRef.current,
+        srvObs,
+        (chave) => protegido(chave) || semMudancaObs,
+      );
+      if (mesclaObs.mudou) {
+        obsExecLocalRef.current = mesclaObs.valor;
+        obsExecAplicarRef.current(mesclaObs.valor);
+      }
+    }
+    guardarRemotoDaObsExecucaoEmFoco(baseObsAnterior, srvObs);
     // F4: textos da avaliação. Campo que o servidor não mudou desde a base anterior fica como está no aparelho
     // (digitação ainda sem sair do campo não é apagada por uma releitura causada por outra mudança).
     const baseAnterior = baseAvaliacaoRef.current;
@@ -580,7 +629,7 @@ export function useAtendimentoServidor({
       }
     }
     guardarRemotoDaAvaliacaoEmFoco(baseAnterior, servidor);
-  }, [protegido, guardarRemotoDaAvaliacaoEmFoco, guardarRemotoDoItemEmFoco]);
+  }, [protegido, guardarRemotoDaAvaliacaoEmFoco, guardarRemotoDaObsExecucaoEmFoco, guardarRemotoDoItemEmFoco]);
 
   /** F7: grava (memória + storage) a lista de alterações que não entraram da consulta `id`. */
   const gravarNaoEntraram = useCallback((id, lista) => {
@@ -604,6 +653,7 @@ export function useAtendimentoServidor({
     if (aval) {
       return { queixa: 'Queixa', expectativas: 'Expectativas', observacoesAvaliacao: 'Observações da avaliação' }[aval];
     }
+    if (chave === CHAVE_OBSERVACAO_EXECUCAO || entrada.tipo === 'observacaoExecucao') return 'Descrição da execução';
     if (entrada.tipo === 'termos') return 'Termos da consulta';
     if (entrada.tipo === 'assinatura') return 'Assinatura de termo';
     if (entrada.tipo === 'itemNovo') return 'Procedimento adicionado';
@@ -890,6 +940,23 @@ export function useAtendimentoServidor({
   }, [definirAtual]);
 
   /**
+   * Atualiza a base e o snapshot local da descrição de execução quando o PATCH `/observacao-execucao` retorna 2xx.
+   */
+  const aplicarRespostaObservacaoExecucao = useCallback((id, dados, res, haMaisNova) => {
+    const at = atualRef.current;
+    if (haMaisNova || !res || typeof res !== 'object' || at?.id !== id) return;
+    const srvObsTrim = textoObservacaoExecucao(res).trim();
+    const enviado = String(dados?.observacaoExecucao ?? '').trim();
+    if (baseObsExecucaoRef.current === enviado) {
+      baseObsExecucaoRef.current = srvObsTrim;
+    }
+    definirAtual({
+      ...at,
+      observacaoExecucao: res.observacaoExecucao ?? null,
+    });
+  }, [definirAtual]);
+
+  /**
    * F2: a resposta do PATCH do item (`AtendimentoItemDTO`) confirma a base só do campo enviado (`obs`/`proc`/
    * `orient`), na consulta acompanhada, e só se a base ainda é o valor enviado (nenhum envio mais novo a avançou) e
    * não há entrada mais nova da mesma chave (`haMaisNova`). Mesmo contrato de `aplicarRespostaAvaliacao`: durante o
@@ -975,6 +1042,8 @@ export function useAtendimentoServidor({
           case 'avaliacao':
             // F4: só o campo que a pessoa deixou (`{ queixa }`, `{ expectativas }` ou `{ observacoesAvaliacao }`).
             return atendimentosApi.alterarAvaliacaoTexto(id, dados);
+          case 'observacaoExecucao':
+            return atendimentosApi.alterarObservacaoExecucao(id, dados?.observacaoExecucao ?? null);
           case 'termos':
             return atendimentosApi.salvarTermos(id, dados);
           case 'assinatura':
@@ -1008,6 +1077,10 @@ export function useAtendimentoServidor({
         }
         if (entrada.tipo === 'avaliacao') {
           aplicarRespostaAvaliacao(id, entrada.dados, res);
+          return;
+        }
+        if (entrada.tipo === 'observacaoExecucao') {
+          aplicarRespostaObservacaoExecucao(id, entrada.dados, res, haMaisNova);
           return;
         }
         if (entrada.tipo === 'item') {
@@ -1079,7 +1152,10 @@ export function useAtendimentoServidor({
         console.warn('[consulta] Envio recusado pelo servidor:', entrada.tipo, err?.message || err);
         const recarga = err?.status === 403 || err?.status === 409;
         const itemSumiu = err?.status === 404 || err?.status === 410;
-        const textoDeConsulta = entrada.tipo === 'avaliacao' || entrada.tipo === 'item' || entrada.tipo === 'itemNovo';
+        const textoDeConsulta = entrada.tipo === 'avaliacao'
+          || entrada.tipo === 'observacaoExecucao'
+          || entrada.tipo === 'item'
+          || entrada.tipo === 'itemNovo';
         const porAbandono = err?.body?.error === 'CONSULTA_ABANDONADA';
         if (porAbandono) recusadasNoAbandonoRef.current.set(id, (recusadasNoAbandonoRef.current.get(id) ?? 0) + 1);
         if (recarga && acompanhada()) {
@@ -1101,8 +1177,13 @@ export function useAtendimentoServidor({
           const depois = () => {
             emReleituraRef.current.delete(entrada.chave);
             if (!acompanhada()) return;
-            if (entrada.tipo === 'avaliacao') {
-              naoSalvoRef.current.set(entrada.chave, true);
+            if (entrada.tipo === 'avaliacao' || entrada.tipo === 'observacaoExecucao') {
+              naoSalvoRef.current.set(
+                entrada.chave,
+                entrada.tipo === 'observacaoExecucao'
+                  ? String(entrada.dados?.observacaoExecucao ?? '').trim()
+                  : true,
+              );
             } else if (entrada.tipo === 'item') {
               const partes = partesDaChaveDeItem(entrada.chave);
               const existe = partes && (baseItensRef.current.has(String(partes.itemId)) || baseItensRef.current.has(partes.itemId));
@@ -1120,6 +1201,12 @@ export function useAtendimentoServidor({
             baseAvaliacaoRef.current = { ...base, [campo]: String(marca.remoto ?? '') };
           }
           naoSalvoRef.current.set(entrada.chave, true);
+        } else if (entrada.tipo === 'observacaoExecucao') {
+          const enviado = String(entrada.dados?.observacaoExecucao ?? '').trim();
+          if (baseObsExecucaoRef.current === enviado) {
+            baseObsExecucaoRef.current = String(marca.remoto ?? '').trim();
+          }
+          naoSalvoRef.current.set(entrada.chave, enviado);
         } else if (entrada.tipo === 'item') {
           const partes = partesDaChaveDeItem(entrada.chave);
           const b = partes
@@ -1137,7 +1224,7 @@ export function useAtendimentoServidor({
     });
     filasRef.current.set(id, fila);
     return fila;
-  }, [aplicarRespostaAvaliacao, aplicarRespostaItem, aplicarTermos, declararPendencia, definirAtual, enfileirarAlteracoes, partesDaChaveDeItem, registrarNaoEntrou]);
+  }, [aplicarRespostaAvaliacao, aplicarRespostaItem, aplicarRespostaObservacaoExecucao, aplicarTermos, declararPendencia, definirAtual, enfileirarAlteracoes, partesDaChaveDeItem, registrarNaoEntrou]);
 
   // Fila da consulta acompanhada: a mesma instância da fila em segundo plano, se ela já existia.
   useEffect(() => {
@@ -1269,6 +1356,33 @@ export function useAtendimentoServidor({
     }
   }, [emConsulta, atualId, versaoBase, procedimentosSessao, enfileirarAlteracoes]);
 
+  // Espelho da descrição detalhada da execução clínica no nível da consulta (tb_atendimento.observacao_execucao).
+  useEffect(() => {
+    const at = atualRef.current;
+    const fila = filaRef.current;
+    if (!emConsulta || !at || !fila || hidratadoRef.current !== at.id) return;
+    if (suspensoRef.current || !obsExecControladoRef.current || baseObsExecucaoRef.current == null) return;
+    if (emReleituraRef.current.has(CHAVE_OBSERVACAO_EXECUCAO)) return;
+
+    const valor = obsExecLocal.trim();
+    const recusado = naoSalvoRef.current.get(CHAVE_OBSERVACAO_EXECUCAO);
+    if (recusado !== undefined) {
+      if (recusado === valor) return;
+      naoSalvoRef.current.delete(CHAVE_OBSERVACAO_EXECUCAO);
+    }
+    if (valor === baseObsExecucaoRef.current) return;
+    if (!sobrescreveuRef.current.has(CHAVE_OBSERVACAO_EXECUCAO)) {
+      sobrescreveuRef.current.set(CHAVE_OBSERVACAO_EXECUCAO, { remoto: baseObsExecucaoRef.current, silencioso: true });
+    }
+    fila.enfileirar({
+      chave: CHAVE_OBSERVACAO_EXECUCAO,
+      tipo: 'observacaoExecucao',
+      dados: { observacaoExecucao: valor || null },
+      debounceMs: DEBOUNCE_TEXTO_MS,
+    });
+    baseObsExecucaoRef.current = valor;
+  }, [emConsulta, atualId, versaoBase, obsExecLocal]);
+
   /** Passa a acompanhar `dto` como a consulta da tela (hidrata ao entrar). */
   // shortcut: fila no storage de consulta vencida fica órfã (a regra 7 manda perder), limpar se virar volume.
   const adotar = useCallback((dto) => {
@@ -1313,6 +1427,29 @@ export function useAtendimentoServidor({
       sobrescreveuRef.current.set(CHAVE_AVALIACAO[campo], { remoto: baseAvaliacaoRef.current[campo], silencioso: true });
     }
     baseAvaliacaoRef.current = { ...baseAvaliacaoRef.current, [campo]: valor };
+    return true;
+  }, [obterFila]);
+
+  /**
+   * Dispara imediatamente (debounce 0) a sincronização da descrição da execução clínica ao sair do campo.
+   */
+  const onObservacaoExecucaoBlur = useCallback(() => {
+    const at = atualRef.current;
+    if (!at || hidratadoRef.current !== at.id || !obsExecControladoRef.current || baseObsExecucaoRef.current == null) return false;
+    const valor = obsExecLocalRef.current.trim();
+    naoSalvoRef.current.delete(CHAVE_OBSERVACAO_EXECUCAO);
+    const fila = filaRef.current ?? obterFila(at.id);
+    if (valor === baseObsExecucaoRef.current) return false;
+    if (!sobrescreveuRef.current.has(CHAVE_OBSERVACAO_EXECUCAO)) {
+      sobrescreveuRef.current.set(CHAVE_OBSERVACAO_EXECUCAO, { remoto: baseObsExecucaoRef.current, silencioso: true });
+    }
+    fila.enfileirar({
+      chave: CHAVE_OBSERVACAO_EXECUCAO,
+      tipo: 'observacaoExecucao',
+      dados: { observacaoExecucao: valor || null },
+      debounceMs: 0,
+    });
+    baseObsExecucaoRef.current = valor;
     return true;
   }, [obterFila]);
 
@@ -1399,6 +1536,22 @@ export function useAtendimentoServidor({
           naoSalvoRef.current.delete(chave);
           sobrescreveu = true;
         }
+      } else if (chave === CHAVE_OBSERVACAO_EXECUCAO) {
+        const local = obsExecLocalRef.current.trim();
+        const remoto = String(espera.valor ?? '').trim();
+        if (local !== remoto) {
+          const fila = filaRef.current ?? obterFila(at.id);
+          fila.enfileirar({
+            chave,
+            tipo: 'observacaoExecucao',
+            dados: { observacaoExecucao: local || null },
+            debounceMs: 0,
+          });
+          sobrescreveuRef.current.set(chave, { remoto: espera.valor });
+          naoSalvoRef.current.delete(chave);
+          sobrescreveu = true;
+        }
+        baseObsExecucaoRef.current = sobrescreveu ? local : remoto;
       }
       // O toast "sobrescreveu" não sai aqui: só com o 2xx do PATCH (`onResultado`); em 4xx sai erro (`onDescartada`).
       return;
@@ -1440,6 +1593,11 @@ export function useAtendimentoServidor({
           else { b.cat = espera.valor.cat; b.nome = espera.valor.nome; }
         }
       }
+    } else if (chave === CHAVE_OBSERVACAO_EXECUCAO) {
+      const remoto = String(espera.valor ?? '');
+      obsExecLocalRef.current = remoto;
+      obsExecAplicarRef.current?.(remoto);
+      baseObsExecucaoRef.current = remoto.trim();
     }
     avisarRef.current?.('info', MENSAGEM_ALTERADO_OUTRO_APARELHO);
   }, [enfileirarAlteracoes, obterFila, partesDaChaveDeItem, valorLocalDoCampo]);
@@ -1770,6 +1928,7 @@ export function useAtendimentoServidor({
     detalhe,
     trocarModulo,
     onCampoAvaliacaoBlur,
+    onObservacaoExecucaoBlur,
     /** F4: `true` se queixa/expectativas têm texto ainda não salvo no servidor (digitado sem blur ou envio na fila). */
     avaliacaoTemNaoSalvo,
     /** Termos da consulta acompanhada (`termos[]` do detalhe; `[]` se nada). */
