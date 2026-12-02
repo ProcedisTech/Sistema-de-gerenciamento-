@@ -338,6 +338,18 @@ function rotasComEstado(estado) {
       estado.dto = novo;
       return estado.dto;
     }],
+    ['PATCH', /^\/api\/v1\/atendimentos\/[^/]+\/observacao-execucao$/, ({ body }) => {
+      if (fechada()) return fechada();
+      if (!estado.dto) return { status: 404, corpo: {} };
+      const corpo = body && typeof body === 'object' ? body : {};
+      const texto = Object.hasOwn(corpo, 'observacaoExecucao')
+        ? (typeof corpo.observacaoExecucao === 'string'
+          ? (corpo.observacaoExecucao.trim() || null)
+          : (corpo.observacaoExecucao ?? null))
+        : (estado.dto.observacaoExecucao ?? null);
+      estado.dto = { ...estado.dto, observacaoExecucao: texto };
+      return estado.dto;
+    }],
     ['PATCH', /^\/api\/v1\/atendimentos\/[^/]+\/modulo$/, ({ body }) => {
       if (!estado.dto) return { status: 404, corpo: {} };
       estado.dto = { ...estado.dto, modulo: body?.modulo ?? estado.dto.modulo };

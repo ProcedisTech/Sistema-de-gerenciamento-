@@ -76,10 +76,12 @@ export const useJourneyState = () => {
   // ============ ETAPA 4: PROCEDIMENTO (campos gravados no passo 4) ============
   const [procedimentosSessao, setProcedimentosSessao] = useState([]);
   const [activeProcedureIndex, setActiveProcedureIndex] = useState(0);
+  // Descrição detalhada do procedimento executado vive no nível da consulta (`tb_atendimento.observacao_execucao`),
+  // preservada mesmo ao trocar ou remover procedimentos da sessão.
+  const [observacoesExecucao, setObservacoesExecucao] = useState('');
 
   // Derivados para manter compatibilidade temporária com chamadas antigas se existirem
   const currentProc = procedimentosSessao[activeProcedureIndex] || {};
-  const observacoesExecucao = currentProc.observacoesExecucao || '';
   const nomeProcedimento = currentProc.nomeProcedimento || currentProc.procedimentoNome || '';
   const nomeProcedimentoCatalogoId = currentProc.nomeProcedimentoCatalogoId || currentProc.catalogoProcedimentoSaudeId || null;
 
@@ -117,7 +119,6 @@ export const useJourneyState = () => {
     });
   }, []);
 
-  const setObservacoesExecucao = useCallback((val) => updateActiveProcedure({ observacoesExecucao: val }), [updateActiveProcedure]);
   const setNomeProcedimentoCatalogoId = useCallback((val) => updateActiveProcedure({ nomeProcedimentoCatalogoId: val }), [updateActiveProcedure]);
 
 

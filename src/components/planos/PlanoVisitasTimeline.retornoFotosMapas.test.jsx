@@ -558,7 +558,7 @@ describe('Correção de Fotos e Mapas em Retornos de Planos', () => {
     expect(screen.queryByText(/Produto \/ Etiqueta/i)).not.toBeInTheDocument();
   });
 
-  it('não duplica foto de Avaliação na Visita 2 de Procedimento quando já existe Visita 1 de Avaliação', () => {
+  it('unifica foto de Avaliação e fotos do Procedimento na mesma Visita quando compartilham atendimento/agenda/pf', () => {
     const plano = {
       id: 'plano-no-dup-av',
       criadoEm: '2026-11-27T22:01:00Z',
@@ -639,14 +639,15 @@ describe('Correção de Fotos e Mapas em Retornos de Planos', () => {
       />,
     );
 
-    // Avaliação aparece exatamente 1 vez (apenas na Visita 1, não repetida na Visita 2)
+    // Visita unificada (1 consulta = 1 visita): badge Avaliação + Procedimento e 5 fotos no total
+    expect(screen.getAllByText(/^Visita\s+\d+/i)).toHaveLength(1);
+    expect(screen.getByText('Avaliação + Procedimento')).toBeInTheDocument();
     expect(screen.getAllByText(/Avaliação · 1 foto/i)).toHaveLength(1);
     expect(screen.getByText(/Antes · 1 foto/i)).toBeInTheDocument();
     expect(screen.getByText(/Mapa de Aplicação · 1 foto/i)).toBeInTheDocument();
     expect(screen.getByText(/Pós-Imediato · 1 foto/i)).toBeInTheDocument();
     expect(screen.getByText(/Produto \/ Etiqueta · 1 foto/i)).toBeInTheDocument();
-    expect(screen.getByText(/^1 foto$/i)).toBeInTheDocument();
-    expect(screen.getByText(/^4 fotos$/i)).toBeInTheDocument();
+    expect(screen.getByText(/^5 fotos$/i)).toBeInTheDocument();
   });
 
   it('preserva múltiplas fotos de Avaliação sem mapaId e classifica corretamente overlays de avaliação e procedimento', () => {
@@ -716,5 +717,268 @@ describe('Correção de Fotos e Mapas em Retornos de Planos', () => {
     // Foto com mapaOverlay de procedimento aparece na Visita 2 sob Mapa de Aplicação (não em Avaliação)
     expect(screen.getByText(/Mapa de Aplicação · 1 foto/i)).toBeInTheDocument();
     expect(screen.queryByText(/Outros Registros/i)).not.toBeInTheDocument();
+  });
+
+  it('separa duas consultas no mesmo dia por atendimentoId sem misturar fotos nem descrições', () => {
+    const plano = {
+      id: 'plano-mesmo-dia',
+      itens: [
+        {
+          id: 'item-manha',
+          catalogoNome: 'Toxina Manhã',
+          statusItem: 'finalizado',
+          sessoes: [
+            {
+              id: 'ses-1',
+              tipoProcedimentoCodigo: 'procedimento',
+              dataAgendamento: '2026-11-27',
+              horaInicio: '09:00',
+              statusCodigo: 'realizado',
+              atendimentoId: 'at-manha',
+              agendaId: 'ag-manha',
+              procedimentoFeitoId: 'pf-manha',
+            },
+          ],
+        },
+        {
+          id: 'item-tarde',
+          catalogoNome: 'Peeling Tarde',
+          statusItem: 'finalizado',
+          sessoes: [
+            {
+              id: 'ses-2',
+              tipoProcedimentoCodigo: 'procedimento',
+              dataAgendamento: '2026-11-27',
+              horaInicio: '16:00',
+              statusCodigo: 'realizado',
+              atendimentoId: 'at-tarde',
+              agendaId: 'ag-tarde',
+              procedimentoFeitoId: 'pf-tarde',
+            },
+          ],
+        },
+      ],
+    };
+
+    const procedimentosFeitos = [
+      {
+        id: 'pf-manha',
+        atendimentoId: 'at-manha',
+        agendaId: 'ag-manha',
+        planejamentoItemId: 'item-manha',
+        criadoEm: '2026-11-27T09:00:00-03:00',
+        observacao: 'Descrição da consulta da manhã',
+      },
+      {
+        id: 'pf-tarde',
+        atendimentoId: 'at-tarde',
+        agendaId: 'ag-tarde',
+        planejamentoItemId: 'item-tarde',
+        criadoEm: '2026-11-27T16:00:00-03:00',
+        observacao: 'Descrição da consulta da tarde',
+      },
+    ];
+
+    render(
+      <PlanoVisitasTimeline
+        plano={plano}
+        procedimentosFeitos={procedimentosFeitos}
+        fotosDoPlano={[
+          {
+            id: 'f-manha-av',
+            atendimentoId: 'at-manha',
+            tipoFotoCodigo: 'AVALIACAO',
+            dataISO: '2026-11-27',
+            url: 'https://exemplo.com/manha-av.webp',
+          },
+          {
+            id: 'f-tarde-antes',
+            atendimentoId: 'at-tarde',
+            tipoFotoCodigo: 'ANTES',
+            dataISO: '2026-11-27',
+            url: 'https://exemplo.com/tarde-antes.webp',
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText(/Visita 1/)).toBeInTheDocument();
+    expect(screen.getByText(/Visita 2/)).toBeInTheDocument();
+    expect(screen.getByText('Avaliação + Procedimento')).toBeInTheDocument();
+    expect(screen.getByText('Descrição da consulta da manhã')).toBeInTheDocument();
+    expect(screen.getByText('Descrição da consulta da tarde')).toBeInTheDocument();
+    expect(screen.getByText(/Avaliação · 1 foto/i)).toBeInTheDocument();
+    expect(screen.getByText(/Antes · 1 foto/i)).toBeInTheDocument();
+  });
+
+  it('unifica visita mista (Retorno + novo Procedimento no mesmo atendimentoId), ignora PF cancelado V170 e não vaza descrição do pai para retorno separado', () => {
+    const textoLongo = `${'Observação detalhada contínua '.repeat(8)}fim.`;
+    const plano = {
+      id: 'plano-misto-v170',
+      itens: [
+        {
+          id: 'item-tox',
+          catalogoNome: 'Toxina Botulínica',
+          statusItem: 'finalizado',
+          sessoes: [
+            {
+              id: 'ses-tox-pai',
+              tipoProcedimentoCodigo: 'procedimento',
+              dataAgendamento: '2026-11-10',
+              horaInicio: '10:00',
+              statusCodigo: 'realizado',
+              atendimentoId: 'at-dia1',
+              agendaId: 'ag-tox-1',
+              procedimentoFeitoId: 'pf-tox-1',
+            },
+            {
+              id: 'ses-tox-ret',
+              tipoProcedimentoCodigo: 'retorno',
+              dataAgendamento: '2026-11-25',
+              horaInicio: '14:00',
+              statusCodigo: 'realizado',
+              atendimentoId: 'at-misto',
+              agendaId: 'ag-ret-1',
+              procedimentoFeitoId: 'pf-ret-1',
+            },
+          ],
+        },
+        {
+          id: 'item-preench',
+          catalogoNome: 'Preenchimento Labial',
+          statusItem: 'finalizado',
+          sessoes: [
+            {
+              id: 'ses-preench',
+              tipoProcedimentoCodigo: 'procedimento',
+              dataAgendamento: '2026-11-25',
+              horaInicio: '14:00',
+              statusCodigo: 'realizado',
+              atendimentoId: 'at-misto',
+              agendaId: 'ag-preench',
+              procedimentoFeitoId: 'pf-preench-ok',
+            },
+          ],
+        },
+      ],
+    };
+
+    const procedimentosFeitos = [
+      {
+        id: 'pf-tox-cancelado',
+        statusCodigo: 'cancelado',
+        planejamentoItemId: 'item-tox',
+        observacao: 'NÃO DEVE APARECER (CANCELADO)',
+        criadoEm: '2026-11-05T10:00:00-03:00',
+      },
+      {
+        id: 'pf-tox-1',
+        atendimentoId: 'at-dia1',
+        agendaId: 'ag-tox-1',
+        planejamentoItemId: 'item-tox',
+        criadoEm: '2026-11-10T10:00:00-03:00',
+        observacao: 'Descrição exclusiva do dia 1',
+      },
+      {
+        id: 'pf-ret-1',
+        atendimentoId: 'at-misto',
+        agendaId: 'ag-ret-1',
+        planejamentoItemId: 'item-tox',
+        tipoProcedimentoCodigo: 'retorno',
+        criadoEm: '2026-11-25T14:00:00-03:00',
+        observacao: textoLongo,
+      },
+      {
+        id: 'pf-preench-ok',
+        atendimentoId: 'at-misto',
+        agendaId: 'ag-preench',
+        planejamentoItemId: 'item-preench',
+        criadoEm: '2026-11-25T14:00:00-03:00',
+        observacao: textoLongo,
+      },
+    ];
+
+    render(
+      <PlanoVisitasTimeline
+        plano={plano}
+        procedimentosFeitos={procedimentosFeitos}
+        fotosDoPlano={[
+          {
+            id: 'f-mapa-proc',
+            atendimentoId: 'at-misto',
+            procedimentoFeitoId: 'pf-preench-ok',
+            tipoFotoCodigo: 'MAPA',
+            mapaOverlay: { id: 'm1', tipoMapaCodigo: 'procedimento' },
+            url: 'https://exemplo.com/m1.webp',
+          },
+          {
+            id: 'f-mapa-ret',
+            atendimentoId: 'at-misto',
+            procedimentoFeitoId: 'pf-ret-1',
+            isRetorno: true,
+            tipoFotoCodigo: 'MAPA',
+            mapaOverlay: { id: 'm2', tipoMapaCodigo: 'retorno' },
+            url: 'https://exemplo.com/m2.webp',
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.queryByText(/NÃO DEVE APARECER/i)).not.toBeInTheDocument();
+    // Visita 1 (dia 1) tem apenas Descrição exclusiva do dia 1; Visita 2 (dia 25) deduplica textoLongo (1 bloco só)
+    expect(screen.getAllByText('Descrição exclusiva do dia 1')).toHaveLength(1);
+    expect(screen.getAllByText(textoLongo)).toHaveLength(1);
+    // Ambas fotos na visita mista
+    expect(screen.getByText(/Mapa de Aplicação · 1 foto/i)).toBeInTheDocument();
+    expect(screen.getByText(/Mapa de Retorno · 1 foto/i)).toBeInTheDocument();
+    expect(screen.getByText(/^2 fotos$/i)).toBeInTheDocument();
+  });
+
+  it('ordena categorias de foto com Avaliação em primeiro lugar antes de Antes', () => {
+    const plano = {
+      id: 'plano-ordem-fotos',
+      itens: [
+        {
+          id: 'item-ord',
+          catalogoNome: 'Laser',
+          statusItem: 'finalizado',
+          sessoes: [
+            {
+              id: 'ses-ord',
+              tipoProcedimentoCodigo: 'procedimento',
+              dataAgendamento: '2026-11-27',
+              statusCodigo: 'realizado',
+              atendimentoId: 'at-ord',
+              procedimentoFeitoId: 'pf-ord',
+            },
+          ],
+        },
+      ],
+    };
+
+    const { container } = render(
+      <PlanoVisitasTimeline
+        plano={plano}
+        fotosDoPlano={[
+          {
+            id: 'f-antes',
+            atendimentoId: 'at-ord',
+            tipoFotoCodigo: 'ANTES',
+            dataISO: '2026-11-27',
+            url: 'https://exemplo.com/antes.webp',
+          },
+          {
+            id: 'f-av',
+            atendimentoId: 'at-ord',
+            tipoFotoCodigo: 'AVALIACAO',
+            dataISO: '2026-11-27',
+            url: 'https://exemplo.com/av.webp',
+          },
+        ]}
+      />,
+    );
+
+    const texto = container.textContent || '';
+    expect(texto.indexOf('Avaliação · 1 foto')).toBeLessThan(texto.indexOf('Antes · 1 foto'));
   });
 });

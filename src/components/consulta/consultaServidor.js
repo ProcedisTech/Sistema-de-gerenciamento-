@@ -290,9 +290,6 @@ export function mesclarSessao(sessao, itensServidor, pendente) {
     // A linha que nasce do lote da agenda (criarLoteProcedimentosSessao) vem sem o código do tipo.
     const tipo = item.agendaTipoProcedimentoCodigo ?? null;
     if ((nova.tipoAgendaCodigo ?? null) !== tipo) nova = { ...nova, tipoAgendaCodigo: tipo };
-    if (srv.obs !== mem.obs && !pendente(`item:${item.id}:obs`)) {
-      nova = { ...nova, observacoesExecucao: srv.obs };
-    }
     if ((srv.cat || srv.nome) && !mesmoProcedimento(srv, mem) && !pendente(`item:${item.id}:proc`)) {
       nova = {
         ...nova,
@@ -378,9 +375,6 @@ export function diferencasDosItens(sessao, mapa, base) {
     }
     const srv = base.get(itemId);
     if (!srv) return;
-    if (mem.obs !== srv.obs) {
-      alterar.push({ itemId, campo: 'obs', campos: { observacaoExecucao: mem.obs } });
-    }
     const procMudou = !mesmoProcedimento(mem, srv) || (mem.planItemId !== srv.planItemId && Boolean(mem.planItemId || srv.planItemId));
     if (procMudou) {
       const campos = { catalogoProcedimentoSaudeId: mem.cat, nomeLivre: mem.cat ? null : mem.nome || null };
@@ -499,6 +493,41 @@ export const CHAVE_AVALIACAO = Object.freeze({
 
 /** Campos da avaliação, na ordem de `CHAVE_AVALIACAO`. */
 export const CAMPOS_AVALIACAO = Object.freeze(Object.keys(CHAVE_AVALIACAO));
+
+/** Chave única na fila/foco para a descrição detalhada da execução clínica (`tb_atendimento.observacao_execucao`). */
+export const CHAVE_OBSERVACAO_EXECUCAO = 'procedimento:obs';
+
+/**
+ * Descrição da execução clínica no detalhe da consulta: lê `dto.observacaoExecucao` quando presente no DTO
+ * (inclusive `null` explícito após limpeza) e cai para o primeiro `itens[].observacaoExecucao` não vazio apenas
+ * em payloads legados que não trazem o campo no atendimento.
+ * @param {object | null | undefined} dto
+ * @returns {string}
+ */
+export function textoObservacaoExecucao(dto) {
+  if (dto && typeof dto === 'object' && Object.hasOwn(dto, 'observacaoExecucao')) {
+    return texto(dto.observacaoExecucao);
+  }
+  const itens = Array.isArray(dto?.itens) ? dto.itens : [];
+  for (const item of itens) {
+    const obs = texto(item?.observacaoExecucao).trim();
+    if (obs) return texto(item.observacaoExecucao);
+  }
+  return '';
+}
+
+/**
+ * Mescla da descrição de execução clínica com o valor do servidor (comparação aparada; só sobrescreve se mudou
+ * e `!pendente(CHAVE_OBSERVACAO_EXECUCAO)`).
+ */
+export function mesclarObservacaoExecucao(local, servidor, pendente) {
+  const mem = texto(local);
+  const srv = texto(servidor);
+  if (srv.trim() !== mem.trim() && !pendente(CHAVE_OBSERVACAO_EXECUCAO)) {
+    return { valor: srv, mudou: true };
+  }
+  return { valor: mem, mudou: false };
+}
 
 /**
  * Os 3 textos da avaliação como o servidor os guarda (`null`/ausente → `''`).

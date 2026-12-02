@@ -30,6 +30,8 @@ function normalizeSessao(raw) {
       raw.procedimentoFeitoOrigemId ?? raw.procedimento_feito_origem_id ?? null,
     procedimentoFeitoId:
       raw.procedimentoFeitoId ?? raw.procedimento_feito_id ?? null,
+    atendimentoId:
+      raw.atendimentoId ?? raw.atendimento_id ?? null,
   };
 }
 

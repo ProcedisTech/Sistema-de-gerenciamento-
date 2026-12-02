@@ -1480,6 +1480,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
     emConsulta: activeView === 'consulta' && consultaModule != null,
     pacienteId: pacienteAtual?.id ?? null,
     procedimentosSessao: journeyState.procedimentosSessao,
+    observacoesExecucao: journeyState.observacoesExecucao,
     aparelho: journeyState,
     onCanceladaPorOutra: handleConsultaCanceladaPorOutra,
     onEncerradaEmOutroAparelho: handleConsultaEncerradaEmOutroAparelho,
@@ -1680,7 +1681,11 @@ function AppRefactoredInner({ onCanalAvisos }) {
     String(consultaDasFotos?.tipoProcedimentoCodigo || '').toLowerCase() === 'retorno'
       ? (consultaDasFotos?.agendaPrincipalId ?? null)
       : null;
-  const { onCampoAvaliacaoBlur, preenchimentoAnamneseId: preenchimentoAnamneseDaConsulta } = consultaServidor;
+  const {
+    onCampoAvaliacaoBlur,
+    onObservacaoExecucaoBlur,
+    preenchimentoAnamneseId: preenchimentoAnamneseDaConsulta,
+  } = consultaServidor;
   /** Com consulta na tela, o preenchimento da anamnese é o do servidor (criado no blur dos textos). */
   React.useEffect(() => {
     if (consultaEncerraNoServidor && preenchimentoAnamneseDaConsulta) {
@@ -5546,6 +5551,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
                       {currentStep === 4 && (
                         <Step4Procedimento
                           onAutoSaveProcedimento={autoSaveProcedimentoSilently}
+                onObservacaoExecucaoBlur={onObservacaoExecucaoBlur}
                           pacienteIdForProcedures={pacienteAtual?.id || null}
                           nomeProcedimento={journeyState.nomeProcedimento}
                           setNomeProcedimento={journeyState.setNomeProcedimento}
@@ -6060,6 +6066,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
                     updateProcedureByIndex={journeyState.updateProcedureByIndex}
                     observacoesExecucao={journeyState.observacoesExecucao}
                     setObservacoesExecucao={journeyState.setObservacoesExecucao}
+                    onObservacaoExecucaoBlur={onObservacaoExecucaoBlur}
                     procedureCapturedPhotos={cameraState.procedureCapturedPhotos}
                     setProcedureCapturedPhotos={cameraState.setProcedureCapturedPhotos}
                     procedurePhotoMax={cameraState.EVALUATION_PHOTO_MAX}

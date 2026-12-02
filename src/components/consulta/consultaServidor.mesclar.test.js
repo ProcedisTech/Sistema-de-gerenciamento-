@@ -7,13 +7,16 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  CHAVE_OBSERVACAO_EXECUCAO,
   baseDosItens,
   diferencasDosItens,
   itensSemOrientacaoMarcada,
   linhaDoItemServidor,
   mapearItensDaSessao,
+  mesclarObservacaoExecucao,
   mesclarSessao,
   orientacoesPorItemParaPadrao,
+  textoObservacaoExecucao,
 } from './consultaServidor.js';
 
 const item = (id, extras = {}) => ({
@@ -65,16 +68,24 @@ describe('mesclarSessao (F5b)', () => {
     expect(out[1].itemId).toBeUndefined();
   });
 
-  it('observação vazia do servidor é aplicada; com envio pendente da observação, a linha fica como está', () => {
-    const sessao = [{ itemId: 'i-1', nomeProcedimento: 'Botox', observacoesExecucao: 'aplicado 20U' }];
-    const itens = [item('i-1', { nomeLivre: 'Botox', observacaoExecucao: '' })];
-    const aplicada = mesclarSessao(sessao, itens, nunca);
-    expect(aplicada.mudou).toBe(true);
-    expect(aplicada.sessao[0].observacoesExecucao).toBe('');
+  it('observação da execução no nível da consulta aplica vazio/clear explícito do servidor salvo pendência', () => {
+    const limpa = mesclarObservacaoExecucao('aplicado 20U', '', nunca);
+    expect(limpa).toEqual({ mudou: true, valor: '' });
 
-    const protegida = mesclarSessao(sessao, itens, (chave) => chave === 'item:i-1:obs');
-    expect(protegida.mudou).toBe(false);
-    expect(protegida.sessao[0].observacoesExecucao).toBe('aplicado 20U');
+    const protegida = mesclarObservacaoExecucao(
+      'aplicado 20U',
+      '',
+      (chave) => chave === CHAVE_OBSERVACAO_EXECUCAO,
+    );
+    expect(protegida).toEqual({ mudou: false, valor: 'aplicado 20U' });
+
+    expect(textoObservacaoExecucao({
+      observacaoExecucao: null,
+      itens: [item('i-1', { observacaoExecucao: 'legado no item' })],
+    })).toBe('');
+    expect(textoObservacaoExecucao({
+      itens: [item('i-1', { observacaoExecucao: 'legado no item' })],
+    })).toBe('legado no item');
   });
 
   it('orient do servidor entra na linha (lista ou nula), salvo envio pendente de orientação', () => {

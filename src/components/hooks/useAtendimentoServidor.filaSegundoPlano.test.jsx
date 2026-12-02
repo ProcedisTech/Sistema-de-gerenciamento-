@@ -17,6 +17,7 @@ vi.mock('../../services/api', () => ({
     trocarModulo: vi.fn(),
     novoItem: vi.fn(),
     alterarItem: vi.fn(),
+    alterarObservacaoExecucao: vi.fn(),
     substituirPeloPlano: vi.fn(),
     encerrar: vi.fn(),
   },
@@ -89,6 +90,7 @@ describe('useAtendimentoServidor: fila em segundo plano', () => {
     sessionStorage.clear();
     vi.mocked(atendimentosApi.minhas).mockResolvedValue([resumo()]);
     vi.mocked(atendimentosApi.alterarItem).mockResolvedValue({});
+    vi.mocked(atendimentosApi.alterarObservacaoExecucao).mockResolvedValue({});
     vi.mocked(atendimentosApi.novoItem).mockResolvedValue({ ...ITEM_SERVIDOR, id: 'item-novo' });
   });
   afterEach(() => {
@@ -173,21 +175,26 @@ describe('useAtendimentoServidor: fila em segundo plano', () => {
 
   it('saída e login: a fila de quem saiu não é lida por outra pessoa na mesma aba; a mesma pessoa, ao voltar, envia', async () => {
     vi.mocked(atendimentosApi.minhas).mockResolvedValue([]);
-    const sessao = [{ nomeProcedimento: 'Botox', observacoesExecucao: 'a' }];
-    const { result, rerender, base } = montar({ emConsulta: true, pacienteId: PACIENTE, procedimentosSessao: sessao });
+    const sessao = [{ nomeProcedimento: 'Botox' }];
+    const { result, rerender, base } = montar({
+      emConsulta: true,
+      pacienteId: PACIENTE,
+      procedimentosSessao: sessao,
+      observacoesExecucao: 'a',
+      aparelho: { setProcedimentosSessao: vi.fn(), setObservacoesExecucao: vi.fn() },
+    });
     await assentar();
     act(() => {
-      result.current.adotar(dto({ itens: [ITEM_SERVIDOR] }));
+      result.current.adotar(dto({ observacaoExecucao: 'a', itens: [ITEM_SERVIDOR] }));
     });
     await assentar();
 
     // Digita e sai antes de o envio sair (debounce de 700 ms).
-    const digitado = [{ nomeProcedimento: 'Botox', observacoesExecucao: 'ab' }];
-    rerender({ ...base, emConsulta: true, pacienteId: PACIENTE, procedimentosSessao: digitado });
+    rerender({ ...base, emConsulta: true, pacienteId: PACIENTE, observacoesExecucao: 'ab' });
     await assentar();
-    rerender({ ...base, habilitado: false, orgId: null, userId: null, procedimentosSessao: [] });
+    rerender({ ...base, habilitado: false, orgId: null, userId: null, procedimentosSessao: [], observacoesExecucao: '' });
     await esperar(900);
-    expect(atendimentosApi.alterarItem).not.toHaveBeenCalled();
+    expect(atendimentosApi.alterarObservacaoExecucao).not.toHaveBeenCalled();
     expect(sessionStorage.getItem(fila(USUARIO))).not.toBeNull();
 
     // Outra pessoa entra na mesma aba.
@@ -195,7 +202,7 @@ describe('useAtendimentoServidor: fila em segundo plano', () => {
     rerender({ ...base, userId: OUTRA_PESSOA });
     await assentar();
     await esperar(900);
-    expect(atendimentosApi.alterarItem).not.toHaveBeenCalled();
+    expect(atendimentosApi.alterarObservacaoExecucao).not.toHaveBeenCalled();
     expect(sessionStorage.getItem(fila(USUARIO))).not.toBeNull();
 
     // A mesma pessoa volta: o envio sobe em segundo plano.
@@ -204,8 +211,8 @@ describe('useAtendimentoServidor: fila em segundo plano', () => {
     rerender({ ...base, userId: USUARIO });
     await assentar();
     await esperar(50);
-    expect(atendimentosApi.alterarItem).toHaveBeenCalledTimes(1);
-    expect(atendimentosApi.alterarItem).toHaveBeenCalledWith('c-1', 'item-1', { observacaoExecucao: 'ab' });
+    expect(atendimentosApi.alterarObservacaoExecucao).toHaveBeenCalledTimes(1);
+    expect(atendimentosApi.alterarObservacaoExecucao).toHaveBeenCalledWith('c-1', 'ab');
     expect(atendimentosApi.detalhe).not.toHaveBeenCalled();
     expect(atendimentosApi.abrir).not.toHaveBeenCalled();
     expect(result.current.atual).toBeNull();

@@ -174,4 +174,67 @@ describe('Regressão Zero — Unificação Atômica de Fotos em Atendimento Avul
     expect(atendimentosAvulsos).toHaveLength(1);
     expect(atendimentosAvulsos[0].fotos.map((f) => f.id)).toContain('foto-avulsa-sem-plano');
   });
+
+  it('vincula foto de avaliação ao plano pelo atendimentoId (fallback 3.5) mantendo matchedItemId nulo e deduplica observação nos avulsos ignorando PF cancelado', () => {
+    const plano = {
+      id: 'plano-at-fallback',
+      itens: [
+        {
+          id: 'item-p1',
+          catalogoNome: 'Toxina',
+          sessoes: [
+            {
+              id: 's1',
+              agendaId: 'ag-s1',
+              atendimentoId: 'at-plano-99',
+              statusCodigo: 'realizado',
+              tipoProcedimentoCodigo: 'procedimento',
+            },
+          ],
+        },
+      ],
+    };
+
+    const fotos = [
+      {
+        id: 'foto-av-at',
+        atendimentoId: 'at-plano-99',
+        tipoFotoCodigo: 'AVALIACAO',
+        legenda: '[avaliacao] Rosto',
+      },
+    ];
+
+    const pfsAvulsos = [
+      {
+        id: 'pf-av-1',
+        atendimentoId: 'at-avulso-2',
+        procedimentoNome: 'Peeling',
+        criadoEm: '2026-11-28T10:00:00-03:00',
+        observacao: '  Aplicação única   ',
+      },
+      {
+        id: 'pf-av-2',
+        atendimentoId: 'at-avulso-2',
+        procedimentoNome: 'Ledterapia',
+        criadoEm: '2026-11-28T10:00:00-03:00',
+        observacao: 'Aplicação única',
+      },
+      {
+        id: 'pf-av-canc',
+        atendimentoId: 'at-avulso-2',
+        procedimentoNome: 'Cancelado',
+        statusCodigo: 'cancelado',
+        criadoEm: '2026-11-28T10:00:00-03:00',
+        observacao: 'Obs cancelada não entra',
+      },
+    ];
+
+    const res = resolverFotosEPlanos([plano], fotos, pfsAvulsos, 'America/Sao_Paulo');
+    expect(res.fotosPorPlanoId['plano-at-fallback']).toHaveLength(1);
+    expect(res.fotosPorPlanoId['plano-at-fallback'][0].matchedItemId).toBeNull();
+    expect(res.fotosAvulsas).toHaveLength(0);
+
+    expect(res.atendimentosAvulsos).toHaveLength(1);
+    expect(res.atendimentosAvulsos[0].observacao).toBe('Aplicação única');
+  });
 });
