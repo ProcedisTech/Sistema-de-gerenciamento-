@@ -10,6 +10,7 @@ import {
   Camera,
   Eye,
   ChevronDown,
+  FileText,
 } from 'lucide-react';
 import { GaleriaArquivoImage } from '../patients/GaleriaArquivoImage.jsx';
 import { GaleriaMapaThumb } from '../patients/galeria/GaleriaMapaThumb.jsx';
@@ -22,6 +23,63 @@ import { PlanoFotoLightbox } from './PlanoFotoLightbox.jsx';
 import { PlanoItemCard } from './PlanoItemCard.jsx';
 import { isItemFinalizado } from '../../utils/planejamentoStatusUi.js';
 import { isSessaoRetorno } from '../../utils/planejamentoSessoes.js';
+
+const STATUS_SESSAO_IGNORADO_TIMELINE = new Set(['cancelado', 'reagendado', 'nao_compareceu', 'faltou']);
+const STATUS_PF_CANCELADO = new Set(['cancelado', 'reagendado', 'nao_compareceu', 'faltou']);
+
+function isSessaoIgnoradaNaTimeline(sessao) {
+  const st = String(sessao?.statusCodigo ?? sessao?.status ?? '').trim().toLowerCase();
+  return STATUS_SESSAO_IGNORADO_TIMELINE.has(st);
+}
+
+function ehPfCancelado(pf) {
+  const st = String(pf?.statusCodigo ?? pf?.status ?? pf?.statusNome ?? '').trim().toLowerCase();
+  return STATUS_PF_CANCELADO.has(st);
+}
+
+function pfEhRetorno(pf) {
+  return Boolean(
+    pf?.isRetoque ||
+    pf?.procedimentoFeitoOrigemId ||
+    String(pf?.tipoProcedimentoCodigo || '').toLowerCase() === 'retorno',
+  );
+}
+
+function normalizarObsProcedimento(val) {
+  if (typeof val !== 'string') return null;
+  const trimmed = val.trim();
+  return trimmed || null;
+}
+
+function TextoObservacaoExpansivel({ texto }) {
+  const [state, setState] = useState({ key: texto, value: false });
+  const expandido = state.key === texto ? state.value : false;
+  const precisaExpandir = typeof texto === 'string' && (texto.length > 140 || texto.includes('\n'));
+
+  return (
+    <div className="min-w-0 flex-1 space-y-1">
+      <p
+        className={`text-[11px] leading-relaxed text-slate-600 whitespace-pre-line [overflow-wrap:anywhere] ${
+          !expandido && precisaExpandir ? 'line-clamp-2' : ''
+        }`}
+      >
+        {texto}
+      </p>
+      {precisaExpandir && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setState({ key: texto, value: !expandido });
+          }}
+          className="text-[11px] font-semibold text-[#00a88e] hover:underline"
+        >
+          {expandido ? 'Ver menos' : 'Ver mais'}
+        </button>
+      )}
+    </div>
+  );
+}
 
 function formatarTempoCadeira(minutos) {
   const m = Number(minutos) || 0;
@@ -45,11 +103,25 @@ function formatDataHumana(dataIso, hojeIso) {
   return formatarDataCalendario(dataStr, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
+function ehFotoAvaliacaoPura(f) {
+  const tipoMapa = String(f?.mapaOverlay?.tipoMapaCodigo || '').toLowerCase().trim();
+  if (f?.isRetorno || tipoMapa === 'retorno' || tipoMapa === 'procedimento') return false;
+  const cat = String(f?.categoria || '').toLowerCase().trim();
+  const cod = String(f?.tipoFotoCodigo || f?.tipo_foto_codigo || '').toUpperCase().trim();
+  return (
+    cat === 'avaliacao' ||
+    (cod === 'AVALIACAO' && cat !== 'mapa') ||
+    Boolean(f?.isAvaliacao) ||
+    tipoMapa === 'avaliacao'
+  );
+}
+
 function PlanoVisitaGaleria({
   visita,
   pacienteId,
   fotosDoPlano = [],
   fotosPorPlanejamentoItemId = {},
+  temVisitaAvaliacao = false,
   onSelectFoto,
 }) {
   const [isExpandido, setIsExpandido] = useState(true);
@@ -57,10 +129,23 @@ function PlanoVisitaGaleria({
   const fotos = useMemo(() => {
     const map = new Map();
     const isVisitaRetorno = Boolean(visita.isRetornoVisita);
+    const isVisitaMista = Boolean(visita.temProcedimento && visita.temRetorno);
+
+    const visitAtendimentoIds = new Set();
+    if (visita.atendimentoIds instanceof Set) {
+      visita.atendimentoIds.forEach((id) => visitAtendimentoIds.add(String(id).trim()));
+    } else if (Array.isArray(visita.atendimentoIds)) {
+      visita.atendimentoIds.forEach((id) => visitAtendimentoIds.add(String(id).trim()));
+    }
+    if (visita.atendimentoId) visitAtendimentoIds.add(String(visita.atendimentoId).trim());
 
     const visitAgendaIds = new Set();
     const visitPfIds = new Set();
     (visita.itens || []).forEach((it) => {
+      if (it.atendimentoId) visitAtendimentoIds.add(String(it.atendimentoId).trim());
+      if (it.sessao?.atendimentoId) visitAtendimentoIds.add(String(it.sessao.atendimentoId).trim());
+      if (it.sessaoAtiva?.atendimentoId) visitAtendimentoIds.add(String(it.sessaoAtiva.atendimentoId).trim());
+      if (it.sessaoRealizada?.atendimentoId) visitAtendimentoIds.add(String(it.sessaoRealizada.atendimentoId).trim());
       if (it.agendaId) visitAgendaIds.add(String(it.agendaId).trim());
       if (it.sessao?.agendaId) visitAgendaIds.add(String(it.sessao.agendaId).trim());
       if (it.sessaoAtiva?.agendaId) visitAgendaIds.add(String(it.sessaoAtiva.agendaId).trim());
@@ -73,6 +158,7 @@ function PlanoVisitaGaleria({
     if (visita.agendaId) visitAgendaIds.add(String(visita.agendaId).trim());
 
     const matchesVisit = (f) => {
+      const fAtId = f.atendimentoId ? String(f.atendimentoId).trim() : null;
       const fAgId = f.agendaId ? String(f.agendaId).trim() : null;
       let fPfId = f.procedimentoFeitoId ? String(f.procedimentoFeitoId).trim() : null;
       if (!fPfId && f.mapaOverlay?.procedimentos && Array.isArray(f.mapaOverlay.procedimentos)) {
@@ -81,6 +167,9 @@ function PlanoVisitaGaleria({
       }
       const fData = String(f.dataISO || f.dataReferencia || '').slice(0, 10);
 
+      if (fAtId && visitAtendimentoIds.size > 0) {
+        return visitAtendimentoIds.has(fAtId);
+      }
       if (fAgId && visitAgendaIds.size > 0) {
         return visitAgendaIds.has(fAgId);
       }
@@ -111,55 +200,72 @@ function PlanoVisitaGaleria({
 
       const fotosDoItem = fotosPorPlanejamentoItemId[lookupKey] || [];
       fotosDoItem.forEach((f) => {
-        if (!matchesVisit(f)) return;
         const key = String(f.id || f.fotoId || f.url);
+        if (ehFotoAvaliacaoPura(f)) {
+          if (visita.avaliacaoFotoKeys instanceof Set && !visita.avaliacaoFotoKeys.has(key)) return;
+          if (!visita.isAvaliacaoVisita && temVisitaAvaliacao && !(visita.avaliacaoFotoKeys instanceof Set && visita.avaliacaoFotoKeys.has(key))) return;
+        }
+        if (!matchesVisit(f)) return;
         if (!map.has(key)) map.set(key, f);
       });
     });
 
     (fotosDoPlano || []).forEach((f) => {
       const tipoMapaOverlay = String(f.mapaOverlay?.tipoMapaCodigo || '').toLowerCase().trim();
-      const isMapaProcOuRetorno = tipoMapaOverlay === 'procedimento' || tipoMapaOverlay === 'retorno';
       const fotoIsRetorno = Boolean(f.isRetorno || tipoMapaOverlay === 'retorno');
+      const isFotoAvaliacao = ehFotoAvaliacaoPura(f);
+      const key = String(f.id || f.fotoId || f.url);
 
-      // Se a visita for pura de avaliação (itens vazios), bloqueia estritamente fotos clínicas de procedimentos ou retorno
-      if (visita.isAvaliacaoVisita) {
-        const cat = String(f.categoria || '').toLowerCase().trim();
-        if (cat === 'antes' || cat === 'pos_imediato' || cat === 'depois' || isMapaProcOuRetorno || fotoIsRetorno) {
+      // Partição mutuamente exclusiva entre Visita de Avaliação e Visita Unificada (por avaliacaoFotoKeys)
+      if (isFotoAvaliacao) {
+        if (visita.avaliacaoFotoKeys instanceof Set) {
+          if (!visita.avaliacaoFotoKeys.has(key)) return;
+          if (!map.has(key)) map.set(key, f);
           return;
         }
+        if (visita.isAvaliacaoVisita) {
+          if (!map.has(key)) map.set(key, f);
+          return;
+        }
+        if (temVisitaAvaliacao) return;
+      } else if (visita.isAvaliacaoVisita) {
+        return;
       }
 
-      const isFotoAvaliacao =
-        !isMapaProcOuRetorno &&
-        !fotoIsRetorno &&
-        (f.categoria === 'avaliacao' ||
-          (String(f.tipoFotoCodigo || '').toUpperCase() === 'AVALIACAO' && f.categoria !== 'mapa') ||
-          Boolean(f.isAvaliacao));
-
-      const isDataOuAvaliacaoMatch =
-        matchesVisit(f) ||
-        (Boolean(visita.isAvaliacaoVisita) && isFotoAvaliacao);
-
-      if (isDataOuAvaliacaoMatch) {
-        if (fotoIsRetorno === isVisitaRetorno) {
+      if (matchesVisit(f)) {
+        if (isVisitaMista || fotoIsRetorno === isVisitaRetorno) {
           // Se a foto já tiver um matchedItemId específico, só descarta se NÃO for foto de avaliação
           if (f.matchedItemId && !isFotoAvaliacao && !visita.isAvaliacaoVisita) {
             const pertenceAEstaVisita = (visita.itens || []).some((it) => {
+              const rawItId = String(it.id || it.planejamentoItemId || it.tempId || '');
               const baseItemId = String(it.planejamentoItemId || it.id || '').replace(/_retorno$/, '');
-              const expectedKey = isVisitaRetorno ? `${baseItemId}_retorno` : baseItemId;
+              const isRetIt = Boolean(it.isRetorno || it.tipo === 'retorno' || rawItId.endsWith('_retorno'));
+              const expectedKey = isRetIt ? `${baseItemId}_retorno` : baseItemId;
               return f.matchedItemId === expectedKey;
             });
             if (!pertenceAEstaVisita) return;
           }
-          const key = String(f.id || f.fotoId || f.url);
           if (!map.has(key)) map.set(key, f);
         }
       }
     });
 
     return Array.from(map.values());
-  }, [visita.itens, visita.data, visita.isRetornoVisita, visita.isAvaliacaoVisita, visita.agendaId, fotosPorPlanejamentoItemId, fotosDoPlano]);
+  }, [
+    visita.itens,
+    visita.data,
+    visita.isRetornoVisita,
+    visita.isAvaliacaoVisita,
+    visita.agendaId,
+    visita.atendimentoId,
+    visita.atendimentoIds,
+    visita.avaliacaoFotoKeys,
+    visita.temProcedimento,
+    visita.temRetorno,
+    fotosPorPlanejamentoItemId,
+    fotosDoPlano,
+    temVisitaAvaliacao,
+  ]);
 
   // Agrupamento estrito por categoria clínica em prateleiras horizontais separadas
   const categoriasOrganizadas = useMemo(() => {
@@ -170,21 +276,25 @@ function PlanoVisitaGaleria({
       mapa_retorno: [],
       pos_imediato: [],
       depois: [],
+      produto_etiqueta: [],
       avaliacao: [],
       outro: [],
     };
 
     fotos.forEach((f) => {
       const cat = String(f.categoria || '').toLowerCase().trim();
-      const cod = String(f.tipoFotoCodigo || '').toUpperCase().trim();
+      const cod = String(f.tipoFotoCodigo || f.tipo_foto_codigo || '').toUpperCase().trim();
       const leg = String(f.legenda || '').toLowerCase();
-      const isRetornoOverlay = String(f.mapaOverlay?.tipoMapaCodigo || '').toLowerCase() === 'retorno';
+      const tipoMapaOverlay = String(f.mapaOverlay?.tipoMapaCodigo || '').toLowerCase().trim();
+      const isRetornoOverlay = tipoMapaOverlay === 'retorno';
       const isRetornoMapa = isRetornoOverlay || leg.includes('mapa de retorno');
-      const isAv = cat === 'avaliacao' || cod === 'AVALIACAO' || Boolean(f.isAvaliacao);
+      const isAv = cat === 'avaliacao' || cod === 'AVALIACAO' || Boolean(f.isAvaliacao) || tipoMapaOverlay === 'avaliacao';
 
       if (isRetornoMapa) grupos.mapa_retorno.push(f);
+      else if (cod === 'PRODUTO_ETIQUETA' || cat === 'produto_etiqueta' || leg.includes('[produto_etiqueta]') || leg.includes('[produto-etiqueta]')) grupos.produto_etiqueta.push(f);
+      else if (leg.includes('[outro]')) grupos.outro.push(f);
       else if (cod === 'POS_IMEDIATO' || cat === 'pos_imediato' || leg.includes('[pos_imediato]') || leg.includes('[pos-imediato]')) grupos.pos_imediato.push(f);
-      else if (cat === 'mapa' || cod === 'MAPA') grupos.mapa.push(f);
+      else if (cat === 'mapa' || cod === 'MAPA' || tipoMapaOverlay === 'procedimento') grupos.mapa.push(f);
       else if (cat === 'depois' || cod === 'DEPOIS' || leg.includes('[depois]')) grupos.depois.push(f);
       else if (cat === 'antes' || cod === 'ANTES' || leg.includes('[antes]')) grupos.antes.push(f);
       else if (isAv) grupos.avaliacao.push(f);
@@ -192,25 +302,33 @@ function PlanoVisitaGaleria({
     });
 
     // Deduplicação inteligente de fotos de avaliação:
-    // Se houver múltiplas fotos apontando para o mesmo mapaId ou rascunhos acumulados na mesma sessão/data,
-    // preserva a versão mais recente de cada ângulo (ex: frontal e perfil separados).
+    // Espelha o consolidado do plano: só deduplica por (mapaId + ângulo) fotos com mapaId;
+    // fotos soltas sem mapaId permanecem todas preservadas (únicas por id).
     let fotosAvaliacao = grupos.avaliacao;
     if (fotosAvaliacao.length > 1) {
-      const porAngulo = new Map();
+      const porMapaAngulo = new Map();
+      const unicasSemMapa = new Map();
       fotosAvaliacao.forEach((f) => {
-        const angulo = f.anguloFotoCodigo || f.angulo || f.mapaOverlay?.anguloCodigo || 'frontal';
-        porAngulo.set(angulo, f);
+        const mapaId = f.mapaOverlay?.id || f.mapaOverlay?.mapaId || f.mapaId;
+        if (mapaId) {
+          const angulo = f.anguloFotoCodigo || f.angulo || f.mapaOverlay?.anguloCodigo || 'frontal';
+          porMapaAngulo.set(`${mapaId}_${angulo}`, f);
+        } else {
+          const key = String(f.id || f.fotoId || f.url);
+          if (!unicasSemMapa.has(key)) unicasSemMapa.set(key, f);
+        }
       });
-      fotosAvaliacao = Array.from(porAngulo.values());
+      fotosAvaliacao = [...porMapaAngulo.values(), ...unicasSemMapa.values()];
     }
 
     const ordem = [
+      { key: 'avaliacao', label: 'Avaliação' },
       { key: 'antes', label: isVisitaRetorno ? 'Antes (Retoque)' : 'Antes' },
       { key: 'mapa', label: 'Mapa de Aplicação' },
       { key: 'mapa_retorno', label: 'Mapa de Retorno' },
       { key: 'pos_imediato', label: isVisitaRetorno ? 'Pós-Imediato (Retoque)' : 'Pós-Imediato' },
       { key: 'depois', label: isVisitaRetorno ? 'Resultado do Retorno' : 'Depois' },
-      { key: 'avaliacao', label: 'Avaliação' },
+      { key: 'produto_etiqueta', label: 'Produto / Etiqueta' },
       { key: 'outro', label: 'Outros Registros' },
     ];
 
@@ -223,7 +341,8 @@ function PlanoVisitaGaleria({
       .filter((c) => c.fotos.length > 0);
   }, [fotos, visita.isRetornoVisita]);
 
-  if (!fotos || fotos.length === 0) return null;
+  const totalFotosVisiveis = categoriasOrganizadas.reduce((acc, c) => acc + c.fotos.length, 0);
+  if (totalFotosVisiveis === 0) return null;
 
   return (
     <div className="mt-2.5 pt-2.5 border-t border-slate-100 space-y-2">
@@ -235,7 +354,7 @@ function PlanoVisitaGaleria({
             Fotos desta Visita
           </span>
           <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-            {fotos.length} {fotos.length === 1 ? 'foto' : 'fotos'}
+            {totalFotosVisiveis} {totalFotosVisiveis === 1 ? 'foto' : 'fotos'}
           </span>
         </div>
 
@@ -382,22 +501,85 @@ export function PlanoVisitasTimeline({
   const { poolSemData, visitasAgrupadas } = useMemo(() => {
     const semData = [];
     const gruposPorData = new Map();
+    const pfsValidos = (procedimentosFeitos || []).filter((pf) => !ehPfCancelado(pf));
 
-    const resolverExecucaoReal = ({ agendaId, procedimentoFeitoId, basePlanejamentoItemId, isRetorno }) => {
-      const pfEncontrado = (procedimentosFeitos || []).find((pf) => {
-        const pfId = String(pf.id || pf.procedimentoFeitoId || '').trim();
-        if (procedimentoFeitoId && pfId === String(procedimentoFeitoId).trim()) return true;
+    const garantirGrupo = (groupKey, baseDados = {}) => {
+      if (!gruposPorData.has(groupKey)) {
+        gruposPorData.set(groupKey, {
+          key: groupKey,
+          data: baseDados.data || null,
+          dataHoraInicio: baseDados.dataHoraInicio || null,
+          atendimentoId: baseDados.atendimentoId || null,
+          atendimentoIds: new Set(baseDados.atendimentoId ? [String(baseDados.atendimentoId).trim()] : []),
+          agendaIds: new Set(baseDados.agendaId ? [String(baseDados.agendaId).trim()] : []),
+          procedimentoFeitoIds: new Set(),
+          observacoesSet: new Set(),
+          avaliacaoFotoKeys: new Set(),
+          temProcedimento: false,
+          temRetorno: false,
+          temAvaliacao: false,
+          isRetornoVisita: Boolean(baseDados.isRetornoVisita),
+          isAvaliacaoVisita: Boolean(baseDados.isAvaliacaoVisita),
+          tituloVisita: baseDados.tituloVisita || null,
+          agendaId: baseDados.agendaId || null,
+          itens: [],
+        });
+      }
+      return gruposPorData.get(groupKey);
+    };
 
-        const pfAgId = String(pf.agendaId || pf.agenda?.id || '').trim();
-        if (agendaId && pfAgId && pfAgId === String(agendaId).trim()) return true;
+    const registrarHoraGrupo = (grupo, hora) => {
+      if (!hora) return;
+      const h = String(hora).slice(0, 5);
+      if (!grupo.dataHoraInicio || h < grupo.dataHoraInicio) {
+        grupo.dataHoraInicio = h;
+      }
+    };
 
-        const pfPlanItemId = pf.planejamentoItemId ? String(pf.planejamentoItemId).replace(/_retorno$/, '').trim() : null;
-        if (basePlanejamentoItemId && pfPlanItemId && pfPlanItemId === basePlanejamentoItemId) {
-          const pfIsRet = Boolean(pf.isRetoque || pf.procedimentoFeitoOrigemId || String(pf.tipoProcedimentoCodigo || '').toLowerCase() === 'retorno');
-          if (Boolean(isRetorno) === pfIsRet) return true;
-        }
-        return false;
-      });
+    const resolverExecucaoReal = ({
+      agendaId,
+      procedimentoFeitoId,
+      basePlanejamentoItemId,
+      catalogoProcedimentoSaudeId,
+      dataRef,
+      isRetorno,
+    }) => {
+      let pfEncontrado = null;
+      const alvoRetorno = Boolean(isRetorno);
+
+      // 1. Match exato por procedimentoFeitoId
+      if (procedimentoFeitoId) {
+        const pfTarget = String(procedimentoFeitoId).trim();
+        pfEncontrado = pfsValidos.find((pf) => String(pf.id || pf.procedimentoFeitoId || '').trim() === pfTarget) || null;
+      }
+
+      // 2. Match específico por agendaId
+      if (!pfEncontrado && agendaId) {
+        const agTarget = String(agendaId).trim();
+        pfEncontrado = pfsValidos.find((pf) => {
+          const pfAgId = String(pf.agendaId || pf.agenda?.id || '').trim();
+          return pfAgId && pfAgId === agTarget;
+        }) || null;
+      }
+
+      // 3. Match por planejamentoItemId respeitando ret vs pai
+      if (!pfEncontrado && basePlanejamentoItemId) {
+        pfEncontrado = pfsValidos.find((pf) => {
+          const pfPlanItemId = pf.planejamentoItemId ? String(pf.planejamentoItemId).replace(/_retorno$/, '').trim() : null;
+          return pfPlanItemId === basePlanejamentoItemId && pfEhRetorno(pf) === alvoRetorno;
+        }) || null;
+      }
+
+      // 4. Contingência por catálogo + dia + ret vs pai (legado sem link direto)
+      if (!pfEncontrado && catalogoProcedimentoSaudeId && dataRef) {
+        const catTarget = String(catalogoProcedimentoSaudeId).trim();
+        const diaTarget = String(dataRef).slice(0, 10);
+        pfEncontrado = pfsValidos.find((pf) => {
+          const pfCatId = String(pf.catalogoProcedimentoSaudeId || pf.catalogoId || '').trim();
+          const pfDia = pf.criadoEm ? diaDoInstante(pf.criadoEm, fuso) : null;
+          return pfCatId === catTarget && pfDia === diaTarget && pfEhRetorno(pf) === alvoRetorno;
+        }) || null;
+      }
 
       if (!pfEncontrado) return null;
 
@@ -417,23 +599,36 @@ export function PlanoVisitasTimeline({
 
       return {
         procedimentoFeitoId: String(pfEncontrado.id || pfEncontrado.procedimentoFeitoId || '').trim(),
+        atendimentoId: pfEncontrado.atendimentoId || pfEncontrado.atendimento?.id || null,
         dataReal,
         horaReal,
+        observacao: normalizarObsProcedimento(pfEncontrado.observacao),
       };
     };
 
     itens.forEach((item) => {
       const sessaoRealizadaItem = item.sessaoRealizada || (Array.isArray(item.sessoes) ? item.sessoes.find((s) => String(s.statusCodigo).toLowerCase() === 'realizado' && !isSessaoRetorno(s)) : null);
-      const sessaoAtivaItem = item.sessaoAtiva || (Array.isArray(item.sessoes) ? item.sessoes.find((s) => !isSessaoRetorno(s) && String(s.statusCodigo).toLowerCase() !== 'realizado') : null);
+      const sessaoAtivaItem = item.sessaoAtiva || (Array.isArray(item.sessoes) ? item.sessoes.find((s) => !isSessaoRetorno(s) && String(s.statusCodigo).toLowerCase() !== 'realizado' && !isSessaoIgnoradaNaTimeline(s)) : null);
 
       const isRealizado = isItemFinalizado(item.statusItem ?? item.statusItemNome);
       const basePlanejamentoItemId = String(item.planejamentoItemId || item.id || '').replace(/_retorno$/, '').trim();
+      const agIdItem = sessaoRealizadaItem?.agendaId || sessaoAtivaItem?.agendaId || item.agendaId;
+      const dataRefItem = sessaoRealizadaItem?.dataAgendamento || sessaoAtivaItem?.dataAgendamento || item.dataRealizacao || item.dataPlanejada || null;
       const execReal = isRealizado ? resolverExecucaoReal({
-        agendaId: sessaoRealizadaItem?.agendaId || sessaoAtivaItem?.agendaId || item.agendaId,
+        agendaId: agIdItem,
         procedimentoFeitoId: sessaoRealizadaItem?.procedimentoFeitoId || item.procedimentoFeitoId,
         basePlanejamentoItemId,
+        catalogoProcedimentoSaudeId: item.catalogoProcedimentoSaudeId || item.catalogoId,
+        dataRef: dataRefItem,
         isRetorno: false,
       }) : null;
+
+      const atendimentoIdItem =
+        execReal?.atendimentoId ||
+        sessaoRealizadaItem?.atendimentoId ||
+        sessaoAtivaItem?.atendimentoId ||
+        item.atendimentoId ||
+        null;
 
       const dataRealExecucao = execReal?.dataReal || item.dataRealizacao || item.realizadoEm || item.dataAtendimento;
       const horaRealExecucao = execReal?.horaReal || item.horaRealizacao;
@@ -446,17 +641,20 @@ export function PlanoVisitasTimeline({
              item.dataPlanejada ||
              (isRealizado ? hojeIso : null));
       const dataKey = dataIso ? String(dataIso).slice(0, 10) : null;
+      const pfIdItem = execReal?.procedimentoFeitoId || item.procedimentoFeitoId || sessaoRealizadaItem?.procedimentoFeitoId || null;
 
       const itemEnriquecido = {
         ...item,
+        atendimentoId: atendimentoIdItem,
         dataRealizacao: dataRealExecucao || item.dataRealizacao,
         horaRealizacao: horaRealExecucao || item.horaRealizacao,
-        procedimentoFeitoId: execReal?.procedimentoFeitoId || item.procedimentoFeitoId || sessaoRealizadaItem?.procedimentoFeitoId || null,
+        procedimentoFeitoId: pfIdItem,
         sessaoRealizada: sessaoRealizadaItem ? {
           ...sessaoRealizadaItem,
+          atendimentoId: execReal?.atendimentoId || sessaoRealizadaItem.atendimentoId || null,
           dataRealizacao: dataRealExecucao || sessaoRealizadaItem.dataRealizacao,
           horaRealizacao: horaRealExecucao || sessaoRealizadaItem.horaRealizacao,
-          procedimentoFeitoId: execReal?.procedimentoFeitoId || sessaoRealizadaItem.procedimentoFeitoId || null,
+          procedimentoFeitoId: pfIdItem,
         } : (item.sessaoRealizada || null),
         sessaoAtiva: sessaoAtivaItem || item.sessaoAtiva || null,
       };
@@ -464,29 +662,40 @@ export function PlanoVisitasTimeline({
       if (!dataKey) {
         semData.push(itemEnriquecido);
       } else {
-        if (!gruposPorData.has(dataKey)) {
-          gruposPorData.set(dataKey, {
-            data: dataKey,
-            dataHoraInicio:
-              (isRealizado && horaRealExecucao) ||
-              item.sessaoAtiva?.horaInicio ||
-              item.sessaoRealizada?.horaInicio ||
-              item.horaInicio ||
-              item.horaRealizacao ||
-              null,
-            itens: [],
-          });
+        const groupKey = atendimentoIdItem ? `at_${String(atendimentoIdItem).trim()}` : dataKey;
+        const horaItem =
+          (isRealizado && horaRealExecucao) ||
+          item.sessaoAtiva?.horaInicio ||
+          item.sessaoRealizada?.horaInicio ||
+          item.horaInicio ||
+          item.horaRealizacao ||
+          null;
+        const visitGroup = garantirGrupo(groupKey, {
+          data: dataKey,
+          dataHoraInicio: horaItem ? String(horaItem).slice(0, 5) : null,
+          atendimentoId: atendimentoIdItem,
+          agendaId: agIdItem || null,
+        });
+        registrarHoraGrupo(visitGroup, horaItem);
+        visitGroup.temProcedimento = true;
+        if (atendimentoIdItem) {
+          visitGroup.atendimentoIds.add(String(atendimentoIdItem).trim());
+          if (!visitGroup.atendimentoId) visitGroup.atendimentoId = String(atendimentoIdItem).trim();
         }
-        gruposPorData.get(dataKey).itens.push(itemEnriquecido);
+        if (agIdItem) visitGroup.agendaIds.add(String(agIdItem).trim());
+        if (pfIdItem) visitGroup.procedimentoFeitoIds.add(String(pfIdItem).trim());
+        if (execReal?.observacao) visitGroup.observacoesSet.add(execReal.observacao);
+        visitGroup.itens.push(itemEnriquecido);
       }
 
-      // VÍNCULO DE RETORNO DO PLANO (PADRÃO A: VISITA DEDICADA)
+      // VÍNCULO DE RETORNO DO PLANO
       let sessoesRetorno = (Array.isArray(item.sessoes) && item.sessoes.length > 0)
-        ? item.sessoes.filter(isSessaoRetorno)
+        ? item.sessoes.filter((s) => isSessaoRetorno(s) && !isSessaoIgnoradaNaTimeline(s))
         : [];
 
       if (sessoesRetorno.length === 0) {
-        const fallback = [item.sessaoRetornoAtiva, item.sessaoRetornoRealizada].filter(Boolean);
+        const fallback = [item.sessaoRetornoAtiva, item.sessaoRetornoRealizada]
+          .filter((s) => s && !isSessaoIgnoradaNaTimeline(s));
         if (fallback.length > 0) {
           sessoesRetorno = fallback;
         }
@@ -499,6 +708,7 @@ export function PlanoVisitasTimeline({
           const retornoDataIso = String(fotosRetorno[0].dataISO || fotosRetorno[0].dataReferencia || '').slice(0, 10);
           if (retornoDataIso) {
             sessoesRetorno = [{
+              atendimentoId: fotosRetorno[0].atendimentoId || null,
               dataAgendamento: retornoDataIso,
               horaInicio: fotosRetorno[0].registradoEm ? formatarInstante(fotosRetorno[0].registradoEm, fuso, 'hora') : null,
               statusCodigo: 'realizado',
@@ -517,12 +727,15 @@ export function PlanoVisitasTimeline({
         const isPaiRealizado = isItemFinalizado(item.statusItem ?? item.statusItemNome);
 
         const retExecReal = isRetornoRealizado ? resolverExecucaoReal({
-          agendaId: sessaoRetorno?.agendaId || item.agendaId,
+          agendaId: sessaoRetorno?.agendaId || null,
           procedimentoFeitoId: sessaoRetorno?.procedimentoFeitoId || item.sessaoRetornoRealizada?.procedimentoFeitoId,
           basePlanejamentoItemId,
+          catalogoProcedimentoSaudeId: item.catalogoProcedimentoSaudeId || item.catalogoId,
+          dataRef: sessaoRetorno?.dataRealizacao || sessaoRetorno?.dataAgendamento || null,
           isRetorno: true,
         }) : null;
 
+        const retAtendimentoId = retExecReal?.atendimentoId || sessaoRetorno?.atendimentoId || null;
         const dataRealRetorno = retExecReal?.dataReal || sessaoRetorno?.dataRealizacao;
         const horaRealRetorno = retExecReal?.horaReal || sessaoRetorno?.horaRealizacao;
 
@@ -531,16 +744,23 @@ export function PlanoVisitasTimeline({
           : sessaoRetorno?.dataAgendamento;
         if (!retornoDataIso) return;
         const retornoKey = String(retornoDataIso).slice(0, 10);
+        const pfIdRetorno =
+          retExecReal?.procedimentoFeitoId ||
+          sessaoRetorno?.procedimentoFeitoId ||
+          (isRetornoRealizado ? item.sessaoRetornoRealizada?.procedimentoFeitoId : null) ||
+          null;
 
         const sessaoRetornoEnriquecida = {
           ...sessaoRetorno,
+          atendimentoId: retAtendimentoId,
           dataRealizacao: dataRealRetorno || sessaoRetorno?.dataRealizacao,
           horaRealizacao: horaRealRetorno || sessaoRetorno?.horaRealizacao,
-          procedimentoFeitoId: retExecReal?.procedimentoFeitoId || sessaoRetorno?.procedimentoFeitoId || null,
+          procedimentoFeitoId: pfIdRetorno,
         };
 
         const retornoItem = {
           ...item,
+          observacao: null,
           id: `${basePlanejamentoItemId}_retorno${sIdx > 0 ? `_${sIdx}` : ''}`,
           planejamentoItemId: basePlanejamentoItemId,
           catalogoNome: `Retorno Clínico · ${item.catalogoNome || 'Procedimento'}`,
@@ -549,20 +769,17 @@ export function PlanoVisitasTimeline({
           tipoProcedimentoCodigo: 'retorno',
           statusItem: isRetornoRealizado ? 'finalizado' : 'agendado',
           statusItemNome: isRetornoRealizado ? 'Finalizado' : 'Agendado',
+          atendimentoId: retAtendimentoId,
           dataPlanejada: retornoDataIso,
-          dataRealizacao: dataRealRetorno || item.dataRealizacao,
-          horaRealizacao: horaRealRetorno || item.horaRealizacao,
+          dataRealizacao: dataRealRetorno || null,
+          horaRealizacao: horaRealRetorno || null,
           horaInicio: (isRetornoRealizado && horaRealRetorno) ? horaRealRetorno : sessaoRetorno.horaInicio,
           sessaoAtiva: isRetornoRealizado ? null : sessaoRetorno,
           sessaoRealizada: isRetornoRealizado ? sessaoRetornoEnriquecida : null,
           sessaoRetornoAtiva: null,
           sessaoRetornoRealizada: null,
-          agendaId: sessaoRetorno?.agendaId || item.agendaId || null,
-          procedimentoFeitoId:
-            retExecReal?.procedimentoFeitoId ||
-            sessaoRetorno?.procedimentoFeitoId ||
-            (isRetornoRealizado ? item.sessaoRetornoRealizada?.procedimentoFeitoId : null) ||
-            null,
+          agendaId: sessaoRetorno?.agendaId || null,
+          procedimentoFeitoId: pfIdRetorno,
           procedimentoFeitoOrigemId:
             sessaoRetorno?.procedimentoFeitoOrigemId ||
             item.sessaoRetornoAtiva?.procedimentoFeitoOrigemId ||
@@ -586,83 +803,106 @@ export function PlanoVisitasTimeline({
         const retSessionKey = sessaoRetorno?.agendaId
           ? `ag_${sessaoRetorno.agendaId}`
           : (retExecReal?.procedimentoFeitoId ? `pf_${retExecReal.procedimentoFeitoId}` : `item_${basePlanejamentoItemId}`);
-        const groupKey = `${retornoKey}_ret_${retSessionKey}`;
+        const groupKey = retAtendimentoId
+          ? `at_${String(retAtendimentoId).trim()}`
+          : `${retornoKey}_ret_${retSessionKey}`;
+        const horaRetorno = (isRetornoRealizado && horaRealRetorno) ? horaRealRetorno : (sessaoRetorno.horaInicio || null);
 
-        if (!gruposPorData.has(groupKey)) {
-          gruposPorData.set(groupKey, {
-            key: groupKey,
-            data: retornoKey,
-            dataHoraInicio: (isRetornoRealizado && horaRealRetorno) ? horaRealRetorno : (sessaoRetorno.horaInicio || null),
-            isRetornoVisita: true,
-            agendaId: sessaoRetorno?.agendaId || null,
-            itens: [],
-          });
+        const visitGroup = garantirGrupo(groupKey, {
+          data: retornoKey,
+          dataHoraInicio: horaRetorno ? String(horaRetorno).slice(0, 5) : null,
+          atendimentoId: retAtendimentoId,
+          agendaId: sessaoRetorno?.agendaId || null,
+          isRetornoVisita: true,
+        });
+        registrarHoraGrupo(visitGroup, horaRetorno);
+        visitGroup.temRetorno = true;
+        if (retAtendimentoId) {
+          visitGroup.atendimentoIds.add(String(retAtendimentoId).trim());
+          if (!visitGroup.atendimentoId) visitGroup.atendimentoId = String(retAtendimentoId).trim();
         }
-        const visitGroup = gruposPorData.get(groupKey);
-        if (!visitGroup.dataHoraInicio && sessaoRetorno.horaInicio) {
-          visitGroup.dataHoraInicio = sessaoRetorno.horaInicio;
-        } else if (visitGroup.dataHoraInicio && sessaoRetorno.horaInicio && sessaoRetorno.horaInicio < visitGroup.dataHoraInicio) {
-          visitGroup.dataHoraInicio = sessaoRetorno.horaInicio;
+        if (sessaoRetorno?.agendaId) {
+          visitGroup.agendaIds.add(String(sessaoRetorno.agendaId).trim());
+          if (!visitGroup.agendaId) visitGroup.agendaId = sessaoRetorno.agendaId;
         }
-        if (!visitGroup.agendaId && sessaoRetorno?.agendaId) {
-          visitGroup.agendaId = sessaoRetorno.agendaId;
-        }
+        if (pfIdRetorno) visitGroup.procedimentoFeitoIds.add(String(pfIdRetorno).trim());
+        if (retExecReal?.observacao) visitGroup.observacoesSet.add(retExecReal.observacao);
         visitGroup.itens.push(retornoItem);
       });
     });
 
-    // SÍNTESE DA VISITA DE AVALIAÇÃO CLÍNICA (quando há fotos/mapas de avaliação vinculados ao plano)
-    const fotosDeAvaliacao = (fotosDoPlano || []).filter((f) => {
-      const cat = String(f.categoria || '').toLowerCase().trim();
-      const cod = String(f.tipoFotoCodigo || '').toUpperCase().trim();
-      const tipoMapa = String(f.mapaOverlay?.tipoMapaCodigo || '').toLowerCase().trim();
-      if (f.isRetorno || tipoMapa === 'retorno' || tipoMapa === 'procedimento') return false;
-      return cat === 'avaliacao' || cod === 'AVALIACAO' || Boolean(f.isAvaliacao) || tipoMapa === 'avaliacao';
-    });
+    // Partição mutuamente exclusiva das fotos puras de avaliação: unifica por ID ou cria visita dedicada
+    const fotosDeAvaliacao = (fotosDoPlano || []).filter((f) => ehFotoAvaliacaoPura(f));
+    const gruposNaoAvaliacao = Array.from(gruposPorData.values()).filter((g) => !g.isAvaliacaoVisita);
 
-    if (fotosDeAvaliacao.length > 0) {
-      let dataAvaliacao = null;
-      let horaAvaliacao = null;
-      for (const f of fotosDeAvaliacao) {
-        const rawData = String(f.dataISO || f.dataReferencia || '').slice(0, 10);
-        if (rawData && rawData !== 'sem-data') {
-          dataAvaliacao = rawData;
-          horaAvaliacao = f.registradoEm ? formatarInstante(f.registradoEm, fuso, 'hora') : null;
-          break;
-        }
+    fotosDeAvaliacao.forEach((f) => {
+      const fKey = String(f.id || f.fotoId || f.url);
+      const fAtId = f.atendimentoId ? String(f.atendimentoId).trim() : null;
+      const fAgId = f.agendaId ? String(f.agendaId).trim() : null;
+      const fPfId = f.procedimentoFeitoId ? String(f.procedimentoFeitoId).trim() : null;
+
+      let matchedVisit = null;
+      if (fAtId) {
+        matchedVisit = gruposNaoAvaliacao.find((g) => g.atendimentoIds.has(fAtId)) || null;
       }
+      if (!matchedVisit && fAgId) {
+        matchedVisit = gruposNaoAvaliacao.find((g) => g.agendaIds.has(fAgId)) || null;
+      }
+      if (!matchedVisit && fPfId) {
+        matchedVisit = gruposNaoAvaliacao.find((g) => g.procedimentoFeitoIds.has(fPfId)) || null;
+      }
+
+      if (matchedVisit) {
+        matchedVisit.temAvaliacao = true;
+        matchedVisit.avaliacaoFotoKeys.add(fKey);
+        return;
+      }
+
+      const rawData = String(f.dataISO || f.dataReferencia || '').slice(0, 10);
+      let dataAvaliacao = rawData && rawData !== 'sem-data' ? rawData : null;
+      let horaAvaliacao = dataAvaliacao && f.registradoEm ? formatarInstante(f.registradoEm, fuso, 'hora') : null;
       if (!dataAvaliacao && plano?.criadoEm) {
         dataAvaliacao = diaDoInstante(plano.criadoEm, fuso);
         horaAvaliacao = formatarInstante(plano.criadoEm, fuso, 'hora');
       }
-      if (!dataAvaliacao) {
-        dataAvaliacao = hojeIso;
-      }
+      if (!dataAvaliacao) dataAvaliacao = hojeIso;
+      if (!dataAvaliacao) return;
 
-      if (dataAvaliacao) {
-        const evalKey = `${dataAvaliacao}_avaliacao`;
-        if (!gruposPorData.has(evalKey)) {
-          gruposPorData.set(evalKey, {
-            key: evalKey,
-            data: dataAvaliacao,
-            dataHoraInicio: horaAvaliacao || '00:00',
-            isAvaliacaoVisita: true,
-            tituloVisita: 'Avaliação Clínica & Mapeamento',
-            itens: [],
-          });
-        }
-      }
-    }
-
-    const visitas = Array.from(gruposPorData.values()).sort((a, b) => {
-      const cmp = a.data.localeCompare(b.data);
-      if (cmp !== 0) return cmp;
-      if (a.isAvaliacaoVisita && !b.isAvaliacaoVisita) return -1;
-      if (!a.isAvaliacaoVisita && b.isAvaliacaoVisita) return 1;
-      return String(a.dataHoraInicio || '').localeCompare(String(b.dataHoraInicio || ''));
+      const evalKey = fAtId ? `at_${fAtId}` : `${dataAvaliacao}_avaliacao`;
+      const evalGroup = garantirGrupo(evalKey, {
+        data: dataAvaliacao,
+        dataHoraInicio: horaAvaliacao || '00:00',
+        atendimentoId: fAtId,
+        isAvaliacaoVisita: true,
+        tituloVisita: 'Avaliação Clínica & Mapeamento',
+      });
+      if (horaAvaliacao) registrarHoraGrupo(evalGroup, horaAvaliacao);
+      if (fAtId) evalGroup.atendimentoIds.add(fAtId);
+      evalGroup.avaliacaoFotoKeys.add(fKey);
     });
+
+    const visitas = Array.from(gruposPorData.values())
+      .map((v) => ({
+        ...v,
+        observacoes: Array.from(v.observacoesSet),
+        isRetornoVisita: !v.isAvaliacaoVisita && v.temRetorno && !v.temProcedimento,
+      }))
+      .sort((a, b) => {
+        const cmp = a.data.localeCompare(b.data);
+        if (cmp !== 0) return cmp;
+        if (a.isAvaliacaoVisita && !b.isAvaliacaoVisita) return -1;
+        if (!a.isAvaliacaoVisita && b.isAvaliacaoVisita) return 1;
+        const cmpHora = String(a.dataHoraInicio || '').localeCompare(String(b.dataHoraInicio || ''));
+        if (cmpHora !== 0) return cmpHora;
+        return String(a.key || '').localeCompare(String(b.key || ''));
+      });
     return { poolSemData: semData, visitasAgrupadas: visitas };
   }, [itens, fotosDoPlano, fotosPorPlanejamentoItemId, plano, fuso, hojeIso, procedimentosFeitos]);
+
+  const temVisitaAvaliacao = useMemo(
+    () => visitasAgrupadas.some((v) => v.isAvaliacaoVisita),
+    [visitasAgrupadas],
+  );
 
   // Tempo total e valor do pool sem data
   const duracaoSemData = useMemo(() => {
@@ -792,13 +1032,16 @@ export function PlanoVisitasTimeline({
                           Visita {idx + 1} ·{' '}
                           {visita.isAvaliacaoVisita
                             ? 'Avaliação Clínica & Mapeamento · '
-                            : visita.temAvaliacao
-                              ? 'Avaliação & Procedimentos · '
-                              : visita.isRetornoVisita
-                                ? 'Retorno Clínico · '
-                                : ''}
+                            : visita.isRetornoVisita
+                              ? 'Retorno Clínico · '
+                              : ''}
                           {formatDataHumana(visita.data, hojeIso)}
                         </span>
+                        {!visita.isAvaliacaoVisita && visita.temAvaliacao && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
+                            Avaliação + Procedimento
+                          </span>
+                        )}
                         {visita.dataHoraInicio && (
                           <span className="text-[11px] text-slate-500 font-mono bg-slate-100 px-1.5 py-0.5 rounded">
                             {String(visita.dataHoraInicio).slice(0, 5)}
@@ -913,12 +1156,21 @@ export function PlanoVisitasTimeline({
                       </div>
                     )}
 
+                    {/* DESCRIÇÃO CLÍNICA DA VISITA (UNIFICADA POR ATENDIMENTO) */}
+                    {visita.observacoes?.length > 0 && (
+                      <div className="p-2.5 rounded-lg bg-slate-50/70 border border-slate-200/80 flex items-start gap-2">
+                        <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                        <TextoObservacaoExpansivel texto={visita.observacoes.join('\n\n')} />
+                      </div>
+                    )}
+
                     {/* GALERIA DE FOTOS DA VISITA */}
                     <PlanoVisitaGaleria
                       visita={visita}
                       pacienteId={pacienteId}
                       fotosDoPlano={fotosDoPlano}
                       fotosPorPlanejamentoItemId={fotosPorPlanejamentoItemId}
+                      temVisitaAvaliacao={temVisitaAvaliacao}
                       onSelectFoto={(f, fotosVisita) => setLightboxData({ foto: f, fotos: fotosVisita })}
                     />
                   </div>

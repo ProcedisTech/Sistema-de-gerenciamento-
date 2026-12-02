@@ -21,6 +21,7 @@ export function ConsultaProcedimentoFlow({
   setActiveProcedimentoIndex = () => {},
   observacoesExecucao,
   setObservacoesExecucao,
+  onObservacaoExecucaoBlur = null,
   procedureCapturedPhotos,
   setProcedureCapturedPhotos: _setProcedureCapturedPhotos,
   updateProcedureByIndex: _updateProcedureByIndex,
@@ -159,7 +160,6 @@ export function ConsultaProcedimentoFlow({
         agendaId: slotBase.agendaId ?? null,
         isAgendaRetorno: Boolean(slotBase.isAgendaRetorno),
         legado: false,
-        observacoesExecucao: slotBase.observacoesExecucao ?? '',
         orient: null,
         catalogoProcedimentoSaudeId: null,
         nomeProcedimentoCatalogoId: null,
@@ -282,6 +282,7 @@ export function ConsultaProcedimentoFlow({
           consentimentosAguardandoExecucao={consentimentosAguardandoExecucao}
           observacoesExecucao={observacoesExecucao}
           setObservacoesExecucao={setObservacoesExecucao}
+          onObservacaoExecucaoBlur={onObservacaoExecucaoBlur}
           procedureCapturedPhotos={procedureCapturedPhotos}
           procedurePhotoMax={procedurePhotoMax}
           onProcedureUploadFiles={onProcedureUploadFiles}

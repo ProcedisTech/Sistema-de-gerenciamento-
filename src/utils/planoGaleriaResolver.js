@@ -6,6 +6,19 @@
 import { parseGaleriaLegenda, itemDataReferenciaISO } from './pacienteGaleria.js';
 import { diaDoInstante } from './datasClinica.js';
 
+const STATUS_PF_CANCELADO = new Set(['cancelado', 'reagendado', 'nao_compareceu', 'faltou']);
+
+function ehPfCancelado(pf) {
+  const st = String(pf?.statusCodigo ?? pf?.status ?? pf?.statusNome ?? '').trim().toLowerCase();
+  return STATUS_PF_CANCELADO.has(st);
+}
+
+function normalizarObsAvulso(val) {
+  if (typeof val !== 'string') return null;
+  const trimmed = val.trim();
+  return trimmed || null;
+}
+
 /**
  * Mapeia as fotos da galeria do paciente e os procedimentos executados para seus respectivos planos,
  * e isola TODOS os procedimentos e fotos avulsas (sem plano).
@@ -22,7 +35,7 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
     const legInfo = parseGaleriaLegenda(f.legenda || f.descricaoLegenda);
     let cat = f.categoria || legInfo.categoria;
     const isAvulso = Boolean(f.isAvulso || legInfo.isAvulso || /\[avulso\]/i.test(f.legenda || ''));
-    if (!cat || cat === 'outro') {
+    if (!cat || (cat === 'outro' && !legInfo.hasExplicitTag)) {
       const code = String(f.tipoFotoCodigo || f.tipo_foto_codigo || '').toUpperCase();
       if (code === 'ANTES') cat = 'antes';
       else if (code === 'POS_IMEDIATO') cat = 'pos_imediato';
@@ -31,6 +44,7 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
       else if (code === 'AVALIACAO') cat = 'avaliacao';
       else if (code === 'PLANEJAMENTO') cat = 'planejamento';
       else if (code === 'MODELO') cat = 'modelo';
+      else if (code === 'PRODUTO_ETIQUETA') cat = 'produto_etiqueta';
       else cat = 'outro';
     }
 
@@ -51,6 +65,7 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
   const itemToPlanoMap = new Map(); // itemId -> { planoId, item }
   const agendaIdToPlanoItemMap = new Map(); // agendaId -> { planoId, itemId, isRetorno }
   const procedimentoFeitoToPlanoItemMap = new Map(); // procedimentoFeitoId -> { planoId, itemId, isRetorno }
+  const atendimentoIdToPlanoMap = new Map(); // atendimentoId -> planoId
 
   (planos || []).forEach((plano) => {
     const pId = String(plano.id || '').trim();
@@ -93,8 +108,17 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
                 isRetorno: isRet,
               });
             }
+            if (s.atendimentoId) {
+              atendimentoIdToPlanoMap.set(String(s.atendimentoId).trim(), pId);
+            }
           });
         }
+
+        [item.sessaoAtiva, item.sessaoRealizada, item.sessaoRetornoAtiva, item.sessaoRetornoRealizada].forEach((sessaoObj) => {
+          if (sessaoObj?.atendimentoId) {
+            atendimentoIdToPlanoMap.set(String(sessaoObj.atendimentoId).trim(), pId);
+          }
+        });
 
         // Se o item já tiver procedimentoFeitoId diretamente gravado
         if (item.sessaoAtiva?.procedimentoFeitoId) {
@@ -162,6 +186,10 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
           isRetorno,
         });
       }
+      if (!ehPfCancelado(proc)) {
+        const procAtId = proc.atendimentoId || proc.atendimento?.id || null;
+        if (procAtId) atendimentoIdToPlanoMap.set(String(procAtId).trim(), match.planoId);
+      }
       return;
     }
 
@@ -173,6 +201,10 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
         itemId: match.itemId,
         isRetorno: match.isRetorno ?? isRetorno,
       });
+      if (!ehPfCancelado(proc)) {
+        const procAtId = proc.atendimentoId || proc.atendimento?.id || null;
+        if (procAtId) atendimentoIdToPlanoMap.set(String(procAtId).trim(), match.planoId);
+      }
       return;
     }
   });
@@ -294,6 +326,14 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
       }
     }
 
+    // 3.5. Match de contingência por atendimentoId (ex.: foto de avaliação na mesma consulta do plano)
+    if (!matchedPlanoId && foto.atendimentoId) {
+      const fAtId = String(foto.atendimentoId).trim();
+      if (atendimentoIdToPlanoMap.has(fAtId)) {
+        matchedPlanoId = atendimentoIdToPlanoMap.get(fAtId);
+      }
+    }
+
     // 4. Match direto por planejamentoId ou por mapaOverlay vinculados ao plano
     if (!matchedPlanoId && (foto.planejamentoId || foto.mapaOverlay?.planejamentoId)) {
       const pIdStr = String(foto.planejamentoId || foto.mapaOverlay?.planejamentoId).trim();
@@ -360,6 +400,7 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
 
   // Mapear atendimentos avulsos a partir de procedimentosFeitos (que NÃO pertencem a nenhum plano)
   const atendimentosAvulsosMap = new Map();
+  const observacoesAvulsoPorChave = new Map();
   const procedimentoNomeByIdMap = new Map();
   (procedimentosFeitos || []).forEach((p) => {
     const id = String(p.id || p.procedimentoFeitoId || '').trim();
@@ -425,7 +466,22 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
         if (!existente.procedimentoFeitoId) {
           existente.procedimentoFeitoId = pfId;
         }
+        if (!ehPfCancelado(proc)) {
+          const obsProc = normalizarObsAvulso(proc.observacao);
+          if (obsProc) {
+            if (!observacoesAvulsoPorChave.has(chave)) {
+              observacoesAvulsoPorChave.set(chave, new Set(existente.observacao ? [existente.observacao] : []));
+            }
+            const obsSet = observacoesAvulsoPorChave.get(chave);
+            obsSet.add(obsProc);
+            existente.observacao = Array.from(obsSet).join('\n\n');
+          }
+        }
       } else {
+        const obsInicial = !ehPfCancelado(proc) ? normalizarObsAvulso(proc.observacao) : null;
+        if (obsInicial) {
+          observacoesAvulsoPorChave.set(chave, new Set([obsInicial]));
+        }
         atendimentosAvulsosMap.set(chave, {
           chave,
           id: agId || atId || pfId || chave,
@@ -449,7 +505,7 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
           isRetorno,
           procedimentoFeitoOrigemId: paiId,
           nomeProcedimentoPai: nomePai || null,
-          observacao: proc.observacao || null,
+          observacao: obsInicial,
           dataISO,
           horaInicio,
           retornos: Array.isArray(proc.retornos) ? proc.retornos : [],

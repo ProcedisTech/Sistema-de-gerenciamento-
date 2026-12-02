@@ -110,6 +110,7 @@ describe("rede · fluxo do procedimento (caixa-preta)", () => {
         "onEnsureProcedimento",
         "onIrParaTermosGate",
         "onMapaCaptureConsumed",
+        "onObservacaoExecucaoBlur",
         "onPrepareMapaCapture",
         "onProcedureAnnotatePhoto",
         "onProcedureFotoCategoriaSync",

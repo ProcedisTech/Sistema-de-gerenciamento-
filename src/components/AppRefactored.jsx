@@ -86,7 +86,13 @@ import { normalizeListaPlanos, enriquecerPlanosComCatalogo } from '../utils/plan
 import { useProcedimentosOptions } from '../hooks/useProcedimentosOptions.js';
 import { pickSessaoAtiva, pickSessaoRetornoAtiva } from '../utils/planejamentoSessoes.js';
 import { hojeDaClinica } from '../utils/datasClinica.js';
-import { convertToWebP } from '../utils/imageUtils.js';
+import { convertToWebP, mapSettledComConcorrencia } from '../utils/imageUtils.js';
+import {
+  CONSULTA_PHOTO_MAX_SIDE_PX,
+  CONSULTA_PHOTO_WEBP_QUALITY,
+  MAX_CONCURRENT_PHOTO_UPLOADS,
+  isImageFile,
+} from '../constants/fotosConsulta.js';
 import { clearTermosJornadaState } from '../utils/termoJornadaLista.js';
 import { registrarAgendaAvulsa, registrarRetornoFuturo } from '../utils/registrarAgendaAvulsa.js';
 import { evaluateProximoRetornoStep5 } from '../utils/proximoRetornoStep5.js';
@@ -135,6 +141,7 @@ import { PlanosTab } from './planos';
 import { PlanoConcluidoClinicaModal } from './planos/PlanoConcluidoClinicaModal.jsx';
 import {
   aplicarCenaAntesDoPlanoConcluido,
+  extrairPlanejamentoIdDoLote,
   loteConcluiuPlano,
 } from './planos/planoConcluidoClinica.js';
 import { MapeamentoFullscreenOverlay } from './journey/mapeamento/MapeamentoFullscreenOverlay.jsx';
@@ -354,6 +361,8 @@ function AppRefactoredInner({ onCanalAvisos }) {
     open: false,
     pacienteNome: '',
     paciente: null,
+    planejamentoId: null,
+    initialStep: 'decisao',
   });
   /** Largura atual da sidebar (64 ou 220) para alinhar barras fixas e fullscreen da avaliação. */
   const [sidebarRailWidthPx, setSidebarRailWidthPx] = useState(220);
@@ -551,25 +560,51 @@ function AppRefactoredInner({ onCanalAvisos }) {
     };
   }, []);
 
-  const askPlanoConcluidoClinica = React.useCallback((paciente) => {
-    return new Promise((resolve) => {
-      aplicarCenaAntesDoPlanoConcluido({
-        setEncerrarConsultaOpen,
-        setFinishingMode,
-      });
-      planoConcluidoResolverRef.current = resolve;
-      setPlanoConcluidoModal({
-        open: true,
-        pacienteNome: paciente?.nome || '',
-        paciente,
-      });
-    });
+  const resolverPlanejamentoIdParaConclusao = React.useCallback(async (paciente, respostas, ctx) => {
+    const direto = extrairPlanejamentoIdDoLote(respostas, ctx);
+    if (direto) return direto;
+    if (!paciente?.id) return null;
+    try {
+      const raw = await planejamentosApi.listarPorPaciente(paciente.id);
+      const lista = normalizeListaPlanos(raw);
+      const ativo = lista.find((p) => p?.statusCodigo === 'ativo');
+      return ativo?.id ?? null;
+    } catch (err) {
+      console.warn('Falha ao localizar plano ativo após finalizar:', err?.message || err);
+      return null;
+    }
   }, []);
+
+  const askPlanoConcluidoClinica = React.useCallback(
+    (paciente, { planejamentoId = null, initialStep = 'decisao' } = {}) => {
+      return new Promise((resolve) => {
+        aplicarCenaAntesDoPlanoConcluido({
+          setEncerrarConsultaOpen,
+          setFinishingMode,
+        });
+        planoConcluidoResolverRef.current = resolve;
+        setPlanoConcluidoModal({
+          open: true,
+          pacienteNome: paciente?.nome || '',
+          paciente,
+          planejamentoId,
+          initialStep,
+        });
+      });
+    },
+    [],
+  );
 
   const closePlanoConcluidoModal = React.useCallback((escolha) => {
     const resolver = planoConcluidoResolverRef.current;
     planoConcluidoResolverRef.current = null;
-    setPlanoConcluidoModal({ open: false, pacienteNome: '', paciente: null });
+    setPlanoConcluidoModal({
+      open: false,
+      pacienteNome: '',
+      paciente: null,
+      planejamentoId: null,
+      initialStep: 'decisao',
+    });
     resolver?.(escolha);
   }, []);
 
@@ -589,7 +624,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
 
   const handlePlanoConcluidoAposBaixa = React.useCallback(
     async (paciente) => {
-      const escolha = await askPlanoConcluidoClinica(paciente);
+      const escolha = await askPlanoConcluidoClinica(paciente, { initialStep: 'retorno' });
       if (escolha === 'aceitar') abrirAgendaRetornoClinica(paciente);
     },
     [askPlanoConcluidoClinica, abrirAgendaRetornoClinica],
@@ -1172,21 +1207,38 @@ function AppRefactoredInner({ onCanalAvisos }) {
     cpf: pacienteAtual?.cpf || '',
     setPatients,
     isProcedimentoMode,
+    onLimitWarning: (msg) => toast.warning(msg),
   });
 
   const [retornoResultadoPhotos, setRetornoResultadoPhotos] = React.useState([]);
+  const retornoPhotosCountRef = React.useRef(0);
+  React.useEffect(() => {
+    retornoPhotosCountRef.current = retornoResultadoPhotos.length;
+  }, [retornoResultadoPhotos.length]);
 
   const uploadRetornoResultadoFiles = React.useCallback(async (files) => {
-    if (!files || !files.length) return;
-    const newEntries = Array.from(files).map((file) => ({
+    const validFiles = Array.from(files || []).filter(isImageFile);
+    if (!validFiles.length) return;
+    const maxPhotos = cameraState.EVALUATION_PHOTO_MAX;
+    const remaining = Math.max(0, maxPhotos - retornoPhotosCountRef.current);
+    if (remaining <= 0) {
+      toast.warning(`Limite de ${maxPhotos} fotos atingido.`);
+      return;
+    }
+    const slice = validFiles.slice(0, remaining);
+    const newEntries = slice.map((file) => ({
       url: URL.createObjectURL(file),
       blob: file,
       fileName: file.name,
       categoria: 'depois',
       meta: { categoria: 'depois' },
     }));
-    setRetornoResultadoPhotos((prev) => [...prev, ...newEntries].slice(0, cameraState.EVALUATION_PHOTO_MAX));
-  }, [cameraState.EVALUATION_PHOTO_MAX]);
+    retornoPhotosCountRef.current += newEntries.length;
+    setRetornoResultadoPhotos((prev) => [...prev, ...newEntries].slice(0, maxPhotos));
+    if (slice.length < validFiles.length) {
+      toast.warning(`Foram adicionadas ${slice.length} fotos. Limite de ${maxPhotos} atingido.`);
+    }
+  }, [cameraState.EVALUATION_PHOTO_MAX, toast]);
 
   const removerFotoRetornoResultado = React.useCallback((idx) => {
     setRetornoResultadoPhotos((prev) => {
@@ -1194,11 +1246,14 @@ function AppRefactoredInner({ onCanalAvisos }) {
       if (target?.url?.startsWith('blob:')) {
         try { URL.revokeObjectURL(target.url); } catch { /* ignore */ }
       }
-      return prev.filter((_, i) => i !== idx);
+      const next = prev.filter((_, i) => i !== idx);
+      retornoPhotosCountRef.current = next.length;
+      return next;
     });
   }, []);
 
   const resetRetornoResultadoPhotos = React.useCallback(() => {
+    retornoPhotosCountRef.current = 0;
     setRetornoResultadoPhotos((prev) => {
       prev.forEach((ph) => {
         if (ph?.url?.startsWith('blob:')) {
@@ -1348,6 +1403,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
     emConsulta: activeView === 'consulta' && consultaModule != null,
     pacienteId: pacienteAtual?.id ?? null,
     procedimentosSessao: journeyState.procedimentosSessao,
+    observacoesExecucao: journeyState.observacoesExecucao,
     aparelho: journeyState,
     onCanceladaPorOutra: handleConsultaCanceladaPorOutra,
     onEncerradaEmOutroAparelho: handleConsultaEncerradaEmOutroAparelho,
@@ -1493,6 +1549,11 @@ function AppRefactoredInner({ onCanalAvisos }) {
     resolucaoTermosPorCatalogo,
     falhaValidacaoTermosIds,
   ]);
+  const resetProcedureFotoCategoria = cameraState.setProcedureFotoCategoria;
+  React.useEffect(() => {
+    resetProcedureFotoCategoria(GALERIA_CATEGORIA.ANTES);
+  }, [consultaModule, resetProcedureFotoCategoria]);
+
   /**
    * F3: a ordem da sessão segue a `ordem` do servidor (mesclarSessao). Se a mescla reordenou as linhas sem a pessoa
    * trocar de aba, o índice ativo acompanha o item (itemId), não a posição.
@@ -1543,7 +1604,11 @@ function AppRefactoredInner({ onCanalAvisos }) {
     String(consultaDasFotos?.tipoProcedimentoCodigo || '').toLowerCase() === 'retorno'
       ? (consultaDasFotos?.agendaPrincipalId ?? null)
       : null;
-  const { onCampoAvaliacaoBlur, preenchimentoAnamneseId: preenchimentoAnamneseDaConsulta } = consultaServidor;
+  const {
+    onCampoAvaliacaoBlur,
+    onObservacaoExecucaoBlur,
+    preenchimentoAnamneseId: preenchimentoAnamneseDaConsulta,
+  } = consultaServidor;
   /** Com consulta na tela, o preenchimento da anamnese é o do servidor (criado no blur dos textos). */
   React.useEffect(() => {
     if (consultaEncerraNoServidor && preenchimentoAnamneseDaConsulta) {
@@ -3491,42 +3556,49 @@ function AppRefactoredInner({ onCanalAvisos }) {
         tipo === 'DEPOIS' ? GALERIA_CATEGORIA.DEPOIS : GALERIA_CATEGORIA.AVALIACAO;
       const targetAgendaId = agendaId || journeyState.agendaId || null;
       if (fotosAvaliacao.length > 0 && paciente?.id && ridOk) {
-        const uploads = fotosAvaliacao.map(async (foto) => {
-          try {
-            let fileToUpload = foto.cleanBlob || foto.blob;
-            if (!fileToUpload && (foto.cleanUrl || foto.url)) {
-              const resp = await fetch(foto.cleanUrl || foto.url);
-              const blob = await resp.blob();
-              fileToUpload = new File([blob], 'foto-avaliacao.jpg', {
-                type: blob.type || 'image/jpeg',
-              });
+        const results = await mapSettledComConcorrencia(
+          fotosAvaliacao,
+          MAX_CONCURRENT_PHOTO_UPLOADS,
+          async (foto) => {
+            try {
+              let fileToUpload = foto.cleanBlob || foto.blob;
+              if (!fileToUpload && (foto.cleanUrl || foto.url)) {
+                const resp = await fetch(foto.cleanUrl || foto.url);
+                const blob = await resp.blob();
+                fileToUpload = new File([blob], 'foto-avaliacao.jpg', {
+                  type: blob.type || 'image/jpeg',
+                });
+              }
+              if (!fileToUpload) return false;
+              const webp = await convertToWebP(
+                fileToUpload,
+                CONSULTA_PHOTO_WEBP_QUALITY,
+                CONSULTA_PHOTO_MAX_SIDE_PX,
+              );
+              const isAvulso = Boolean(
+                foto.destinoAvaliacao === 'avulso' ||
+                journeyState.destinoAvaliacao === 'avulso' ||
+                journeyState.isAvulso ||
+                (!foto.planejamentoId && !journeyState.journeyPlanejamentoCtx?.planejamentoId)
+              );
+              const uploadOpts = {
+                roleUserId: ridUpload,
+                procedimentoFeitoId: procIdOpt,
+                legenda: formatGaleriaLegendaForUpload(legendaCategoria, '', { isAvulso }),
+                dataReferencia: dataRefSessao,
+                tipoFotoCodigo: tipo,
+              };
+              if (targetAgendaId) uploadOpts.agendaId = targetAgendaId;
+              const targetMapaId = foto.mapaId || ultimoMapaAvaliacaoRef.current?.mapaId || null;
+              if (targetMapaId) uploadOpts.mapaId = targetMapaId;
+              await pacientesGaleriaApi.upload(paciente.id, webp, uploadOpts);
+              return true;
+            } catch (e) {
+              console.warn('Erro ao salvar foto de avaliação na galeria:', e);
+              return false;
             }
-            if (!fileToUpload) return false;
-            const webp = await convertToWebP(fileToUpload, 0.85, 1920);
-            const isAvulso = Boolean(
-              foto.destinoAvaliacao === 'avulso' ||
-              journeyState.destinoAvaliacao === 'avulso' ||
-              journeyState.isAvulso ||
-              (!foto.planejamentoId && !journeyState.journeyPlanejamentoCtx?.planejamentoId)
-            );
-            const uploadOpts = {
-              roleUserId: ridUpload,
-              procedimentoFeitoId: procIdOpt,
-              legenda: formatGaleriaLegendaForUpload(legendaCategoria, '', { isAvulso }),
-              dataReferencia: dataRefSessao,
-              tipoFotoCodigo: tipo,
-            };
-            if (targetAgendaId) uploadOpts.agendaId = targetAgendaId;
-            const targetMapaId = foto.mapaId || ultimoMapaAvaliacaoRef.current?.mapaId || null;
-            if (targetMapaId) uploadOpts.mapaId = targetMapaId;
-            await pacientesGaleriaApi.upload(paciente.id, webp, uploadOpts);
-            return true;
-          } catch (e) {
-            console.warn('Erro ao salvar foto de avaliação na galeria:', e);
-            return false;
-          }
-        });
-        const results = await Promise.allSettled(uploads);
+          },
+        );
         const sentPhotos = new Set(
           fotosAvaliacao.filter((_, idx) => results[idx].status === 'fulfilled' && results[idx].value === true)
         );
@@ -3775,7 +3847,12 @@ function AppRefactoredInner({ onCanalAvisos }) {
   const finalizarAtendimentoNavegacao = React.useCallback(
     async (
       sCpf,
-      { successMessage = 'Jornada finalizada com sucesso.', refreshFalhaNaoBloqueia = false, toastTipo = 'success' } = {},
+      {
+        successMessage = 'Jornada finalizada com sucesso.',
+        refreshFalhaNaoBloqueia = false,
+        toastTipo = 'success',
+        abaDestino = 'avulsos',
+      } = {},
     ) => {
       try {
         await agendaSchedule.refreshDashboard();
@@ -3788,7 +3865,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
       refreshPatientsAndPagedList();
       if (toastTipo === 'info') toast.info(successMessage);
       else toast.success(successMessage);
-      navigate(caminhoPerfilPorCpf(sCpf, 'avulsos'), { flushSync: true, replace: true });
+      navigate(caminhoPerfilPorCpf(sCpf, abaDestino), { flushSync: true, replace: true });
       setConsultaModule(null);
       resetJourney();
       if (sCpf) {
@@ -3804,6 +3881,30 @@ function AppRefactoredInner({ onCanalAvisos }) {
       setSelectedPatientCpf,
       toast,
     ]
+  );
+
+  const concluirPlanoPeloModal = React.useCallback(
+    async (planoIdArg) => {
+      const pid = String(planoIdArg || planoConcluidoModal.planejamentoId || '').trim();
+      if (!pid) {
+        throw new Error(
+          'Não foi possível identificar o plano ativo. Use "Analisar plano uma última vez" para concluir pela aba Planos.',
+        );
+      }
+      try {
+        await planejamentosApi.alterarStatus(pid, { codigo: 'concluido' });
+        refreshPatientsAndPagedList();
+      } catch (err) {
+        const detalhe = String(getApiErrorDetail(err) || err?.message || '');
+        if (err?.status === 422 && /TRANSICAO_INVALIDA|conclu[ií]do/i.test(detalhe)) {
+          toast.info('Este plano já havia sido concluído.');
+          refreshPatientsAndPagedList();
+          return;
+        }
+        throw new Error(detalhe || 'Não foi possível concluir o plano.');
+      }
+    },
+    [planoConcluidoModal.planejamentoId, refreshPatientsAndPagedList, toast],
   );
 
   /**
@@ -4068,55 +4169,67 @@ function AppRefactoredInner({ onCanalAvisos }) {
       const fotosProcedimento = explicitFotos || cameraState.procedureCapturedPhotos || [];
       const targetAgendaId = agendaIdOpt || journeyState.agendaId || null;
       if (fotosProcedimento.length > 0 && paciente?.id && ridOk) {
-        const uploads = fotosProcedimento.map(async (foto) => {
-          try {
-            let fileToUpload = foto.blob;
-            if (!fileToUpload && foto.url) {
-              const resp = await fetch(foto.url);
-              const blob = await resp.blob();
-              fileToUpload = new File([blob], 'foto-procedimento.jpg', {
-                type: blob.type || 'image/jpeg',
-              });
-            }
-            if (!fileToUpload) return false;
-            const webp = await convertToWebP(fileToUpload, 0.85, 1920);
-            const pidPrincipal = ids[0];
+        const results = await mapSettledComConcorrencia(
+          fotosProcedimento,
+          MAX_CONCURRENT_PHOTO_UPLOADS,
+          async (foto) => {
             try {
-              const categoria = String(foto.meta?.categoria || GALERIA_CATEGORIA.DEPOIS).toLowerCase();
-              const tipoFotoCodigo =
-                categoria === 'antes' || categoria === GALERIA_CATEGORIA.ANTES
-                  ? 'ANTES'
-                  : categoria === 'pos_imediato'
-                    ? 'POS_IMEDIATO'
-                    : categoria === 'depois' || categoria === GALERIA_CATEGORIA.DEPOIS
-                      ? 'DEPOIS'
-                      : categoria === 'mapa' || categoria === GALERIA_CATEGORIA.MAPA
-                        ? 'MAPA'
-                        : 'POS_IMEDIATO';
-              const legendaTexto =
-                categoria === 'depois' || categoria === GALERIA_CATEGORIA.DEPOIS
-                  ? 'Resultado do retorno'
-                  : journeyState.nomeProcedimento.trim() || 'Foto do procedimento';
-              const uploadOpts = {
-                roleUserId: ridUpload,
-                procedimentoFeitoId: pidPrincipal,
-                legenda: formatGaleriaLegendaForUpload(categoria, legendaTexto),
-                dataReferencia: dataRefSessao,
-              };
-              if (targetAgendaId) uploadOpts.agendaId = targetAgendaId;
-              if (tipoFotoCodigo) uploadOpts.tipoFotoCodigo = tipoFotoCodigo;
-              await pacientesGaleriaApi.upload(paciente.id, webp, uploadOpts);
-              return true;
+              let fileToUpload = foto.blob;
+              if (!fileToUpload && foto.url) {
+                const resp = await fetch(foto.url);
+                const blob = await resp.blob();
+                fileToUpload = new File([blob], 'foto-procedimento.jpg', {
+                  type: blob.type || 'image/jpeg',
+                });
+              }
+              if (!fileToUpload) return false;
+              const webp = await convertToWebP(
+                fileToUpload,
+                CONSULTA_PHOTO_WEBP_QUALITY,
+                CONSULTA_PHOTO_MAX_SIDE_PX,
+              );
+              const pidPrincipal = ids[0];
+              try {
+                const categoria = String(foto.meta?.categoria || GALERIA_CATEGORIA.DEPOIS).toLowerCase();
+                const tipoFotoCodigo =
+                  categoria === 'antes' || categoria === GALERIA_CATEGORIA.ANTES
+                    ? 'ANTES'
+                    : categoria === 'pos_imediato' || categoria === GALERIA_CATEGORIA.POS_IMEDIATO
+                      ? 'POS_IMEDIATO'
+                      : categoria === 'depois' || categoria === GALERIA_CATEGORIA.DEPOIS
+                        ? 'DEPOIS'
+                        : categoria === 'mapa' || categoria === GALERIA_CATEGORIA.MAPA
+                          ? 'MAPA'
+                          : categoria === 'produto_etiqueta' ||
+                              categoria === GALERIA_CATEGORIA.PRODUTO_ETIQUETA ||
+                              categoria === 'outro' ||
+                              categoria === GALERIA_CATEGORIA.OUTRO
+                            ? 'PRODUTO_ETIQUETA'
+                            : 'POS_IMEDIATO';
+                const legendaTexto =
+                  categoria === 'depois' || categoria === GALERIA_CATEGORIA.DEPOIS
+                    ? 'Resultado do retorno'
+                    : journeyState.nomeProcedimento.trim() || 'Foto do procedimento';
+                const uploadOpts = {
+                  roleUserId: ridUpload,
+                  procedimentoFeitoId: pidPrincipal,
+                  legenda: formatGaleriaLegendaForUpload(categoria, legendaTexto),
+                  dataReferencia: dataRefSessao,
+                };
+                if (targetAgendaId) uploadOpts.agendaId = targetAgendaId;
+                if (tipoFotoCodigo) uploadOpts.tipoFotoCodigo = tipoFotoCodigo;
+                await pacientesGaleriaApi.upload(paciente.id, webp, uploadOpts);
+                return true;
+              } catch (e) {
+                console.warn('Erro ao salvar foto para procedimento:', pidPrincipal, e);
+                return false;
+              }
             } catch (e) {
-              console.warn('Erro ao salvar foto para procedimento:', pidPrincipal, e);
+              console.warn('Erro ao preparar foto:', e);
               return false;
             }
-          } catch (e) {
-            console.warn('Erro ao preparar foto:', e);
-            return false;
-          }
-        });
-        const results = await Promise.allSettled(uploads);
+          },
+        );
         const sentPhotos = new Set(
           fotosProcedimento.filter((_, idx) => results[idx].status === 'fulfilled' && results[idx].value === true)
         );
@@ -4272,41 +4385,48 @@ function AppRefactoredInner({ onCanalAvisos }) {
         if (retornoResultadoPhotos.length > 0 && paciente?.id && ridOk) {
           const targetAgendaId = sharedAgendaId || journeyState.agendaId || agendaPrincipalRetorno || null;
           const targetAgendaIdOk = targetAgendaId && /^[0-9a-f-]{36}$/i.test(String(targetAgendaId));
-          const uploads = retornoResultadoPhotos.map(async (foto) => {
-            try {
-              let fileToUpload = foto.cleanBlob || foto.blob;
-              if (!fileToUpload && (foto.cleanUrl || foto.url)) {
-                const resp = await fetch(foto.cleanUrl || foto.url);
-                const blob = await resp.blob();
-                fileToUpload = new File([blob], 'foto-resultado-retorno.jpg', {
-                  type: blob.type || 'image/jpeg',
-                });
+          const results = await mapSettledComConcorrencia(
+            retornoResultadoPhotos,
+            MAX_CONCURRENT_PHOTO_UPLOADS,
+            async (foto) => {
+              try {
+                let fileToUpload = foto.cleanBlob || foto.blob;
+                if (!fileToUpload && (foto.cleanUrl || foto.url)) {
+                  const resp = await fetch(foto.cleanUrl || foto.url);
+                  const blob = await resp.blob();
+                  fileToUpload = new File([blob], 'foto-resultado-retorno.jpg', {
+                    type: blob.type || 'image/jpeg',
+                  });
+                }
+                if (!fileToUpload) return false;
+                const webp = await convertToWebP(
+                  fileToUpload,
+                  CONSULTA_PHOTO_WEBP_QUALITY,
+                  CONSULTA_PHOTO_MAX_SIDE_PX,
+                );
+                const uploadOpts = {
+                  roleUserId: ridUpload,
+                  procedimentoFeitoId: listaPids[0],
+                  legenda: formatGaleriaLegendaForUpload(
+                    GALERIA_CATEGORIA.DEPOIS,
+                    'Resultado do retorno',
+                    { isAvulso: !isPlanoRetorno }
+                  ),
+                  dataReferencia: hojeDaClinica(fusoClinica),
+                  tipoFotoCodigo: 'DEPOIS',
+                };
+                if (cleanPlanejamentoItemId) {
+                  uploadOpts.planejamentoItemId = cleanPlanejamentoItemId;
+                }
+                if (targetAgendaIdOk) uploadOpts.agendaId = String(targetAgendaId);
+                await pacientesGaleriaApi.upload(paciente.id, webp, uploadOpts);
+                return true;
+              } catch (e) {
+                console.error('Falha no upload da foto do resultado do retorno:', e);
+                return false;
               }
-              if (!fileToUpload) return false;
-              const webp = await convertToWebP(fileToUpload, 0.85, 1920);
-              const uploadOpts = {
-                roleUserId: ridUpload,
-                procedimentoFeitoId: listaPids[0],
-                legenda: formatGaleriaLegendaForUpload(
-                  GALERIA_CATEGORIA.DEPOIS,
-                  'Resultado do retorno',
-                  { isAvulso: !isPlanoRetorno }
-                ),
-                dataReferencia: hojeDaClinica(fusoClinica),
-                tipoFotoCodigo: 'DEPOIS',
-              };
-              if (cleanPlanejamentoItemId) {
-                uploadOpts.planejamentoItemId = cleanPlanejamentoItemId;
-              }
-              if (targetAgendaIdOk) uploadOpts.agendaId = String(targetAgendaId);
-              await pacientesGaleriaApi.upload(paciente.id, webp, uploadOpts);
-              return true;
-            } catch (e) {
-              console.error('Falha no upload da foto do resultado do retorno:', e);
-              return false;
-            }
-          });
-          const results = await Promise.allSettled(uploads);
+            },
+          );
           const sentPhotos = new Set(
             retornoResultadoPhotos.filter((_, idx) => results[idx].status === 'fulfilled' && results[idx].value === true)
           );
@@ -4353,11 +4473,28 @@ function AppRefactoredInner({ onCanalAvisos }) {
         ? retornoFinalizadoRef.current.dtosFinalizar
         : [dtoFinalizar];
       if (loteConcluiuPlano(dtosParaChecar)) {
-        const escolha = await askPlanoConcluidoClinica(paciente);
+        const planejamentoId = await resolverPlanejamentoIdParaConclusao(
+          paciente,
+          dtosParaChecar,
+          journeyState.journeyPlanejamentoCtx,
+        );
+        const escolha = await askPlanoConcluidoClinica(paciente, {
+          planejamentoId,
+          initialStep: 'decisao',
+        });
         if (escolha === 'aceitar') {
           setConsultaModule(null);
           abrirAgendaRetornoClinica(paciente);
           resetJourney();
+          return;
+        }
+        if (escolha === 'analisar') {
+          await finalizarAtendimentoNavegacao(sCpf, {
+            successMessage: 'Retorno registrado. Revise o plano e clique em "Concluir plano" ao finalizar.',
+            toastTipo: 'info',
+            abaDestino: 'planos',
+            refreshFalhaNaoBloqueia: true,
+          });
           return;
         }
       }
@@ -4398,6 +4535,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
     journeyState,
     toast,
     askPlanoConcluidoClinica,
+    resolverPlanejamentoIdParaConclusao,
     abrirAgendaRetornoClinica,
     resetJourney,
     fusoClinica,
@@ -4669,11 +4807,28 @@ function AppRefactoredInner({ onCanalAvisos }) {
       setAttendanceStartTime(null);
 
       if (loteConcluiuPlano(procedimentos)) {
-        const escolha = await askPlanoConcluidoClinica(paciente);
+        const planejamentoId = await resolverPlanejamentoIdParaConclusao(
+          paciente,
+          procedimentos,
+          journeyState.journeyPlanejamentoCtx,
+        );
+        const escolha = await askPlanoConcluidoClinica(paciente, {
+          planejamentoId,
+          initialStep: 'decisao',
+        });
         if (escolha === 'aceitar') {
           setConsultaModule(null);
           abrirAgendaRetornoClinica(paciente);
           resetJourney();
+          return;
+        }
+        if (escolha === 'analisar') {
+          await finalizarAtendimentoNavegacao(sCpf, {
+            successMessage: 'Consulta finalizada. Revise o plano e clique em "Concluir plano" ao finalizar.',
+            toastTipo: 'info',
+            abaDestino: 'planos',
+            refreshFalhaNaoBloqueia: true,
+          });
           return;
         }
       }
@@ -4684,6 +4839,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
       registrarResolucaoTermos,
       abrirAgendaRetornoClinica,
       askPlanoConcluidoClinica,
+      resolverPlanejamentoIdParaConclusao,
       encerrarConsultaNoServidor,
       finalizarAtendimentoNavegacao,
       fusoClinica,
@@ -5305,6 +5461,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
                       {currentStep === 4 && (
                         <Step4Procedimento
                           onAutoSaveProcedimento={autoSaveProcedimentoSilently}
+                onObservacaoExecucaoBlur={onObservacaoExecucaoBlur}
                           pacienteIdForProcedures={pacienteAtual?.id || null}
                           nomeProcedimento={journeyState.nomeProcedimento}
                           setNomeProcedimento={journeyState.setNomeProcedimento}
@@ -5327,7 +5484,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
                             cameraState.uploadProcedureFiles(files, cat)
                           }
                           onProcedureOpenCamera={
-                            execucaoBloqueadaPorTermos ? undefined : cameraState.openPhotoModal
+                            (execucaoBloqueadaPorTermos || termosValidando) ? undefined : cameraState.openPhotoModal
                           }
                           onClearMapaCaptureIntent={() => { mapaAplicacaoCaptureVistaRef.current = null; }}
                           onProcedureRemovePhoto={removerFotoProcedimento}
@@ -5818,12 +5975,13 @@ function AppRefactoredInner({ onCanalAvisos }) {
                     updateProcedureByIndex={journeyState.updateProcedureByIndex}
                     observacoesExecucao={journeyState.observacoesExecucao}
                     setObservacoesExecucao={journeyState.setObservacoesExecucao}
+                    onObservacaoExecucaoBlur={onObservacaoExecucaoBlur}
                     procedureCapturedPhotos={cameraState.procedureCapturedPhotos}
                     setProcedureCapturedPhotos={cameraState.setProcedureCapturedPhotos}
                     procedurePhotoMax={cameraState.EVALUATION_PHOTO_MAX}
                     onProcedureUploadFiles={(files, cat) => cameraState.uploadProcedureFiles(files, cat)}
                     onProcedureOpenCamera={
-                      execucaoBloqueadaPorTermos ? undefined : cameraState.openPhotoModal
+                      (execucaoBloqueadaPorTermos || termosValidando) ? undefined : cameraState.openPhotoModal
                     }
                     onClearMapaCaptureIntent={() => { mapaAplicacaoCaptureVistaRef.current = null; }}
                     onProcedureRemovePhoto={removerFotoProcedimento}
@@ -6316,6 +6474,10 @@ function AppRefactoredInner({ onCanalAvisos }) {
       <PlanoConcluidoClinicaModal
         open={planoConcluidoModal.open}
         pacienteNome={planoConcluidoModal.pacienteNome}
+        initialStep={planoConcluidoModal.initialStep}
+        planejamentoId={planoConcluidoModal.planejamentoId}
+        onConcluirPlano={concluirPlanoPeloModal}
+        onAnalisarPlano={() => closePlanoConcluidoModal('analisar')}
         onRecusar={() => closePlanoConcluidoModal('recusar')}
         onAceitar={() => closePlanoConcluidoModal('aceitar')}
       />
@@ -6366,11 +6528,11 @@ function AppRefactoredInner({ onCanalAvisos }) {
         visible={
           (isConsultaView &&
             ['avaliacao', 'procedimento', 'termos', 'retorno'].includes(consultaModule) &&
-            !(consultaModule === 'procedimento' && execucaoBloqueadaPorTermos)) ||
+            !(consultaModule === 'procedimento' && (execucaoBloqueadaPorTermos || termosValidando))) ||
           (activeView === 'jornada' &&
             currentStep >= 2 &&
             currentStep <= 4 &&
-            !(currentStep === 4 && execucaoBloqueadaPorTermos))
+            !(currentStep === 4 && (execucaoBloqueadaPorTermos || termosValidando)))
         }
         photoThumbUrl={cameraState.anamnesePhotoUrl}
         photoModalOpen={cameraState.photoModalOpen}

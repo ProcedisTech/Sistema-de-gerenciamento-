@@ -2719,6 +2719,7 @@ const METODOS = {
     "abrir",
     "alterarAvaliacaoTexto",
     "alterarItem",
+    "alterarObservacaoExecucao",
     "anotarFoto",
     "buscarMapa",
     "detalhe",

@@ -179,11 +179,11 @@ describe("PastaAtendimentosAvulsos rede - filtros, paginacao, expansao", () => {
       ...container.querySelectorAll("span.uppercase.font-extrabold"),
     ].map((s) => s.textContent);
     expect(rotulos).toEqual([
+      "Avaliação · 1 foto",
       "Antes · 1 foto",
       "Mapa de Retorno · 1 foto",
       "Pós-Imediato · 1 foto",
       "Depois · 1 foto",
-      "Avaliação · 1 foto",
       "Outros Registros · 1 foto",
     ]);
     expect(

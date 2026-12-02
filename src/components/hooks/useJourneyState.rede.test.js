@@ -38,6 +38,6 @@ describe('rede do estado da jornada', () => {
     expect(result.current.activeColor).toBe('#ef4444');
     expect(result.current.strokeWidth).toBe(3);
     expect(result.current.currentStep).toBe(1);
-    expect(result.current.EVALUATION_PHOTO_MAX).toBe(30);
+    expect(result.current.EVALUATION_PHOTO_MAX).toBe(100);
   });
 });

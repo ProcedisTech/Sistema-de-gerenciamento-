@@ -23,6 +23,36 @@ import { useFusoClinica } from '../hooks/useFusoClinica.js';
 
 const PAGE_SIZE = 15;
 
+function TextoObservacaoExpansivel({ texto }) {
+  const [state, setState] = useState({ key: texto, value: false });
+  const expandido = state.key === texto ? state.value : false;
+  const precisaExpandir = typeof texto === 'string' && (texto.length > 140 || texto.includes('\n'));
+
+  return (
+    <div className="min-w-0 flex-1 space-y-1">
+      <p
+        className={`text-[11px] leading-relaxed text-slate-600 whitespace-pre-line [overflow-wrap:anywhere] ${
+          !expandido && precisaExpandir ? 'line-clamp-2' : ''
+        }`}
+      >
+        {texto}
+      </p>
+      {precisaExpandir && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setState({ key: texto, value: !expandido });
+          }}
+          className="text-[11px] font-semibold text-[#00a88e] hover:underline"
+        >
+          {expandido ? 'Ver menos' : 'Ver mais'}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function AtendimentoAvulsoItemCard({
   atendimento,
   pacienteId,
@@ -68,6 +98,7 @@ function AtendimentoAvulsoItemCard({
       mapa_retorno: [],
       pos_imediato: [],
       depois: [],
+      produto_etiqueta: [],
       avaliacao: [],
       outro: [],
     };
@@ -81,9 +112,24 @@ function AtendimentoAvulsoItemCard({
 
       if (isRetornoMapa) {
         grupos.mapa_retorno.push(f);
-      } else if (cod === 'POS_IMEDIATO' || cat === 'pos_imediato' || leg.includes('pos-imediato') || leg.includes('pós-imediato')) {
+      } else if (
+        cod === 'PRODUTO_ETIQUETA' ||
+        cat === 'produto_etiqueta' ||
+        leg.includes('[produto_etiqueta]') ||
+        leg.includes('[produto-etiqueta]')
+      ) {
+        grupos.produto_etiqueta.push(f);
+      } else if (leg.includes('[outro]')) {
+        grupos.outro.push(f);
+      } else if (
+        cod === 'POS_IMEDIATO' ||
+        cat === 'pos_imediato' ||
+        leg.includes('[pos_imediato]') ||
+        leg.includes('pos-imediato') ||
+        leg.includes('pós-imediato')
+      ) {
         grupos.pos_imediato.push(f);
-      } else if (cod === 'DEPOIS' || cat === 'depois' || leg.includes('resultado')) {
+      } else if (cod === 'DEPOIS' || cat === 'depois' || leg.includes('[depois]') || leg.includes('resultado')) {
         grupos.depois.push(f);
       } else if (cat === 'antes' || cod === 'ANTES') {
         grupos.antes.push(f);
@@ -97,12 +143,13 @@ function AtendimentoAvulsoItemCard({
     });
 
     const ordem = [
+      { key: 'avaliacao', label: 'Avaliação' },
       { key: 'antes', label: isRetornoAtendimento ? 'Antes (Retoque)' : 'Antes' },
       { key: 'mapa', label: 'Mapa de Aplicação' },
       { key: 'mapa_retorno', label: 'Mapa de Retorno' },
       { key: 'pos_imediato', label: isRetornoAtendimento ? 'Pós-Imediato (Retoque)' : 'Pós-Imediato' },
       { key: 'depois', label: isRetornoAtendimento ? 'Resultado da 1ª Consulta (Retorno)' : 'Depois' },
-      { key: 'avaliacao', label: 'Avaliação' },
+      { key: 'produto_etiqueta', label: 'Produto / Etiqueta' },
       { key: 'outro', label: 'Outros Registros' },
     ];
 
@@ -259,7 +306,7 @@ function AtendimentoAvulsoItemCard({
           {hasObservacao && (
             <div className="p-2.5 rounded-lg bg-white border border-slate-200 text-slate-600 flex items-start gap-2 shadow-2xs">
               <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-              <p className="text-[11px] leading-relaxed">{atendimento.observacao}</p>
+              <TextoObservacaoExpansivel texto={atendimento.observacao} />
             </div>
           )}
 

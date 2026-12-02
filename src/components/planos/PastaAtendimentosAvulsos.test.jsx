@@ -82,4 +82,40 @@ describe('PastaAtendimentosAvulsos - Exibição de Procedimentos Únicos e Múlt
     expect(screen.getByText(/Procedimentos Realizados nesta Sessão \(3\):/i)).not.toBeNull();
     expect(screen.getByText('Cauterização')).not.toBeNull();
   });
+
+  it('exibe observação expansível (Ver mais / Ver menos) e ordena fotos com Avaliação antes de Antes', () => {
+    const obsLonga = `${'Protocolo completo aplicado com acompanhamento clínico. '.repeat(4)}Sem intercorrências.`;
+    const { container } = render(
+      <PastaAtendimentosAvulsos
+        atendimentosAvulsos={[
+          {
+            chave: 'at_obs_ord',
+            id: 'at_obs_ord',
+            nomeProcedimento: 'Toxina',
+            procedimentosItens: [{ id: 'pf_obs', nome: 'Toxina', corHex: '#00a88e' }],
+            dataISO: '2026-11-28',
+            observacao: obsLonga,
+            fotos: [
+              { id: 'f-antes', categoria: 'antes', tipoFotoCodigo: 'ANTES', url: 'https://exemplo.com/a.webp' },
+              { id: 'f-av', categoria: 'avaliacao', tipoFotoCodigo: 'AVALIACAO', url: 'https://exemplo.com/av.webp' },
+            ],
+          },
+        ]}
+        pacienteId="pac-1"
+        initialOpen={true}
+        onOpenLightbox={vi.fn()}
+      />,
+    );
+
+    const cardHeader = screen.getByText('Toxina').closest('.cursor-pointer');
+    fireEvent.click(cardHeader);
+
+    expect(screen.getByText(obsLonga)).not.toBeNull();
+    const verMais = screen.getByRole('button', { name: 'Ver mais' });
+    fireEvent.click(verMais);
+    expect(screen.getByRole('button', { name: 'Ver menos' })).not.toBeNull();
+
+    const txt = container.textContent || '';
+    expect(txt.indexOf('Avaliação · 1 foto')).toBeLessThan(txt.indexOf('Antes · 1 foto'));
+  });
 });

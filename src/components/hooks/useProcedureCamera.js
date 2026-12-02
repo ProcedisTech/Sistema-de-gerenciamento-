@@ -1,16 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GALERIA_CATEGORIA } from '../../utils/pacienteGaleria.js';
+import {
+  CONSULTA_PHOTO_MAX,
+  CONSULTA_PHOTO_MAX_SIDE_PX,
+  isImageFile,
+} from '../../constants/fotosConsulta.js';
 
 const STEP4_FOTO_CATEGORIAS = new Set([
   GALERIA_CATEGORIA.ANTES,
-  'pos_imediato',
+  GALERIA_CATEGORIA.POS_IMEDIATO,
   GALERIA_CATEGORIA.DEPOIS,
   GALERIA_CATEGORIA.MAPA,
+  GALERIA_CATEGORIA.PRODUTO_ETIQUETA,
   GALERIA_CATEGORIA.OUTRO,
 ]);
 
 function normalizeStep4FotoCategoria(categoria) {
-  const norm = String(categoria || '').trim().toLowerCase();
+  const norm = String(categoria || '').trim().toLowerCase().replace(/[-\s]+/g, '_');
   return STEP4_FOTO_CATEGORIAS.has(norm) ? norm : GALERIA_CATEGORIA.ANTES;
 }
 const MSG_SEM_CAMERA = "Seu navegador nao suporta camera.";
@@ -18,23 +24,24 @@ const MSG_NEGADA = "Permissao da camera negada. Ajuste as permissoes do navegado
 const MSG_FALHA = "Nao foi possivel acessar a camera.";
 const avisoLimite = (max) => "Limite de " + max + " fotos atingido.";
 
-const MAX_FOTOS = 30;
+const MAX_FOTOS = CONSULTA_PHOTO_MAX;
 
 /** Só os arquivos de imagem da seleção. */
-const imagensDe = (lista) => Array.from(lista || []).filter((f) => f && String(f.type || '').startsWith('image/'));
+const imagensDe = (lista) => Array.from(lista || []).filter(isImageFile);
 
 function generateJourneyId() {
   return `jornada-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 export function useProcedureCamera({ // camera do procedimento
-    currentStep: currentStep,
-    journeyId: journeyId,
+  currentStep: currentStep,
+  journeyId: journeyId,
   setJourneyId: _setJourneyId,
-    selectedPatientCpf: selectedPatientCpf,
-    cpf: cpf,
-    setPatients: setPatients,
+  selectedPatientCpf: selectedPatientCpf,
+  cpf: cpf,
+  setPatients: setPatients,
   isProcedimentoMode,
+  onLimitWarning = null,
 }) {
   const EVALUATION_PHOTO_MAX = MAX_FOTOS;
   const [evaluationCapturedPhotos, setEvaluationCapturedPhotos] = useState(new Array(0));
@@ -52,8 +59,28 @@ export function useProcedureCamera({ // camera do procedimento
   const streamRef = useRef(void 0);
   const [preferredFacing, setPreferredFacing] = useState('environment');
   const [procedureCapturedPhotos, setProcedureCapturedPhotos] = useState([]);
-  /** 'antes' | 'depois' | 'mapa' — alinhado ao seletor do Step 4 e à câmera flutuante. */
+  /** 'antes' | 'pos_imediato' | 'produto_etiqueta' | 'mapa' — alinhado ao seletor do Step 4 e à câmera flutuante. */
   const [procedureFotoCategoria, setProcedureFotoCategoria] = useState(GALERIA_CATEGORIA.ANTES);
+
+  const onLimitWarningRef = useRef(onLimitWarning);
+  useEffect(() => {
+    onLimitWarningRef.current = onLimitWarning;
+  }, [onLimitWarning]);
+
+  const evaluationPhotosCountRef = useRef(0);
+  const procedurePhotosCountRef = useRef(0);
+  useEffect(() => {
+    evaluationPhotosCountRef.current = evaluationCapturedPhotos.length;
+  }, [evaluationCapturedPhotos.length]);
+  useEffect(() => {
+    procedurePhotosCountRef.current = procedureCapturedPhotos.length;
+  }, [procedureCapturedPhotos.length]);
+
+  const avisarLimite = useCallback((msg) => {
+    setCameraError(msg);
+    onLimitWarningRef.current?.(msg);
+  }, []);
+
   const revokePreviewUrl = (url) => {
     if (!url) return;
     try {
@@ -64,6 +91,7 @@ export function useProcedureCamera({ // camera do procedimento
   };
 
   const resetProcedureCapturedPhotos = useCallback(() => {
+    procedurePhotosCountRef.current = 0;
     setProcedureCapturedPhotos((prev) => {
       const oldUrls = (prev || []).map(p => p.url).filter(Boolean);
       if (oldUrls.length > 0) {
@@ -78,6 +106,7 @@ export function useProcedureCamera({ // camera do procedimento
   }, []);
 
   const resetEvaluationPhotos = useCallback(() => {
+    evaluationPhotosCountRef.current = 0;
     setEvaluationCapturedPhotos((prev) => {
       const oldUrls = (prev || []).map(p => p.url).filter(Boolean);
       if (oldUrls.length > 0) {
@@ -135,7 +164,7 @@ export function useProcedureCamera({ // camera do procedimento
 
   const openPhotoModal = () => {
     if (fotosGuardadas() >= EVALUATION_PHOTO_MAX) {
-      setCameraError(avisoLimite(EVALUATION_PHOTO_MAX));
+      avisarLimite(avisoLimite(EVALUATION_PHOTO_MAX));
       return undefined;
     }
     setPhotoModalOpen(true);
@@ -164,12 +193,20 @@ export function useProcedureCamera({ // camera do procedimento
     const video = videoRef.current;
     if (!video || typeof video.videoWidth !== 'number') return undefined;
     const quadro = document.createElement('canvas');
-    quadro.width = video.videoWidth || 640;
-    quadro.height = video.videoHeight || 480;
+    const rawWidth = video.videoWidth || 640;
+    const rawHeight = video.videoHeight || 480;
+    const maxEdge = Math.max(rawWidth, rawHeight);
+    const scale = maxEdge > CONSULTA_PHOTO_MAX_SIDE_PX ? CONSULTA_PHOTO_MAX_SIDE_PX / maxEdge : 1;
+    const width = Math.max(1, Math.round(rawWidth * scale));
+    const height = Math.max(1, Math.round(rawHeight * scale));
+    quadro.width = width;
+    quadro.height = height;
     const contexto = quadro.getContext('2d');
     if (!contexto) return undefined;
-    contexto.drawImage(video, 0, 0, quadro.width, quadro.height);
+    contexto.drawImage(video, 0, 0, width, height);
     const guardar = (blob) => {
+      quadro.width = 0;
+      quadro.height = 0;
       if (!blob) return;
       const urlNova = URL.createObjectURL(blob);
       setPhotoPreviewUrl((atual) => {
@@ -199,7 +236,7 @@ export function useProcedureCamera({ // camera do procedimento
 
   const confirmPhoto = () => {
     if (fotosGuardadas() >= EVALUATION_PHOTO_MAX) {
-      setCameraError(avisoLimite(EVALUATION_PHOTO_MAX));
+      avisarLimite(avisoLimite(EVALUATION_PHOTO_MAX));
       return undefined;
     }
     setPreferredFacing('environment');
@@ -210,13 +247,16 @@ export function useProcedureCamera({ // camera do procedimento
         categoria: normalizeStep4FotoCategoria(procedureFotoCategoria),
       });
 
+      const newPhotos = [
+        ...procedureCapturedPhotos,
+        { url: photoPreviewUrl, blob: photoPreviewBlob, meta },
+      ];
+      procedurePhotosCountRef.current = newPhotos.length;
+
       setAnamnesePhotoUrl(photoPreviewUrl);
       setAnamnesePhotoBlob(photoPreviewBlob);
       setAnamnesePhotoMeta(meta);
-      setProcedureCapturedPhotos([
-        ...procedureCapturedPhotos,
-        { url: photoPreviewUrl, blob: photoPreviewBlob, meta },
-      ]);
+      setProcedureCapturedPhotos(newPhotos);
       // a prévia é limpa antes de fechar o modal e a câmera
       setPhotoPreviewUrl(null);
       setPhotoPreviewBlob(null);
@@ -228,7 +268,10 @@ export function useProcedureCamera({ // camera do procedimento
     if (!photoPreviewUrl || !photoPreviewBlob) return undefined;
     const metaAvaliacao = metaDaFoto({ stepCaptured: currentStep, source: 'camera' });
     const previa = { url: photoPreviewUrl, blob: photoPreviewBlob };
-    setEvaluationCapturedPhotos((prev) => [...prev, { ...previa, meta: metaAvaliacao }]);
+    const newPhotos = [...evaluationCapturedPhotos, { ...previa, meta: metaAvaliacao }];
+    evaluationPhotosCountRef.current = newPhotos.length;
+
+    setEvaluationCapturedPhotos(newPhotos);
     setAnamnesePhotoUrl(previa.url);
     setAnamnesePhotoBlob(previa.blob);
     setAnamnesePhotoMeta(metaAvaliacao);
@@ -242,21 +285,29 @@ export function useProcedureCamera({ // camera do procedimento
   const uploadPhotoFiles = (arquivos) => {
     const files = imagensDe(arquivos);
     if (!files.length) return undefined;
-    setEvaluationCapturedPhotos((prev) => {
-      const remaining = Math.max(0, EVALUATION_PHOTO_MAX - prev.length);
-      if (remaining === 0) {
-        setCameraError(avisoLimite(EVALUATION_PHOTO_MAX));
-        return prev;
-      }
-      const slice = files.filter((_, posicao) => posicao < remaining);
-      const novas = slice.map((file) => ({
-        url: URL.createObjectURL(file), blob: file,
-        meta: metaDaFoto({ source: 'upload', fileName: file.name }),
-      }));
-      const sobrou = files.length > slice.length;
-      setCameraError(sobrou ? "Foram adicionadas " + slice.length + " fotos. Limite de " + EVALUATION_PHOTO_MAX + " atingido." : "");
-      return [...prev, ...novas];
-    });
+
+    const currentCount = Math.max(evaluationCapturedPhotos.length, evaluationPhotosCountRef.current);
+    const remaining = Math.max(0, EVALUATION_PHOTO_MAX - currentCount);
+    if (remaining <= 0) {
+      avisarLimite(avisoLimite(EVALUATION_PHOTO_MAX));
+      return undefined;
+    }
+
+    const slice = files.slice(0, remaining);
+    const novas = slice.map((file) => ({
+      url: URL.createObjectURL(file),
+      blob: file,
+      meta: metaDaFoto({ source: 'upload', fileName: file.name }),
+    }));
+    evaluationPhotosCountRef.current += novas.length;
+    setEvaluationCapturedPhotos((prev) => [...prev, ...novas].slice(0, EVALUATION_PHOTO_MAX));
+
+    const sobrou = files.length > slice.length;
+    if (sobrou) {
+      avisarLimite("Foram adicionadas " + slice.length + " fotos. Limite de " + EVALUATION_PHOTO_MAX + " atingido.");
+    } else {
+      setCameraError("");
+    }
     return undefined;
   };
 
@@ -265,36 +316,31 @@ export function useProcedureCamera({ // camera do procedimento
     if (!files.length) return;
 
     const cat = normalizeStep4FotoCategoria(categoria);
+    const remaining = Math.max(0, EVALUATION_PHOTO_MAX - procedurePhotosCountRef.current);
+    if (remaining <= 0) {
+      avisarLimite(avisoLimite(EVALUATION_PHOTO_MAX));
+      return;
+    }
 
-    setProcedureCapturedPhotos((prev) => {
-      const remaining = Math.max(0, EVALUATION_PHOTO_MAX - prev.length);
-      if (remaining <= 0) {
-        setCameraError(`Limite de ${EVALUATION_PHOTO_MAX} fotos atingido.`);
-        return prev;
-      }
-      const slice = files.slice(0, remaining);
-      /* o recorte cabe no teto de fotos */
-      const nowIso = new Date().toISOString();
-      const nextPhotos = [
-        ...prev,
-        /* arquivos novos entram depois dos que já estão */
-        ...slice.map((file) => ({
-          url: URL.createObjectURL(file),
-          blob: file,
-          // mesmo instante para todos os arquivos deste envio
-          meta: {
-            ...metaDaFoto({ stepCaptured: 4, source: 'upload', fileName: file.name, categoria: cat }),
-            capturedAt: nowIso,
-          },
-        })),
-      ];
-      if (slice.length < files.length) {
-        setCameraError(`Foram adicionadas ${slice.length} fotos. Limite de ${EVALUATION_PHOTO_MAX} atingido.`);
-      } else {
-        setCameraError('');
-      }
-      return nextPhotos;
-    });
+    const slice = files.slice(0, remaining);
+    const nowIso = new Date().toISOString();
+    const newEntries = slice.map((file) => ({
+      url: URL.createObjectURL(file),
+      blob: file,
+      meta: {
+        ...metaDaFoto({ stepCaptured: 4, source: 'upload', fileName: file.name, categoria: cat }),
+        capturedAt: nowIso,
+      },
+    }));
+    procedurePhotosCountRef.current += newEntries.length;
+
+    setProcedureCapturedPhotos((prev) => [...prev, ...newEntries].slice(0, EVALUATION_PHOTO_MAX));
+
+    if (slice.length < files.length) {
+      avisarLimite(`Foram adicionadas ${slice.length} fotos. Limite de ${EVALUATION_PHOTO_MAX} atingido.`);
+    } else {
+      setCameraError('');
+    }
   };
 
   const removeProcedurePhoto = useCallback((idx) => {
@@ -306,7 +352,9 @@ export function useProcedureCamera({ // camera do procedimento
       } catch {
         /* ignore */
       }
-      return prev.filter((_, i) => i !== idx);
+      const next = prev.filter((_, i) => i !== idx);
+      procedurePhotosCountRef.current = next.length;
+      return next;
     });
   }, []);
 
@@ -322,6 +370,7 @@ export function useProcedureCamera({ // camera do procedimento
           /* ignore */
         }
         nextSnapshot = prev.filter((_, i) => i !== idx);
+        evaluationPhotosCountRef.current = nextSnapshot.length;
         return nextSnapshot;
       });
 

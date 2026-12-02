@@ -100,7 +100,7 @@ describe("useProcedureCamera (rede)", () => {
     const { result } = renderHook(() => useProcedureCamera(props()));
     const c = result.current;
     expect(Object.keys(c)).toEqual(CHAVES);
-    expect(c.EVALUATION_PHOTO_MAX).toBe(30);
+    expect(c.EVALUATION_PHOTO_MAX).toBe(100);
     expect(c.photoModalOpen).toBe(false);
     expect(c.cameraError).toBe("");
     expect(c.isCameraStarting).toBe(false);
@@ -273,23 +273,23 @@ describe("useProcedureCamera (rede)", () => {
     expect(a.faixas.map((f) => f.stop.mock.calls.length)).toEqual([1, 1]);
   });
 
-  it("limite: com 30 fotos de avaliação o modal não abre e avisa; no modo procedimento conta as do procedimento", () => {
+  it("limite: com 100 fotos de avaliação o modal não abre e avisa; no modo procedimento conta as do procedimento", () => {
     const a = renderHook(() => useProcedureCamera(props()));
     act(() =>
       a.result.current.setEvaluationCapturedPhotos(
-        Array.from({ length: 30 }, (_, i) => ({ url: `u${i}` })),
+        Array.from({ length: 100 }, (_, i) => ({ url: `u${i}` })),
       ),
     );
     act(() => a.result.current.openPhotoModal());
     expect(a.result.current.photoModalOpen).toBe(false);
-    expect(a.result.current.cameraError).toBe("Limite de 30 fotos atingido.");
+    expect(a.result.current.cameraError).toBe("Limite de 100 fotos atingido.");
 
     const b = renderHook(() =>
       useProcedureCamera(props({ isProcedimentoMode: true })),
     );
     act(() =>
       b.result.current.setEvaluationCapturedPhotos(
-        Array.from({ length: 30 }, (_, i) => ({ url: `u${i}` })),
+        Array.from({ length: 100 }, (_, i) => ({ url: `u${i}` })),
       ),
     );
     comMidia(vi.fn().mockResolvedValue(fluxo().stream));
@@ -297,13 +297,13 @@ describe("useProcedureCamera (rede)", () => {
     expect(b.result.current.photoModalOpen).toBe(true);
     act(() =>
       b.result.current.setProcedureCapturedPhotos(
-        Array.from({ length: 30 }, (_, i) => ({ url: `p${i}` })),
+        Array.from({ length: 100 }, (_, i) => ({ url: `p${i}` })),
       ),
     );
     act(() => b.result.current.setPhotoModalOpen(false));
     act(() => b.result.current.openPhotoModal());
     expect(b.result.current.photoModalOpen).toBe(false);
-    expect(b.result.current.cameraError).toBe("Limite de 30 fotos atingido.");
+    expect(b.result.current.cameraError).toBe("Limite de 100 fotos atingido.");
   });
 
   it("capturePhoto: desenha no canvas do tamanho do vídeo (padrão 640x480), toBlob jpeg 0.92, prévia com URL do blob; sem vídeo ou sem contexto não faz nada", () => {
@@ -323,8 +323,8 @@ describe("useProcedureCamera (rede)", () => {
     });
     act(() => result.current.capturePhoto());
     expect(canv.getContext).toHaveBeenCalledWith("2d");
-    expect(canv.width).toBe(800);
-    expect(canv.height).toBe(600);
+    expect(canv.width).toBe(0);
+    expect(canv.height).toBe(0);
     expect(ctx.drawImage).toHaveBeenCalledWith(
       result.current.videoRef.current,
       0,
@@ -349,8 +349,15 @@ describe("useProcedureCamera (rede)", () => {
       result.current.videoRef.current = { videoWidth: 0, videoHeight: 0 };
     });
     act(() => result.current.capturePhoto());
-    expect(canv.width).toBe(640);
-    expect(canv.height).toBe(480);
+    expect(ctx.drawImage).toHaveBeenLastCalledWith(
+      result.current.videoRef.current,
+      0,
+      0,
+      640,
+      480,
+    );
+    expect(canv.width).toBe(0);
+    expect(canv.height).toBe(0);
   });
 
   it("toBlob sem blob não cria prévia; retakePhoto revoga e zera; closePhotoModal fecha, revoga e zera", () => {
@@ -424,12 +431,12 @@ describe("useProcedureCamera (rede)", () => {
     const { result } = renderHook(() => useProcedureCamera(props()));
     act(() =>
       result.current.setEvaluationCapturedPhotos(
-        Array.from({ length: 30 }, (_, i) => ({ url: `u${i}` })),
+        Array.from({ length: 100 }, (_, i) => ({ url: `u${i}` })),
       ),
     );
     act(() => result.current.confirmPhoto());
-    expect(result.current.cameraError).toBe("Limite de 30 fotos atingido.");
-    expect(result.current.evaluationCapturedPhotos).toHaveLength(30);
+    expect(result.current.cameraError).toBe("Limite de 100 fotos atingido.");
+    expect(result.current.evaluationCapturedPhotos).toHaveLength(100);
   });
 
   it("confirmPhoto (procedimento): entra na lista do procedimento com categoria normalizada e passo 4, espelha na anamnese, limpa prévia, para a câmera e fecha", async () => {
@@ -501,12 +508,12 @@ describe("useProcedureCamera (rede)", () => {
     });
     act(() =>
       result.current.setProcedureCapturedPhotos(
-        Array.from({ length: 30 }, (_, i) => ({ url: `p${i}` })),
+        Array.from({ length: 100 }, (_, i) => ({ url: `p${i}` })),
       ),
     );
     act(() => result.current.confirmPhoto());
-    expect(result.current.cameraError).toBe("Limite de 30 fotos atingido.");
-    expect(result.current.procedureCapturedPhotos).toHaveLength(30);
+    expect(result.current.cameraError).toBe("Limite de 100 fotos atingido.");
+    expect(result.current.procedureCapturedPhotos).toHaveLength(100);
   });
 
   it("uploadPhotoFiles: só imagens, meta 'upload' com nome (sem passo nem categoria), usa journeyId; vazio e nulo são ignorados", () => {
@@ -539,23 +546,23 @@ describe("useProcedureCamera (rede)", () => {
     expect(result.current.cameraError).toBe("");
   });
 
-  it("uploadPhotoFiles além do teto: corta em 30 e avisa quantas entraram; cheio avisa limite", () => {
+  it("uploadPhotoFiles além do teto: corta em 100 e avisa quantas entraram; cheio avisa limite", () => {
     const { result } = renderHook(() => useProcedureCamera(props()));
     act(() =>
       result.current.uploadPhotoFiles(
-        Array.from({ length: 40 }, (_, i) => png(`f${i}.png`)),
+        Array.from({ length: 110 }, (_, i) => png(`f${i}.png`)),
       ),
     );
-    expect(result.current.evaluationCapturedPhotos).toHaveLength(30);
+    expect(result.current.evaluationCapturedPhotos).toHaveLength(100);
     expect(result.current.cameraError).toBe(
-      "Foram adicionadas 30 fotos. Limite de 30 atingido.",
+      "Foram adicionadas 100 fotos. Limite de 100 atingido.",
     );
     act(() => result.current.uploadPhotoFiles([png("z.png")]));
-    expect(result.current.evaluationCapturedPhotos).toHaveLength(30);
-    expect(result.current.cameraError).toBe("Limite de 30 fotos atingido.");
+    expect(result.current.evaluationCapturedPhotos).toHaveLength(100);
+    expect(result.current.cameraError).toBe("Limite de 100 fotos atingido.");
     act(() =>
       result.current.setEvaluationCapturedPhotos(
-        Array.from({ length: 25 }, (_, i) => ({ url: `u${i}` })),
+        Array.from({ length: 95 }, (_, i) => ({ url: `u${i}` })),
       ),
     );
     act(() =>
@@ -563,9 +570,9 @@ describe("useProcedureCamera (rede)", () => {
         Array.from({ length: 8 }, (_, i) => png(`g${i}.png`)),
       ),
     );
-    expect(result.current.evaluationCapturedPhotos).toHaveLength(30);
+    expect(result.current.evaluationCapturedPhotos).toHaveLength(100);
     expect(result.current.cameraError).toBe(
-      "Foram adicionadas 5 fotos. Limite de 30 atingido.",
+      "Foram adicionadas 5 fotos. Limite de 100 atingido.",
     );
   });
 
@@ -596,18 +603,18 @@ describe("useProcedureCamera (rede)", () => {
     expect(p[0].blob).toBeInstanceOf(File);
     act(() =>
       result.current.setProcedureCapturedPhotos(
-        Array.from({ length: 29 }, (_, i) => ({ url: `p${i}` })),
+        Array.from({ length: 99 }, (_, i) => ({ url: `p${i}` })),
       ),
     );
     act(() =>
       result.current.uploadProcedureFiles([png("d.png"), png("e.png")], "mapa"),
     );
-    expect(result.current.procedureCapturedPhotos).toHaveLength(30);
+    expect(result.current.procedureCapturedPhotos).toHaveLength(100);
     expect(result.current.cameraError).toBe(
-      "Foram adicionadas 1 fotos. Limite de 30 atingido.",
+      "Foram adicionadas 1 fotos. Limite de 100 atingido.",
     );
     act(() => result.current.uploadProcedureFiles([png("f.png")]));
-    expect(result.current.cameraError).toBe("Limite de 30 fotos atingido.");
+    expect(result.current.cameraError).toBe("Limite de 100 fotos atingido.");
   });
 
   it("resets: agendam a revogação das URLs para 1 s depois e zeram a lista (e o índice da avaliação para null)", () => {

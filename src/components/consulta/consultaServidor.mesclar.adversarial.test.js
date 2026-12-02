@@ -27,17 +27,18 @@ const ids = (s) => s.map((l) => l.itemId ?? null);
 
 describe('mesclarSessao F3 adversarial', () => {
   it('reordenação com 4 itens: ordem final = ordem do servidor, nenhuma linha perde dados', () => {
+    const orientD = [{ descricao: 'Evitar sol', checado: true, ordem: 0 }];
     const itens = [item('a', 0, 'A'), item('b', 1, 'B'), item('c', 2, 'C'), item('d', 3, 'D')];
     const sessao = [
-      linha('d', 'D', { observacoesExecucao: 'obs-d' }),
+      linha('d', 'D', { orient: orientD }),
       linha('b', 'B'),
       linha('a', 'A'),
       linha('c', 'C'),
     ];
-    const r = mesclarSessao(sessao, itens, (k) => k === 'item:d:obs');
+    const r = mesclarSessao(sessao, itens, (k) => k === 'item:d:orient');
     expect(r.mudou).toBe(true);
     expect(ids(r.sessao)).toEqual(['a', 'b', 'c', 'd']);
-    expect(r.sessao[3].observacoesExecucao).toBe('obs-d');
+    expect(r.sessao[3].orient).toEqual(orientD);
     expect(r.sessao).toHaveLength(4);
   });
 
@@ -122,13 +123,14 @@ describe('diferencasDosItens depois de reordenar (sem PATCH/criar fantasma)', ()
     expect(d.criar).toEqual([]);
   });
 
-  it('o PATCH de obs vai para o item certo (id), não para a posição antiga', () => {
+  it('o PATCH de orient vai para o item certo (id), não para a posição antiga', () => {
     const itens = [item('a', 0, 'A'), item('b', 1, 'B')];
     const { sessao: out } = mesclarSessao([linha('b', 'B'), linha('a', 'A')], itens, nunca);
-    const editada = out.map((l) => (l.itemId === 'b' ? { ...l, observacoesExecucao: 'novo' } : l));
+    const novaOrient = [{ descricao: 'Novo', checado: true, ordem: 0 }];
+    const editada = out.map((l) => (l.itemId === 'b' ? { ...l, orient: novaOrient } : l));
     const d = diferencasDosItens(editada, mapearItensDaSessao(editada, itens), baseDosItens(itens));
     expect(d.criar).toEqual([]);
-    expect(d.alterar).toEqual([{ itemId: 'b', campo: 'obs', campos: { observacaoExecucao: 'novo' } }]);
+    expect(d.alterar).toEqual([{ itemId: 'b', campo: 'orient', campos: { orientacoes: novaOrient }, imediato: false }]);
   });
 
   it('linha local realmente nova ainda gera criar com o índice dela (depois das ligadas)', () => {

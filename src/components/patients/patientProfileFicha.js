@@ -1,5 +1,5 @@
 import { instanteMs } from "../../utils/datasClinica.js";
-import { calculateAgeFromISODate, maskCPF, maskRG } from "../utils/formatters";
+import { calculateAgeFromISODate, formatRgForDisplay, maskCPF } from "../utils/formatters";
 
 const msDe = (iso) => {
   const ms = instanteMs(iso);
@@ -73,7 +73,7 @@ export function contextoPacienteFicha(p, hojeIso) {
     origemIndicacaoDisplay: p.indicacao,
     responsavelLegalDisplay: responsavelLegal(p, hojeIso),
     cpfDisplay: p.cpf ? maskCPF(String(p.cpf).replace(/\D/g, "")) : "",
-    rgDisplay: p.rg ? maskRG(String(p.rg)) : "",
+    rgDisplay: p.rg ? formatRgForDisplay(String(p.rg)) : "",
     nascimentoDisplay: dataParaBr(p.dataNascimento),
     idadeDisplay,
     sexoDisplay: rotuloSexo(p.sexo),

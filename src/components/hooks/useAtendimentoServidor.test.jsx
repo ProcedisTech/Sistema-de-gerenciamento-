@@ -11,6 +11,7 @@ vi.mock('../../services/api', () => ({
     trocarModulo: vi.fn(),
     novoItem: vi.fn(),
     alterarItem: vi.fn(),
+    alterarObservacaoExecucao: vi.fn(),
     substituirPeloPlano: vi.fn(),
     encerrar: vi.fn(),
   },
@@ -121,7 +122,11 @@ describe('useAtendimentoServidor', () => {
 
   it('guardarAntesDeSair espera a fila, recarrega "minhas" e não esquece a consulta (nenhuma rota de consulta)', async () => {
     vi.mocked(atendimentosApi.novoItem).mockResolvedValue({ id: 'item-1', ordem: 0, nomeLivre: 'Botox' });
-    const { result } = montar();
+    const orient = [{ descricao: 'Evitar sol', checado: true, ordem: 0 }];
+    const { result } = montar({
+      procedimentosSessao: [{ nomeProcedimento: 'Botox', orient }],
+      observacoesExecucao: 'aplicado 20U',
+    });
     await assentar();
     await act(async () => {
       await result.current.abrir({ pacienteId: PACIENTE });
@@ -140,9 +145,9 @@ describe('useAtendimentoServidor', () => {
     expect(atendimentosApi.novoItem).toHaveBeenCalledTimes(1);
     expect(vi.mocked(atendimentosApi.minhas).mock.calls.length).toBe(minhasAntes + 1);
     expect(result.current.atual?.id).toBe('c-1');
-    // F5b: a observação digitada antes de o item nascer (o POST não a leva) sai no PATCH logo depois, no mesmo esvaziar.
-    expect(soAbrirEMinhas()).toEqual(['novoItem', 'alterarItem']);
-    expect(atendimentosApi.alterarItem).toHaveBeenCalledWith('c-1', 'item-1', { observacaoExecucao: 'aplicado 20U' });
+    // F5b: orientação digitada antes do item nascer sai no PATCH do item; descrição de execução sai na rota da consulta.
+    expect(atendimentosApi.alterarItem).toHaveBeenCalledWith('c-1', 'item-1', { orientacoes: orient });
+    expect(atendimentosApi.alterarObservacaoExecucao).toHaveBeenCalledWith('c-1', 'aplicado 20U');
     expect(sessionStorage.getItem(FILA)).toBeNull();
   });
 

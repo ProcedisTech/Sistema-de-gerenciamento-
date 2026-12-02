@@ -76,7 +76,7 @@ describe("PatientForm — rede cs (caixa-preta)", () => {
     });
     expect(f.onCpfChange).toHaveBeenCalledWith("529.982.247-25");
     expect(f.clearError).toHaveBeenCalledWith("cpf");
-    fireEvent.change(q('input[placeholder="00.000.000-0"]'), {
+    fireEvent.change(q('input[placeholder="Ex.: 3.456.789 ou 12.345.678-X"]'), {
       target: { value: "123456789" },
     });
     expect(f.onRgChange).toHaveBeenCalledWith("12.345.678-9");

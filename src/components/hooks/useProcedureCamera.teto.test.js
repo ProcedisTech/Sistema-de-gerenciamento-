@@ -43,20 +43,20 @@ describe("useProcedureCamera · teto, falha e captura", () => {
     }
   });
 
-  it("com 30 fotos o modal não abre e avisa o teto", async () => {
+  it("com 100 fotos o modal não abre e avisa o teto", async () => {
     const { result } = renderHook(() => useProcedureCamera(props()), {
       wrapper: envoltorio,
     });
     act(() => {
       result.current.setEvaluationCapturedPhotos(
-        Array.from({ length: 30 }, (_, i) => foto(i)),
+        Array.from({ length: 100 }, (_, i) => foto(i)),
       );
     });
     act(() => {
       result.current.openPhotoModal();
     });
     await waitFor(() => {
-      expect(result.current.cameraError).toBe("Limite de 30 fotos atingido.");
+      expect(result.current.cameraError).toBe("Limite de 100 fotos atingido.");
     });
     expect(result.current.photoModalOpen).toBe(false);
   });
@@ -157,7 +157,7 @@ describe("useProcedureCamera · teto, falha e captura", () => {
 
     act(() => {
       result.current.setEvaluationCapturedPhotos(
-        Array.from({ length: 29 }, (_, i) => foto(i)),
+        Array.from({ length: 99 }, (_, i) => foto(i)),
       );
     });
     const tres = [arquivo, arquivo, arquivo];
@@ -166,9 +166,9 @@ describe("useProcedureCamera · teto, falha e captura", () => {
     });
     await waitFor(() => {
       expect(result.current.cameraError).toBe(
-        "Foram adicionadas 1 fotos. Limite de 30 atingido.",
+        "Foram adicionadas 1 fotos. Limite de 100 atingido.",
       );
     });
-    expect(result.current.evaluationCapturedPhotos).toHaveLength(30);
+    expect(result.current.evaluationCapturedPhotos).toHaveLength(100);
   });
 });

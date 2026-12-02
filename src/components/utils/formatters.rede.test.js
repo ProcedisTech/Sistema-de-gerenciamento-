@@ -19,11 +19,11 @@ describe("rede · máscaras e identificadores", () => {
     expect(maskCPF("123456789012")).toBe("123.456.789-01");
     expect(maskCPF("")).toBe("");
     expect(() => maskCPF(null)).toThrow(TypeError);
-    expect(maskRG("123")).toBe("12.3");
+    expect(maskRG("123")).toBe("123");
     expect(maskRG("123456789")).toBe("12.345.678-9");
-    expect(maskRG("123456789012")).toBe("12.345.678-9");
+    expect(maskRG("123456789012")).toBe("12.345.678.901-2");
     expect(maskRG("")).toBe("");
-    expect(() => maskRG(null)).toThrow(TypeError);
+    expect(maskRG(null)).toBe("");
   });
 
   it("fica só com os dígitos do CPF e do telefone", () => {

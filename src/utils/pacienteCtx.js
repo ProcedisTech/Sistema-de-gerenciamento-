@@ -1,3 +1,5 @@
+import { formatRgForDisplay } from '../components/utils/formatters.js';
+
 function primeiroInformado(candidatos) {
   for (const candidato of candidatos) {
     if (candidato == null) continue;
@@ -17,7 +19,7 @@ export const buildPacienteCtx = (paciente) => {
   const ctx = {
     nome: primeiroInformado([origem.nomeCompleto, origem.nome]),
     cpf: textoOuVazio(origem.cpf),
-    rg: textoOuVazio(origem.rg),
+    rg: origem.rg ? formatRgForDisplay(origem.rg) : textoOuVazio(origem.rg),
     dataNascimento: textoOuVazio(origem.dataNascimento),
     telefone: primeiroInformado([
       origem.telefone,

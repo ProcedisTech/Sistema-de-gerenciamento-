@@ -19,6 +19,7 @@ vi.mock('../../services/api', () => ({
     trocarModulo: vi.fn(),
     novoItem: vi.fn(),
     alterarItem: vi.fn(),
+    alterarObservacaoExecucao: vi.fn(),
     alterarAvaliacaoTexto: vi.fn(),
     substituirPeloPlano: vi.fn(),
     encerrar: vi.fn(),
@@ -48,7 +49,8 @@ function dto(extras = {}) {
     pacienteId: PACIENTE,
     status: 'aberto',
     modulo: 'hub',
-    itens: [item('obs0')],
+    observacaoExecucao: 'obs0',
+    itens: [item('')],
     queixa: 'q0',
     expectativas: null,
     observacoesAvaliacao: null,
@@ -66,15 +68,17 @@ const assentar = () => act(async () => {
 
 function useTela({ avisar, ...props }) {
   const [sessao, setSessao] = useState([]);
+  const [obsExec, setObsExec] = useState('obs0');
   const [valores, setValores] = useState(VAZIOS);
   const servidor = useAtendimentoServidor({
     ...props,
     procedimentosSessao: sessao,
-    aparelho: { setProcedimentosSessao: setSessao },
+    observacoesExecucao: obsExec,
+    aparelho: { setProcedimentosSessao: setSessao, setObservacoesExecucao: setObsExec },
     avaliacao: { valores, aplicar: setValores },
     avisar,
   });
-  return { servidor, sessao, setSessao, valores, setValores };
+  return { servidor, sessao, setSessao, obsExec, setObsExec, valores, setValores };
 }
 
 async function montar() {
@@ -106,7 +110,7 @@ const focar = (el) => act(() => {
 const sair = (el) => act(() => {
   el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
 });
-const obsDaSessao = (r) => r.result.current.sessao[0]?.observacoesExecucao;
+const obsDaSessao = (r) => r.result.current.obsExec;
 
 async function remoto(r, extras) {
   vi.mocked(atendimentosApi.detalhe).mockResolvedValue(dto(extras));
@@ -120,6 +124,7 @@ describe('useAtendimentoServidor: campo em foco (F6b)', () => {
     sessionStorage.clear();
     vi.mocked(atendimentosApi.minhas).mockResolvedValue([]);
     vi.mocked(atendimentosApi.alterarItem).mockResolvedValue(dto());
+    vi.mocked(atendimentosApi.alterarObservacaoExecucao).mockResolvedValue(dto());
     vi.mocked(atendimentosApi.alterarAvaliacaoTexto).mockResolvedValue(dto());
   });
   afterEach(() => {
@@ -127,23 +132,23 @@ describe('useAtendimentoServidor: campo em foco (F6b)', () => {
     vi.resetAllMocks();
   });
 
-  it('(a) foco em item:obs + remoto diferente: não aplica; sair com local mudado envia 1 PATCH do local e avisa', async () => {
+  it('(a) foco em procedimento:obs + remoto diferente: não aplica; sair com local mudado envia 1 PATCH do local e avisa', async () => {
     const r = await montar();
     expect(obsDaSessao(r)).toBe('obs0');
-    const el = criarCampo('item:i-1:obs', 'obs0');
+    const el = criarCampo('procedimento:obs', 'obs0');
     focar(el);
 
-    await remoto(r, { itens: [item('remoto')] });
+    await remoto(r, { observacaoExecucao: 'remoto' });
     expect(obsDaSessao(r)).toBe('obs0');
 
     el.value = 'local';
-    act(() => r.result.current.setSessao((s) => s.map((l) => ({ ...l, observacoesExecucao: 'local' }))));
+    act(() => r.result.current.setObsExec('local'));
     sair(el);
     await esperar(1000);
     await assentar();
 
-    expect(atendimentosApi.alterarItem).toHaveBeenCalledTimes(1);
-    expect(atendimentosApi.alterarItem).toHaveBeenCalledWith('c-1', 'i-1', { observacaoExecucao: 'local' });
+    expect(atendimentosApi.alterarObservacaoExecucao).toHaveBeenCalledTimes(1);
+    expect(atendimentosApi.alterarObservacaoExecucao).toHaveBeenCalledWith('c-1', 'local');
     expect(obsDaSessao(r)).toBe('local');
     // Resposta 2xx do PATCH já chegou (mock resolvido): só agora o toast.
     expect(r.avisar).toHaveBeenCalledWith('info', AVISO_SOBRESCREVEU);
@@ -152,50 +157,50 @@ describe('useAtendimentoServidor: campo em foco (F6b)', () => {
 
   it('(a) 2xx: o toast "sobrescreveu" só sai depois da resposta do PATCH (resposta segurada)', async () => {
     const r = await montar();
-    const el = criarCampo('item:i-1:obs', 'obs0');
+    const el = criarCampo('procedimento:obs', 'obs0');
     focar(el);
-    await remoto(r, { itens: [item('remoto')] });
+    await remoto(r, { observacaoExecucao: 'remoto' });
     let liberar;
-    vi.mocked(atendimentosApi.alterarItem).mockImplementation(() => new Promise((res) => {
+    vi.mocked(atendimentosApi.alterarObservacaoExecucao).mockImplementation(() => new Promise((res) => {
       liberar = res;
     }));
     el.value = 'local';
-    act(() => r.result.current.setSessao((s) => s.map((l) => ({ ...l, observacoesExecucao: 'local' }))));
+    act(() => r.result.current.setObsExec('local'));
     sair(el);
     await esperar(1000);
     await assentar();
-    expect(atendimentosApi.alterarItem).toHaveBeenCalledTimes(1);
+    expect(atendimentosApi.alterarObservacaoExecucao).toHaveBeenCalledTimes(1);
     expect(r.avisar).not.toHaveBeenCalled();
     await act(async () => {
-      liberar(dto({ itens: [item('local')] }));
+      liberar(dto({ observacaoExecucao: 'local' }));
     });
     await assentar();
     expect(r.avisar).toHaveBeenCalledWith('info', AVISO_SOBRESCREVEU);
   });
 
-  it.each([400, 422])('(a) item recusado (%i): toast de erro, zero "sobrescreveu", texto local preservado, sem reenvio', async (status) => {
+  it.each([400, 422])('(a) observacaoExecucao recusada (%i): toast de erro, zero "sobrescreveu", texto local preservado, sem reenvio', async (status) => {
     const r = await montar();
-    const el = criarCampo('item:i-1:obs', 'obs0');
+    const el = criarCampo('procedimento:obs', 'obs0');
     focar(el);
-    await remoto(r, { itens: [item('remoto')] });
-    vi.mocked(atendimentosApi.alterarItem).mockRejectedValue(Object.assign(new Error('Dados inválidos'), { status }));
+    await remoto(r, { observacaoExecucao: 'remoto' });
+    vi.mocked(atendimentosApi.alterarObservacaoExecucao).mockRejectedValue(Object.assign(new Error('Dados inválidos'), { status }));
     const aviso = vi.spyOn(console, 'warn').mockImplementation(() => {});
     el.value = 'local';
-    act(() => r.result.current.setSessao((s) => s.map((l) => ({ ...l, observacoesExecucao: 'local' }))));
+    act(() => r.result.current.setObsExec('local'));
     sair(el);
     await esperar(1000);
     await assentar();
-    expect(atendimentosApi.alterarItem).toHaveBeenCalledTimes(1);
+    expect(atendimentosApi.alterarObservacaoExecucao).toHaveBeenCalledTimes(1);
     expect(r.avisar).not.toHaveBeenCalledWith('info', AVISO_SOBRESCREVEU);
     expect(r.avisar.mock.calls.filter((c) => c[0] === 'error')).toHaveLength(1);
     expect(obsDaSessao(r)).toBe('local');
     // Uma rebusca (outra mudança no servidor) não apaga o texto local não salvo, e nada reenvia em loop.
-    await remoto(r, { itens: [item('remoto')], queixa: 'outra' });
+    await remoto(r, { observacaoExecucao: 'remoto', queixa: 'outra' });
     await esperar(1500);
     await assentar();
     aviso.mockRestore();
     expect(obsDaSessao(r)).toBe('local');
-    expect(atendimentosApi.alterarItem).toHaveBeenCalledTimes(1);
+    expect(atendimentosApi.alterarObservacaoExecucao).toHaveBeenCalledTimes(1);
     expect(r.avisar).not.toHaveBeenCalledWith('info', AVISO_SOBRESCREVEU);
   });
 
@@ -224,9 +229,9 @@ describe('useAtendimentoServidor: campo em foco (F6b)', () => {
 
   it('(a) sair sem mudança local: aplica o remoto, ZERO PATCH, e avisa', async () => {
     const r = await montar();
-    const el = criarCampo('item:i-1:obs', 'obs0');
+    const el = criarCampo('procedimento:obs', 'obs0');
     focar(el);
-    await remoto(r, { itens: [item('remoto')] });
+    await remoto(r, { observacaoExecucao: 'remoto' });
     expect(obsDaSessao(r)).toBe('obs0');
 
     sair(el);
@@ -234,20 +239,20 @@ describe('useAtendimentoServidor: campo em foco (F6b)', () => {
     await assentar();
 
     expect(obsDaSessao(r)).toBe('remoto');
-    expect(atendimentosApi.alterarItem).not.toHaveBeenCalled();
+    expect(atendimentosApi.alterarObservacaoExecucao).not.toHaveBeenCalled();
     expect(r.avisar).toHaveBeenCalledTimes(1);
     expect(r.avisar).toHaveBeenCalledWith('info', AVISO);
   });
 
   it('sem remoto em espera: sair não avisa nem envia', async () => {
     const r = await montar();
-    const el = criarCampo('item:i-1:obs', 'obs0');
+    const el = criarCampo('procedimento:obs', 'obs0');
     focar(el);
     await remoto(r, {});
     sair(el);
     await esperar(900);
     expect(r.avisar).not.toHaveBeenCalled();
-    expect(atendimentosApi.alterarItem).not.toHaveBeenCalled();
+    expect(atendimentosApi.alterarObservacaoExecucao).not.toHaveBeenCalled();
     expect(obsDaSessao(r)).toBe('obs0');
   });
 
@@ -287,8 +292,8 @@ describe('useAtendimentoServidor: campo em foco (F6b)', () => {
 
   it('(c) campo sem foco recebe o remoto normalmente', async () => {
     const r = await montar();
-    criarCampo('item:i-1:obs', 'obs0');
-    await remoto(r, { itens: [item('remoto')], queixa: 'q-remota' });
+    criarCampo('procedimento:obs', 'obs0');
+    await remoto(r, { observacaoExecucao: 'remoto', queixa: 'q-remota' });
     expect(obsDaSessao(r)).toBe('remoto');
     expect(r.result.current.valores.queixa).toBe('q-remota');
     expect(r.avisar).not.toHaveBeenCalled();
@@ -296,13 +301,13 @@ describe('useAtendimentoServidor: campo em foco (F6b)', () => {
 
   it('(d) trocar de campo limpa o anterior: o campo que perdeu o foco volta a receber o remoto', async () => {
     const r = await montar();
-    const obs = criarCampo('item:i-1:obs', 'obs0');
+    const obs = criarCampo('procedimento:obs', 'obs0');
     const queixa = criarCampo('avaliacao:queixa', 'q0');
     focar(obs);
     sair(obs);
     focar(queixa);
 
-    await remoto(r, { itens: [item('remoto')] });
+    await remoto(r, { observacaoExecucao: 'remoto' });
     expect(obsDaSessao(r)).toBe('remoto');
     expect(r.result.current.valores.queixa).toBe('q0');
     sair(queixa);

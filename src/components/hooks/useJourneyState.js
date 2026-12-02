@@ -1,10 +1,11 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
 import { corParaProcedimento } from '../../constants/mapeamentoPaletaCores.js';
 import { ehLinhaConsultaSemCatalogo } from '../consulta/consultaServidor.js';
+import { CONSULTA_PHOTO_MAX } from '../../constants/fotosConsulta.js';
 
 /** Formato antigo do horário de início no sessionStorage (com o CPF do paciente na chave): só para remover. */
 const PREFIXO_HORARIO_ANTIGO = 'procedis_start_time_';
-const EVALUATION_PHOTO_MAX = 30;
+const EVALUATION_PHOTO_MAX = CONSULTA_PHOTO_MAX;
 
 /** Remove as chaves antigas do horário de início (o CPF não fica no storage). */
 function removerHorariosAntigos() {
@@ -57,20 +58,9 @@ export function useJourneyState() {
   const [paths, setPaths] = useState(lista());
   const [isDrawing, setIsDrawing] = useState(!1);
   const [procedimentosSessao, setProcedimentosSessao] = useState(lista());
-  const [observacoesExecucao, setObsExecucao] = useState(texto());
-  const setObservacoesExecucao = useCallback((value) => {
-    const aplicar = (base) => (typeof value === 'function' ? value(base) : (value ?? ''));
-    setObsExecucao((prevTxt) => aplicar(prevTxt));
-    setProcedimentosSessao((linhas) => {
-      const atual = linhas[activeProcedureIndex];
-      if (!atual) return linhas;
-      const escrito = aplicar(atual.observacoesExecucao ?? '');
-      if (escrito === atual.observacoesExecucao) return linhas;
-      const copia = linhas.slice();
-      copia[activeProcedureIndex] = { ...atual, observacoesExecucao: escrito };
-      return copia;
-    });
-  }, [activeProcedureIndex /* sessao */]);
+  // Descrição detalhada do procedimento executado vive no nível da consulta (`tb_atendimento.observacao_execucao`),
+  // preservada mesmo ao trocar ou remover procedimentos da sessão.
+  const [observacoesExecucao, setObservacoesExecucao] = useState(texto());
   const [tipoAtendimento, setTipoAtendimento] = useState(texto('consulta'));
   const [procedimentoFeitoOrigemId, setProcedimentoFeitoOrigemId] = useState(nada());
   const [attendanceStartTimeState, setAttendanceStartTimeState] = useState(nada());

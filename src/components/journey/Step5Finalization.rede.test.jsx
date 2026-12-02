@@ -1146,7 +1146,7 @@ describe("Step5Finalization — rede: observações vindas dos procedimentos do 
   const obsTela = (container) =>
     container.querySelector(".whitespace-pre-wrap")?.textContent ?? null;
 
-  it("junta as observações dos itens do lote com linha em branco, ignorando as do prop", () => {
+  it("prioriza observacoesProcedimento sobre as observações dos itens do lote", () => {
     const { container } = render(
       <Step5Finalization
         {...base}
@@ -1154,7 +1154,7 @@ describe("Step5Finalization — rede: observações vindas dos procedimentos do 
         observacoesProcedimento="TOP"
       />,
     );
-    expect(obsTela(container)).toBe("x1\n\nx2");
+    expect(obsTela(container)).toBe("TOP");
   });
 
   it("três itens; item sem texto é pulado; espaços não são aparados", () => {

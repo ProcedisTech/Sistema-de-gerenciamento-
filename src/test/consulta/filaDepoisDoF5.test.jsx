@@ -46,6 +46,7 @@ vi.mock('../../contexts/AvisosProvider.jsx', async () => (await import('./canalA
 const USUARIO = 'usr-1';
 const DETALHE = new RegExp(`^/api/v1/atendimentos/${ATENDIMENTO_ID}$`);
 const PATCH_ITEM = new RegExp(`^/api/v1/atendimentos/${ATENDIMENTO_ID}/itens/i-1$`);
+const PATCH_OBS_EXEC = new RegExp(`^/api/v1/atendimentos/${ATENDIMENTO_ID}/observacao-execucao$`);
 const ABRIR = /^\/api\/v1\/atendimentos$/;
 const ITEM = { id: 'i-1', ordem: 0, agendaId: null, nomeLivre: 'Botox', catalogoProcedimentoSaudeId: null, observacaoExecucao: '' };
 const ENVIO_GUARDADO = [
@@ -63,6 +64,7 @@ function rotas(estado) {
     ['GET', /^\/api\/v1\/atendimentos\/minhas$/, () => [resumoDto(estado.dto)]],
     ['GET', DETALHE, () => estado.dto],
     ['PATCH', PATCH_ITEM, () => estado.respostaPatch?.() ?? { ...ITEM, observacaoExecucao: 'Aplicado 20U na glabela' }],
+    ['PATCH', PATCH_OBS_EXEC, ({ body }) => estado.respostaPatch?.() ?? { ...estado.dto, observacaoExecucao: body?.observacaoExecucao ?? null }],
   ];
 }
 
@@ -136,7 +138,7 @@ describe('fila da consulta em segundo plano (tela inteira)', () => {
     vi.setSystemTime(new Date(Date.now() + 1000));
     await new Promise((r) => setTimeout(r, 800));
     await assentarMuito(2);
-    expect(escritasDe(srv, 'PATCH', PATCH_ITEM).length).toBeGreaterThanOrEqual(1);
+    expect(escritasDe(srv, 'PATCH', PATCH_OBS_EXEC).length).toBeGreaterThanOrEqual(1);
     expect(sessionStorage.getItem(chaveDaFila(USUARIO))).not.toBeNull();
 
     // "Apenas Sair" (o envio falha de novo e continua guardado) e depois sai do sistema; o servidor volta logo depois.
@@ -153,7 +155,7 @@ describe('fila da consulta em segundo plano (tela inteira)', () => {
     expect(screen.getByPlaceholderText('E-mail ou nome cadastrado')).toBeTruthy();
     expect(sessionStorage.getItem(chaveDaFila(USUARIO))).not.toBeNull();
     estado.respostaPatch = null;
-    const patchesAntes = escritasDe(srv, 'PATCH', PATCH_ITEM).length;
+    const patchesAntes = escritasDe(srv, 'PATCH', PATCH_OBS_EXEC).length;
     const detalheAntes = leiturasDoDetalhe(srv).length;
     const abrirAntes = escritasDe(srv, 'POST', ABRIR).length;
 
@@ -163,7 +165,7 @@ describe('fila da consulta em segundo plano (tela inteira)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Entrar no Sistema' }));
     await assentarMuito(8);
 
-    const depois = escritasDe(srv, 'PATCH', PATCH_ITEM).slice(patchesAntes);
+    const depois = escritasDe(srv, 'PATCH', PATCH_OBS_EXEC).slice(patchesAntes);
     expect(depois).toHaveLength(1);
     expect(depois[0].status).toBe(200);
     expect(depois[0].body).toEqual({ observacaoExecucao: 'Aplicado 20U na glabela' });

@@ -1182,6 +1182,16 @@ export const atendimentosApi = {
    */
   alterarAvaliacaoTexto: (id, campos) =>
     request(atendimentoPath(id, '/avaliacao-texto'), { method: 'PATCH', body: JSON.stringify(campos) }),
+  /**
+   * Descrição detalhada da execução clínica da consulta (`tb_atendimento.observacao_execucao`).
+   * @param {string} id
+   * @param {string | null} observacaoExecucao
+   */
+  alterarObservacaoExecucao: (id, observacaoExecucao) =>
+    request(atendimentoPath(id, '/observacao-execucao'), {
+      method: 'PATCH',
+      body: JSON.stringify({ observacaoExecucao }),
+    }),
   substituirPeloPlano: (id, data) =>
     request(atendimentoPath(id, '/itens/plano'), { method: 'PUT', body: JSON.stringify(data) }),
   /**

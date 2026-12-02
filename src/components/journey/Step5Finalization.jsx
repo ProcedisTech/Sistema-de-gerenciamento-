@@ -147,10 +147,12 @@ export function Step5Finalization({
   const orientacoesOk = (itensSemOrientacaoMarcada || []).length === 0;
   const lote = useMemo(() => (Array.isArray(procedimentosLote) ? procedimentosLote : []), [procedimentosLote]);
 
-  // Observações do atendimento: as de cada procedimento do lote (separadas por linha em branco) ou, sem elas, a do prop.
+  // Observações do atendimento: observação única da consulta (`observacoesProcedimento`) ou, sem ela, as do lote.
   const allObservacoes = useMemo(function juntarObservacoes() {
+    const obsAtendimento = String(observacoesProcedimento || '').trim();
+    if (obsAtendimento) return obsAtendimento;
     const doLote = lote.map((p) => p?.observacoesExecucao).filter(Boolean);
-    return doLote.length > 0 ? doLote.join('\n\n') : observacoesProcedimento;
+    return doLote.length > 0 ? doLote.join('\n\n') : '';
   }, [lote, observacoesProcedimento]);
   // Fotos do resumo: as do procedimento ou, sem elas, as guardadas em cada item do lote.
   const fotosDoResumo = useMemo(() => {

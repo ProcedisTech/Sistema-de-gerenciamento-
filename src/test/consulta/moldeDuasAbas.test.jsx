@@ -57,7 +57,7 @@ async function assentar() {
  * O `aparelho` falso faz o que o estado real faria: a sessão nova vira a prop `procedimentosSessao` da aba
  * (sem isso o espelho da aba enfileiraria um PATCH devolvendo o valor velho).
  */
-function montarAba(nome, procedimentosSessao) {
+function montarAba(nome, procedimentosSessao, observacoesExecucao = 'aplicado 20U') {
   const base = {
     habilitado: true,
     orgId: ORG_ID,
@@ -65,6 +65,7 @@ function montarAba(nome, procedimentosSessao) {
     emConsulta: true,
     pacienteId: IDS.PACIENTE,
     procedimentosSessao,
+    observacoesExecucao,
     aparelho: null,
     storage: storageFalso(),
     idDaAba: () => `aba-${nome}`,
@@ -75,6 +76,10 @@ function montarAba(nome, procedimentosSessao) {
     // Como um setState do React: a prop nova chega depois que o `hidratar` termina (base dos itens já atualizada).
     setProcedimentosSessao: vi.fn((sessao) => {
       base.procedimentosSessao = sessao;
+      queueMicrotask(() => aba.rerender({ ...base }));
+    }),
+    setObservacoesExecucao: vi.fn((obs) => {
+      base.observacoesExecucao = obs;
       queueMicrotask(() => aba.rerender({ ...base }));
     }),
   };
@@ -90,7 +95,7 @@ describe('molde de duas abas', () => {
 
   beforeEach(() => {
     sessionStorage.clear();
-    estado = { dto: consultaDto({ itens: [ITEM] }) };
+    estado = { dto: consultaDto({ observacaoExecucao: 'aplicado 20U', itens: [ITEM] }) };
     srv = criarServidorEncerrarFalso({ permissoes: Object.values(PERMISSOES), estado });
     vi.stubGlobal('fetch', srv.fetchFalso);
     setOrgId(ORG_ID);
@@ -100,10 +105,10 @@ describe('molde de duas abas', () => {
     setOrgId(null);
   });
 
-  it('a aba A grava um item; o aviso faz a aba B reler e ver o valor em até 3 s', async () => {
-    const sessaoInicial = () => [{ nomeProcedimento: 'Botox', observacoesExecucao: ITEM.observacaoExecucao }];
-    const abaA = montarAba('A', sessaoInicial());
-    const abaB = montarAba('B', sessaoInicial());
+  it('a aba A grava a descrição; o aviso faz a aba B reler e ver o valor em até 3 s', async () => {
+    const sessaoInicial = () => [{ nomeProcedimento: 'Botox' }];
+    const abaA = montarAba('A', sessaoInicial(), 'aplicado 20U');
+    const abaB = montarAba('B', sessaoInicial(), 'aplicado 20U');
     await assentar();
     act(() => {
       abaA.result.current.adotar(estado.dto);
@@ -113,28 +118,26 @@ describe('molde de duas abas', () => {
     expect(abaA.result.current.atual?.id).toBe(ATENDIMENTO_ID);
     expect(abaB.result.current.atual?.id).toBe(ATENDIMENTO_ID);
 
-    // A pessoa digita na aba A: o espelho enfileira o PATCH do item (debounce de 700 ms).
-    abaA.base.procedimentosSessao = [{ nomeProcedimento: 'Botox', observacoesExecucao: 'aplicado 30U' }];
+    // A pessoa digita na aba A: o espelho enfileira o PATCH de observacao-execucao (debounce de 700 ms).
+    abaA.base.observacoesExecucao = 'aplicado 30U';
     abaA.rerender({ ...abaA.base });
     await waitFor(() => {
-      const patches = srv.escritasConsulta.filter((e) => e.method === 'PATCH' && e.path.endsWith(`/itens/${ITEM.id}`));
+      const patches = srv.escritasConsulta.filter((e) => e.method === 'PATCH' && e.path.endsWith('/observacao-execucao'));
       expect(patches).toHaveLength(1);
       expect(patches[0].body).toEqual({ observacaoExecucao: 'aplicado 30U' });
     }, { timeout: 3000 });
     // "A outra aba gravou": o estado compartilhado do servidor já tem o valor novo.
-    expect(estado.dto.itens[0].observacaoExecucao).toBe('aplicado 30U');
-    // A aba B ainda não viu nada: a única escrita na sessão dela foi a da hidratação (a linha ganhou o `itemId`, F5b).
-    const antesDoAviso = abaB.aparelho.setProcedimentosSessao.mock.calls.length;
-    expect(abaB.base.procedimentosSessao[0]).toMatchObject({ itemId: ITEM.id, observacoesExecucao: ITEM.observacaoExecucao });
+    expect(estado.dto.observacaoExecucao).toBe('aplicado 30U');
+    const antesDoAviso = abaB.aparelho.setObservacoesExecucao.mock.calls.length;
+    expect(abaB.base.observacoesExecucao).toBe('aplicado 20U');
 
     // O servidor real mandaria o aviso pelo SSE; aqui o teste emite pelo canal falso.
     avisos.emitirAviso('ATENDIMENTO.SESSAO_ALTERADA', ATENDIMENTO_ID, { atendimentoId: ATENDIMENTO_ID });
 
     await waitFor(() => {
-      const chamadas = abaB.aparelho.setProcedimentosSessao.mock.calls;
+      const chamadas = abaB.aparelho.setObservacoesExecucao.mock.calls;
       expect(chamadas.length).toBeGreaterThan(antesDoAviso);
-      const [sessao] = chamadas[chamadas.length - 1];
-      expect(sessao[0].observacoesExecucao).toBe('aplicado 30U');
+      expect(chamadas[chamadas.length - 1][0]).toBe('aplicado 30U');
     }, { timeout: 3000 });
 
     // A aba B releu pelo GET do detalhe e não devolveu o valor velho ao servidor; cada aba tem o seu storage
@@ -142,7 +145,7 @@ describe('molde de duas abas', () => {
     expect(srv.leituras.filter((l) => l.path === `/api/v1/atendimentos/${ATENDIMENTO_ID}`).length).toBeGreaterThanOrEqual(1);
     await assentar();
     expect(srv.escritasConsulta.filter((e) => e.method === 'PATCH')).toHaveLength(1);
-    expect(estado.dto.itens[0].observacaoExecucao).toBe('aplicado 30U');
+    expect(estado.dto.observacaoExecucao).toBe('aplicado 30U');
     expect(abaB.base.storage.length).toBe(0);
     expect(abaA.base.storage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);

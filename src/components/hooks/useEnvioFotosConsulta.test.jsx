@@ -119,6 +119,7 @@ describe('useEnvioFotosConsulta (C3, B5, P5)', () => {
     ['mapa', '[mapa]'],
     ['outro', '[outro]'],
     ['pos_imediato', '[pos_imediato]'],
+    ['produto_etiqueta', '[produto_etiqueta]'],
     [undefined, '[depois]'],
   ])('P2: a foto do procedimento com categoria %s sobe só com o prefixo %s', async (categoria, legenda) => {
     pacientesGaleriaApi.upload.mockResolvedValue({ id: 'f-l2' });
@@ -528,21 +529,27 @@ describe('categoriaDaFotoDoServidor (inverso da P2)', () => {
     ['POS_IMEDIATO', '[depois]', 'depois'],
     ['POS_IMEDIATO', '[depois] Toxina botulínica', 'depois'],
     ['POS_IMEDIATO', '[pos_imediato]', 'pos_imediato'],
+    ['POS_IMEDIATO', '[produto_etiqueta]', 'produto_etiqueta'],
     ['POS_IMEDIATO', '[outro]', 'outro'],
     ['POS_IMEDIATO', '[outro] Foto do procedimento', 'outro'],
+    ['PRODUTO_ETIQUETA', '[produto_etiqueta]', 'produto_etiqueta'],
+    ['PRODUTO_ETIQUETA', '[produto_etiqueta] Dysport', 'produto_etiqueta'],
+    ['PRODUTO_ETIQUETA', '[outro]', 'outro'],
+    ['PRODUTO_ETIQUETA', null, 'produto_etiqueta'],
+    ['PRODUTO_ETIQUETA', '', 'produto_etiqueta'],
     ['POS_IMEDIATO', '[antes]', 'pos_imediato'],
     ['POS_IMEDIATO', '[antes] Toxina botulínica', 'pos_imediato'],
     ['pos_imediato', '[DEPOIS]', 'depois'],
-    ['POS_IMEDIATO', null, 'depois'],
-    ['POS_IMEDIATO', '', 'depois'],
-    ['POS_IMEDIATO', 'Sem prefixo', 'depois'],
-    ['POS_IMEDIATO', '[avaliacao]', 'depois'],
+    ['POS_IMEDIATO', null, 'pos_imediato'],
+    ['POS_IMEDIATO', '', 'pos_imediato'],
+    ['POS_IMEDIATO', 'Sem prefixo', 'pos_imediato'],
+    ['POS_IMEDIATO', '[avaliacao]', 'pos_imediato'],
     [null, null, 'depois'],
   ])('tipo %s com legenda %s volta como %s', (tipo, legenda, categoria) => {
     expect(categoriaDaFotoDoServidor(tipo, legenda)).toBe(categoria);
   });
 
-  it.each(['antes', 'depois', 'pos_imediato', 'outro', 'mapa', undefined])(
+  it.each(['antes', 'depois', 'pos_imediato', 'produto_etiqueta', 'outro', 'mapa', undefined])(
     'ida e volta: a categoria %s sai pelo envio da P2 e volta igual (também com o nome que o encerrar põe)',
     (categoria) => {
       const meta = categoria ? { categoria } : {};
@@ -750,5 +757,133 @@ describe('useEnvioFotosConsulta: cada aba recebe as fotos do seu item (Y11)', ()
 
     expect(result.current.procedimento.map((f) => f.meta.fotoId)).toEqual(['f-b1', 'f-b2']);
     expect(result.current.sessao[0].fotosSnapshot.map((f) => f.meta.fotoId)).toEqual(['f-a1', 'f-a2', 'f-x']);
+  });
+});
+
+describe('concorrência e cancelamento na fila de upload', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('limita uploads simultâneos a no máximo 3 mesmo com 6 fotos em lote', async () => {
+    const pendentes = [];
+    let ativos = 0;
+    let pico = 0;
+    pacientesGaleriaApi.upload.mockImplementation(() => {
+      ativos += 1;
+      pico = Math.max(pico, ativos);
+      const d = adiado();
+      pendentes.push((id) => {
+        ativos -= 1;
+        d.resolver({ id });
+      });
+      return d.promessa;
+    });
+
+    const { result, avisarErro } = montar();
+    const fotos = Array.from({ length: 6 }, (_, i) => foto(`lote-${i}`));
+
+    act(() => result.current.setAvaliacao(fotos));
+    await assentar();
+
+    expect(pico).toBe(3);
+    expect(pacientesGaleriaApi.upload).toHaveBeenCalledTimes(3);
+
+    let seq = 0;
+    while (pendentes.length > 0) {
+      seq += 1;
+      await act(async () => {
+        pendentes.shift()(`f-${seq}`);
+        await Promise.resolve();
+      });
+      await assentar(4);
+    }
+
+    expect(pacientesGaleriaApi.upload).toHaveBeenCalledTimes(6);
+    expect(avisarErro).not.toHaveBeenCalled();
+  });
+
+  it('foto removida enquanto aguarda na fila não converte nem dispara upload e zera o lote sem falso erro', async () => {
+    const { convertToWebP } = await import('../../utils/imageUtils.js');
+    const pendentes = [];
+    pacientesGaleriaApi.upload.mockImplementation(() => {
+      const d = adiado();
+      pendentes.push((id) => d.resolver({ id }));
+      return d.promessa;
+    });
+
+    const { result, avisarErro } = montar();
+    const fotos = Array.from({ length: 5 }, (_, i) => foto(`fila-${i}`));
+
+    act(() => result.current.setAvaliacao(fotos));
+    await assentar();
+
+    expect(pacientesGaleriaApi.upload).toHaveBeenCalledTimes(3);
+    const foto5 = fotos[4];
+
+    act(() => {
+      result.current.envio.fotoRemovida(foto5);
+      result.current.setAvaliacao((prev) => prev.filter((f) => f !== foto5));
+    });
+
+    let seq = 0;
+    while (pendentes.length > 0) {
+      seq += 1;
+      await act(async () => {
+        pendentes.shift()(`srv-${seq}`);
+        await Promise.resolve();
+      });
+      await assentar(4);
+    }
+
+    const pendentesRestantes = await result.current.envio.aguardarPendentes();
+    expect(pendentesRestantes).toBe(0);
+    expect(pacientesGaleriaApi.upload).toHaveBeenCalledTimes(4);
+    expect(convertToWebP).toHaveBeenCalledTimes(4);
+    expect(avisarErro).not.toHaveBeenCalled();
+  });
+
+  it('anotar foto durante upload com 3 slots ocupados não causa deadlock', async () => {
+    const liberadores = [];
+    pacientesGaleriaApi.upload.mockImplementation(() => {
+      const d = adiado();
+      liberadores.push(d.resolver);
+      return d.promessa;
+    });
+    atendimentosApi.anotarFoto.mockResolvedValue({ arquivoAtualizadoEm: '2026-11-26T12:00:00Z' });
+
+    const { result, avisarErro } = montar();
+    const fotos = Array.from({ length: 4 }, (_, i) => foto(`dl-${i}`));
+    const blobAnotado = new Blob(['anotado-0']);
+
+    act(() => result.current.setAvaliacao(fotos));
+    await assentar();
+    expect(pacientesGaleriaApi.upload).toHaveBeenCalledTimes(3);
+
+    await act(async () => {
+      await result.current.envio.fotoAnotada(fotos[0], blobAnotado, 'avaliacao');
+    });
+
+    // Libera a 1ª foto: anotarNoServidor executa após liberar o slot e o 4º upload prossegue
+    await act(async () => {
+      liberadores.shift()({ id: 'f-dl-0' });
+      await Promise.resolve();
+    });
+    await assentar(6);
+
+    expect(atendimentosApi.anotarFoto).toHaveBeenCalledWith('c-1', 'f-dl-0', blobAnotado);
+
+    let seq = 0;
+    while (liberadores.length > 0) {
+      seq += 1;
+      await act(async () => {
+        liberadores.shift()({ id: `f-rest-${seq}` });
+        await Promise.resolve();
+      });
+      await assentar(4);
+    }
+
+    expect(pacientesGaleriaApi.upload).toHaveBeenCalledTimes(4);
+    expect(avisarErro).not.toHaveBeenCalled();
   });
 });

@@ -39,9 +39,14 @@ import {
 import { ProcedimentoSearchInput } from "../agenda/ProcedimentoSearchInput.jsx";
 import { ConfirmarExclusaoProcedimentoModal } from "./mapeamento/ConfirmarExclusaoProcedimentoModal.jsx";
 import {
+  CHAVE_OBSERVACAO_EXECUCAO,
   ehLinhaConsultaSemCatalogo,
   ehRotuloDeTela,
 } from "../consulta/consultaServidor.js";
+import {
+  CONSULTA_PHOTO_MAX,
+  formatarContadorFotosConsulta,
+} from "../../constants/fotosConsulta.js";
 import { useProcedimentosOptions } from "../../hooks/useProcedimentosOptions";
 import { resolveApiUrl } from "../../config/apiEnv";
 import { useToast } from "../../contexts/useToast.js";
@@ -79,6 +84,13 @@ import { DialogoTermoSalvo } from "./DialogoTermoSalvo.jsx";
 import { DialogoConfirmarRecusa } from "./DialogoConfirmarRecusa.jsx";
 
 const DEFAULT_TERMO_TITULO = "TERMO DE CONSENTIMENTO";
+
+function classificarFaixaStep4(cat) {
+  if (cat === GALERIA_CATEGORIA.ANTES) return "antes";
+  if (cat === GALERIA_CATEGORIA.POS_IMEDIATO || cat === GALERIA_CATEGORIA.DEPOIS) return "pos_imediato";
+  if (cat === GALERIA_CATEGORIA.MAPA) return "mapa";
+  return "produto_etiqueta";
+}
 
 /**
  * `enviarAssinaturaPelaFila` devolve o envelope { ok, assinatura, naFila, status, erro, naoEntrou }.
@@ -2068,7 +2080,7 @@ export function Step4Procedimento({
   observacoesExecucao = "",
   setObservacoesExecucao = () => {},
   procedureCapturedPhotos = [],
-  procedurePhotoMax = 30,
+  procedurePhotoMax = CONSULTA_PHOTO_MAX,
   onProcedureUploadFiles,
   onProcedureRemovePhoto,
   step4Errors = {},
@@ -2101,6 +2113,7 @@ export function Step4Procedimento({
   onPrepareMapaCapture = () => {},
   onEnsureProcedimento = () => Promise.resolve(null),
   onAutoSaveProcedimento = null,
+  onObservacaoExecucaoBlur = null,
   onProcedureOpenCamera,
   onClearMapaCaptureIntent,
   /** Id do item da consulta (servidor); só com ele a observação ganha `data-campo-consulta`. */
@@ -2576,7 +2589,6 @@ export function Step4Procedimento({
                   agendaId: slotBase.agendaId ?? null,
                   isAgendaRetorno: Boolean(slotBase.isAgendaRetorno),
                   legado: false,
-                  observacoesExecucao: slotBase.observacoesExecucao ?? "",
                   orient: null,
                   catalogoProcedimentoSaudeId: null,
                   nomeProcedimentoCatalogoId: null,
@@ -2942,11 +2954,23 @@ export function Step4Procedimento({
   const intendedCategoryRef = React.useRef(null);
 
   React.useEffect(() => {
+    setFotoCategoria(GALERIA_CATEGORIA.ANTES);
+    intendedCategoryRef.current = null;
+    setLaneMenuOpen(false);
+  }, [itemId, _activeProcedimentoIndex]);
+
+  React.useEffect(() => {
+    if (execucaoBloqueadaPorTermos || termosValidando) {
+      setLaneMenuOpen(false);
+    }
+  }, [execucaoBloqueadaPorTermos, termosValidando]);
+
+  React.useEffect(() => {
     onProcedureFotoCategoriaSync(fotoCategoria);
   }, [fotoCategoria, onProcedureFotoCategoriaSync]);
 
   const handleActionSheetOption = (option) => {
-    if (execucaoBloqueadaPorTermos) return;
+    if (execucaoBloqueadaPorTermos || termosValidando) return;
     const cat = intendedCategoryRef.current;
     if (!cat) return;
 
@@ -2975,17 +2999,9 @@ export function Step4Procedimento({
   React.useEffect(() => {
     // F5: mesma chave do PhotoCarouselLane (calculada por faixa de categoria, com o índice original).
     const todas = procedureCapturedPhotos || [];
-    const faixas = { antes: [], depois: [], mapa: [], outros: [] };
+    const faixas = { antes: [], pos_imediato: [], mapa: [], produto_etiqueta: [] };
     todas.forEach((photo, originalIndex) => {
-      const cat = photo.meta?.categoria;
-      const faixa =
-        cat === GALERIA_CATEGORIA.ANTES
-          ? "antes"
-          : cat === GALERIA_CATEGORIA.DEPOIS
-            ? "depois"
-            : cat === GALERIA_CATEGORIA.MAPA
-              ? "mapa"
-              : "outros";
+      const faixa = classificarFaixaStep4(photo.meta?.categoria);
       faixas[faixa].push({ photo, originalIndex });
     });
     const urls = new Set();
@@ -3012,22 +3028,16 @@ export function Step4Procedimento({
   const photos = procedureCapturedPhotos || [];
 
   const groupedPhotos = React.useMemo(() => {
-    const groups = { antes: [], depois: [], mapa: [], outros: [] };
+    const groups = { antes: [], pos_imediato: [], mapa: [], produto_etiqueta: [] };
     photos.forEach((photo, originalIndex) => {
-      const cat = photo.meta?.categoria;
-      if (cat === GALERIA_CATEGORIA.ANTES)
-        groups.antes.push({ photo, originalIndex });
-      else if (cat === GALERIA_CATEGORIA.DEPOIS)
-        groups.depois.push({ photo, originalIndex });
-      else if (cat === GALERIA_CATEGORIA.MAPA)
-        groups.mapa.push({ photo, originalIndex });
-      else groups.outros.push({ photo, originalIndex });
+      const faixa = classificarFaixaStep4(photo.meta?.categoria);
+      groups[faixa].push({ photo, originalIndex });
     });
     return groups;
   }, [photos]);
 
   const handleImageUpload = (event) => {
-    if (execucaoBloqueadaPorTermos) {
+    if (execucaoBloqueadaPorTermos || termosValidando) {
       event.target.value = "";
       return;
     }
@@ -3041,7 +3051,7 @@ export function Step4Procedimento({
   };
 
   const handleLaneUploadClick = (files, category, isFocusOnly = false) => {
-    if (execucaoBloqueadaPorTermos) return;
+    if (execucaoBloqueadaPorTermos || termosValidando) return;
     setFotoCategoria(category);
     onProcedureFotoCategoriaSync(category);
     intendedCategoryRef.current = category;
@@ -3223,9 +3233,13 @@ export function Step4Procedimento({
             )}
             <textarea
               value={observacoesExecucao}
-              data-campo-consulta={itemId ? `item:${itemId}:obs` : undefined}
+              data-campo-consulta={CHAVE_OBSERVACAO_EXECUCAO}
               onChange={(e) => setObservacoesExecucao(e.target.value)}
               onBlur={async () => {
+                if (typeof onObservacaoExecucaoBlur === "function") {
+                  onObservacaoExecucaoBlur();
+                  return;
+                }
                 if (
                   !observacoesExecucao?.trim() ||
                   typeof onAutoSaveProcedimento !== "function"
@@ -3487,9 +3501,20 @@ export function Step4Procedimento({
       <div className="mb-4 flex items-center justify-between gap-2 border-b border-[#e2e8f0] pb-2">
         <h4 className="text-[15px] font-bold text-[#0f172a]">Fotos e Mapa</h4>
         <div className="flex flex-col items-end gap-1">
-          <span className="text-[12px] font-semibold text-[#64748b]">
-            {photos.length}/{procedurePhotoMax}
-          </span>
+          {(() => {
+            const contadorFotos = formatarContadorFotosConsulta(photos.length, procedurePhotoMax);
+            return (
+              <span
+                className={
+                  contadorFotos.pertoDoLimite
+                    ? "text-[12px] font-bold text-amber-600"
+                    : "text-[12px] font-semibold text-[#64748b]"
+                }
+              >
+                {contadorFotos.texto}
+              </span>
+            );
+          })()}
           <span className="text-[10px] text-[#94a3b8] italic">
             Câmera flutuante adicionará em:{" "}
             <strong className="font-semibold text-[#0f172a]">
@@ -3525,24 +3550,6 @@ export function Step4Procedimento({
         emptyHint={`Nenhuma foto '${GALERIA_CATEGORIA_LABELS.antes}' adicionada.`}
       />
 
-      <PhotoCarouselLane
-        title={GALERIA_CATEGORIA_LABELS.depois}
-        category={GALERIA_CATEGORIA.DEPOIS}
-        items={groupedPhotos.depois}
-        legendas={legendas}
-        setLegendas={setLegendas}
-        onUpload={handleLaneUploadClick}
-        onRemove={onProcedureRemovePhoto}
-        onAnnotate={
-          execucaoBloqueadaPorTermos || termosValidando || acaoProcedimentoBusy
-            ? undefined
-            : onProcedureAnnotatePhoto
-        }
-        urlArquivoReserva={urlArquivoReserva}
-        showUpload={!execucaoBloqueadaPorTermos && !termosValidando}
-        emptyHint={`Nenhuma foto '${GALERIA_CATEGORIA_LABELS.depois}' adicionada.`}
-      />
-
       {groupedPhotos.mapa.length > 0 && (
         <PhotoCarouselLane
           title="Mapa de Aplicação (Legado)"
@@ -3561,28 +3568,6 @@ export function Step4Procedimento({
           urlArquivoReserva={urlArquivoReserva}
           showUpload={false}
           emptyHint="Sem fotos mapa (Legado)"
-        />
-      )}
-
-      {groupedPhotos.outros.length > 0 && (
-        <PhotoCarouselLane
-          title="Outras Fotos (Durante / Produtos)"
-          category={GALERIA_CATEGORIA.OUTRO}
-          items={groupedPhotos.outros}
-          legendas={legendas}
-          setLegendas={setLegendas}
-          onUpload={handleLaneUploadClick}
-          onRemove={onProcedureRemovePhoto}
-          onAnnotate={
-            execucaoBloqueadaPorTermos ||
-            termosValidando ||
-            acaoProcedimentoBusy
-              ? undefined
-              : onProcedureAnnotatePhoto
-          }
-          urlArquivoReserva={urlArquivoReserva}
-          showUpload={!execucaoBloqueadaPorTermos && !termosValidando}
-          emptyHint="Nenhuma foto diversa adicionada."
         />
       )}
 
@@ -3630,21 +3615,43 @@ export function Step4Procedimento({
         </div>
       ) : null}
 
-      {groupedPhotos.outros.length === 0 && (
-        <div className="mt-4 flex justify-end">
-          <button
-            type="button"
-            disabled={execucaoBloqueadaPorTermos || termosValidando}
-            onClick={() =>
-              handleLaneUploadClick(null, GALERIA_CATEGORIA.OUTRO, false)
-            }
-            className="flex items-center gap-2 rounded-lg px-4 py-2 text-[12px] font-semibold text-[#64748b] hover:bg-[#f1f5f9] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Camera className="h-4 w-4" />+ Adicionar Outras Fotos
-            (Durante/Produtos)
-          </button>
-        </div>
-      )}
+      <div className="mt-6">
+        <PhotoCarouselLane
+          title={GALERIA_CATEGORIA_LABELS.pos_imediato}
+          category={GALERIA_CATEGORIA.POS_IMEDIATO}
+          items={groupedPhotos.pos_imediato}
+          legendas={legendas}
+          setLegendas={setLegendas}
+          onUpload={handleLaneUploadClick}
+          onRemove={onProcedureRemovePhoto}
+          onAnnotate={
+            execucaoBloqueadaPorTermos || termosValidando || acaoProcedimentoBusy
+              ? undefined
+              : onProcedureAnnotatePhoto
+          }
+          urlArquivoReserva={urlArquivoReserva}
+          showUpload={!execucaoBloqueadaPorTermos && !termosValidando}
+          emptyHint={`Nenhuma foto '${GALERIA_CATEGORIA_LABELS.pos_imediato}' adicionada.`}
+        />
+
+        <PhotoCarouselLane
+          title={GALERIA_CATEGORIA_LABELS.produto_etiqueta}
+          category={GALERIA_CATEGORIA.PRODUTO_ETIQUETA}
+          items={groupedPhotos.produto_etiqueta}
+          legendas={legendas}
+          setLegendas={setLegendas}
+          onUpload={handleLaneUploadClick}
+          onRemove={onProcedureRemovePhoto}
+          onAnnotate={
+            execucaoBloqueadaPorTermos || termosValidando || acaoProcedimentoBusy
+              ? undefined
+              : onProcedureAnnotatePhoto
+          }
+          urlArquivoReserva={urlArquivoReserva}
+          showUpload={!execucaoBloqueadaPorTermos && !termosValidando}
+          emptyHint={`Nenhuma foto '${GALERIA_CATEGORIA_LABELS.produto_etiqueta}' adicionada.`}
+        />
+      </div>
 
       {referenceLightboxData && (
         <PlanoFotoLightbox

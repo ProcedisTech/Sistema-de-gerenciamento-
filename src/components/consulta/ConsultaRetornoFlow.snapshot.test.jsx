@@ -29,7 +29,7 @@ function ComMapaRetorno(props) {
       mapaRetornoState={mapaRetornoState}
       setHouveRetoque={noop}
       evaluationCapturedPhotos={fotosAvaliacaoFixas}
-      evaluationPhotoMax={30}
+      evaluationPhotoMax={100}
       onEvaluationUploadFiles={noop}
       onEvaluationRemovePhoto={noop}
       procedureCapturedPhotos={[]}

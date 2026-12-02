@@ -185,10 +185,10 @@ describe("rede 9T-29 - check-in", () => {
     );
     const ruim = montar({ ...valores, step1Errors: erros });
     expect({ domLimpo, depois, chamadas, domErros: ruim.dom() }).toEqual({
-      domLimpo: "43919a12c3",
-      depois: "d0392f19be",
+      domLimpo: "af1e7770b4",
+      depois: "2edbf6a8b7",
       chamadas: "f1968e2b68",
-      domErros: "127f4518ab",
+      domErros: "8403ab55eb",
     });
   });
 });

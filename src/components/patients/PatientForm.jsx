@@ -12,6 +12,7 @@ import {
   birthDateValidationUserMessage,
   maskCPF,
   maskRG,
+  validateRgField,
   validateBirthDateDigits8,
 } from "../utils/formatters";
 import {
@@ -150,6 +151,7 @@ function Entrada({
   desligado,
   limite,
   dica,
+  ariaInvalid,
   aoMudar,
 }) {
   return (
@@ -159,6 +161,7 @@ function Entrada({
       maxLength={Number(limite)}
       value={valor ?? ""}
       disabled={desligado}
+      aria-invalid={ariaInvalid}
       onChange={(e) => aoMudar(e.target.value)}
       className={aparencia}
     />
@@ -280,6 +283,7 @@ export function PatientForm({
   fotoPerfilPreview,
   errors = {},
   cpfErrorText = "",
+  rgErrorText = "",
   erroBanner = "",
   onNomeChange,
   onDataNascimentoDisplayChange,
@@ -322,6 +326,7 @@ export function PatientForm({
   const modalLargo = variant === "modal";
   const cpfTravado = mode === "edit";
   const desligado = !!readOnly;
+  const rgInlineError = rgErrorText || (errors.rg ? validateRgField(rg).message : "");
 
   const { hojeIso } = useAgoraDaClinica();
 
@@ -755,13 +760,22 @@ export function PatientForm({
 
         <Campo modal={modal} cor="text-[#3b82f6]" rotulo="RG">
           <Entrada
-            aparencia={campo("azul")}
+            aparencia={campo("azul", { erro: Boolean(errors.rg || rgInlineError) })}
             valor={rg}
             desligado={desligado}
             limite={PACIENTE_FIELD_MAX.rgFormatado}
-            dica="00.000.000-0"
-            aoMudar={(v) => onRgChange(maskRG(v))}
+            dica="Ex.: 3.456.789 ou 12.345.678-X"
+            ariaInvalid={Boolean(errors.rg || rgInlineError)}
+            aoMudar={(v) => {
+              onRgChange(maskRG(v));
+              clearError?.("rg");
+            }}
           />
+          {rgInlineError ? (
+            <p className="font-bold text-red-600 text-[12px]" role="alert">
+              {rgInlineError}
+            </p>
+          ) : null}
         </Campo>
       </Secao>
 

@@ -56,7 +56,8 @@ function dtoCon(extras = {}) {
     modulo: 'hub',
     tipoProcedimentoCodigo: 'CONSULTA',
     iniciadoEm: '2026-10-06T12:30:00Z',
-    itens: [itemDto()],
+    observacaoExecucao: 'obs0',
+    itens: [itemDto({ obs: '' })],
     fotos: [],
     consultaAnteriorFechada: null,
     fechadaPor: null,
@@ -68,15 +69,16 @@ function dtoCon(extras = {}) {
   };
 }
 
-/** O que cada campo de item sabe fazer: chave do foco, mudança local, DTO remoto, leitura local e do servidor. */
+/** O que cada campo sabe fazer: chave do foco, mudança local, DTO remoto, leitura local e do servidor. */
 const CAMPOS = {
   obs: {
-    chave: 'item:i-1:obs',
+    chave: 'procedimento:obs',
     inicial: 'obs0',
-    dtoRemoto: (v) => itemDto({ obs: v }),
-    local: (linha, v) => ({ ...linha, observacoesExecucao: v }),
-    lerLocal: (linha) => linha.observacoesExecucao,
-    lerServidor: (item) => item.observacaoExecucao,
+    ehConsulta: true,
+    dtoRemoto: (v) => ({ observacaoExecucao: v }),
+    local: null,
+    lerLocal: (cur) => cur.obsExec,
+    lerServidor: (dto) => dto.observacaoExecucao,
     lerCorpo: (body) => body.observacaoExecucao,
   },
   orient: {
@@ -84,8 +86,8 @@ const CAMPOS = {
     inicial: 'o0',
     dtoRemoto: (v) => itemDto({ orient: v }),
     local: (linha, v) => ({ ...linha, orient: orientDe(v) }),
-    lerLocal: (linha) => linha.orient?.[0]?.descricao,
-    lerServidor: (item) => item.orientacoes?.[0]?.descricao,
+    lerLocal: (cur) => cur.sessao[0]?.orient?.[0]?.descricao,
+    lerServidor: (dto) => dto.itens[0]?.orientacoes?.[0]?.descricao,
     lerCorpo: (body) => body.orientacoes?.[0]?.descricao,
   },
   proc: {
@@ -100,8 +102,8 @@ const CAMPOS = {
       catalogoProcedimentoSaudeId: `cat-${v}`,
       nomeSoDeTela: false,
     }),
-    lerLocal: (linha) => linha.nomeProcedimento,
-    lerServidor: (item) => String(item.catalogoProcedimentoSaudeId).replace(/^cat-/, ''),
+    lerLocal: (cur) => cur.sessao[0]?.nomeProcedimento,
+    lerServidor: (dto) => String(dto.itens[0]?.catalogoProcedimentoSaudeId).replace(/^cat-/, ''),
     lerCorpo: (body) => String(body.catalogoProcedimentoSaudeId).replace(/^cat-/, ''),
   },
 };
@@ -115,26 +117,29 @@ const esperar = (ms) => act(async () => {
 
 function useTela({ avisar, ...props }) {
   const [sessao, setSessao] = useState([]);
+  const [obsExec, setObsExec] = useState('obs0');
   const [valores, setValores] = useState(VAZIOS);
   const servidor = useAtendimentoServidor({
     ...props,
     procedimentosSessao: sessao,
-    aparelho: { setProcedimentosSessao: setSessao },
+    observacoesExecucao: obsExec,
+    aparelho: { setProcedimentosSessao: setSessao, setObservacoesExecucao: setObsExec },
     avaliacao: { valores, aplicar: setValores },
     avisar,
   });
-  return { servidor, sessao, setSessao, valores, setValores };
+  return { servidor, sessao, setSessao, obsExec, setObsExec, valores, setValores };
 }
 
 describe('campo em foco: cenários adversariais (F2)', () => {
   let srv;
   let estado;
-  /** Controle do PATCH de item do servidor falso deste arquivo. */
+  /** Controle do PATCH de item / observação do servidor falso deste arquivo. */
   let ctl;
   const campos = [];
 
   const patchesItem = () => srv.escritasConsulta.filter((e) => e.method === 'PATCH' && /\/itens\/i-1$/.test(e.path));
-  const servidorItem = () => estado.dto.itens[0];
+  const patchesObs = () => srv.escritasConsulta.filter((e) => e.method === 'PATCH' && /\/observacao-execucao$/.test(e.path));
+  const patchesCampo = (campo) => (CAMPOS[campo]?.ehConsulta ? patchesObs() : patchesItem());
 
   async function montarA() {
     const avisar = vi.fn();
@@ -175,20 +180,28 @@ describe('campo em foco: cenários adversariais (F2)', () => {
     avisos.emitirAviso('ATENDIMENTO.SESSAO_ALTERADA', ATENDIMENTO_ID, { atendimentoId: ATENDIMENTO_ID });
   });
   /** A outra aba grava no servidor e avisa; espera o debounce do aviso e a releitura. */
-  async function bGrava(item) {
-    estado.dto = { ...estado.dto, itens: [item] };
+  async function bGrava(remoto) {
+    if (remoto && Object.hasOwn(remoto, 'id')) {
+      estado.dto = { ...estado.dto, itens: [remoto] };
+    } else if (remoto && typeof remoto === 'object') {
+      estado.dto = { ...estado.dto, ...remoto };
+    }
     emitir();
     await esperar(400);
     await assentar();
   }
-  /** A pessoa digita: muda a linha da sessão da A (o espelho enfileira o PATCH com debounce). */
+  /** A pessoa digita: muda o estado local da A (o espelho enfileira o PATCH com debounce). */
   const digitar = (a, campo, valor) => act(() => {
     // Observação: o valor local que o hook lê ao sair é o do próprio textarea (como no navegador).
-    if (campo === 'obs') campos.forEach((el) => { el.value = valor; });
+    if (campo === 'obs') {
+      campos.forEach((el) => { el.value = valor; });
+      a.result.current.setObsExec(valor);
+      return;
+    }
     a.result.current.setSessao((s) => s.map((l) => CAMPOS[campo].local(l, valor)));
   });
-  const localDe = (a, campo) => CAMPOS[campo].lerLocal(a.result.current.sessao[0]);
-  const escritaDe = (campo, i) => CAMPOS[campo].lerCorpo(patchesItem()[i].body);
+  const localDe = (a, campo) => CAMPOS[campo].lerLocal(a.result.current);
+  const escritaDe = (campo, i) => CAMPOS[campo].lerCorpo(patchesCampo(campo)[i].body);
   const toastsSobrescreveu = (a) => a.avisar.mock.calls.filter((c) => c[1] === AVISO_SOBRESCREVEU).length;
   const toastsAlterado = (a) => a.avisar.mock.calls.filter((c) => c[1] === AVISO).length;
 
@@ -200,7 +213,7 @@ describe('campo em foco: cenários adversariais (F2)', () => {
       // B4: GET do detalhe controlável (segurar a resposta para provar a ordem "relê, depois marca").
       segurarGet: false, liberarGet: [], gets: 0,
     };
-    const patchItem = async ({ body }) => {
+    const verificarControlePatch = () => {
       ctl.chegadas += 1;
       if (ctl.modo === 'rede') throw new TypeError('Failed to fetch');
       if (ctl.modo === 'recusa') {
@@ -208,18 +221,31 @@ describe('campo em foco: cenários adversariais (F2)', () => {
         return { status: st, corpo: { error: 'Dados inválidos', status: st } };
       }
       if (estado.dto.status === 'encerrado') return { status: 409, corpo: { error: 'Esta consulta já foi fechada.', status: 409 } };
+      return null;
+    };
+    const patchItem = async ({ body }) => {
+      const bloqueio = verificarControlePatch();
+      if (bloqueio) return bloqueio;
       const itens = estado.dto.itens;
       const atualizado = { ...itens[0], ...(body && typeof body === 'object' ? body : {}) };
-      // Servidor que normaliza a observação (apara): o valor guardado difere do enviado.
-      if (ctl.aparar && typeof atualizado.observacaoExecucao === 'string') {
-        atualizado.observacaoExecucao = atualizado.observacaoExecucao.trim();
-      }
       estado.dto = { ...estado.dto, itens: [atualizado] };
       if (ctl.segurar > 0) {
         ctl.segurar -= 1;
         await new Promise((r) => ctl.liberar.push(r));
       }
       return atualizado;
+    };
+    const patchObsExec = async ({ body }) => {
+      const bloqueio = verificarControlePatch();
+      if (bloqueio) return bloqueio;
+      let obs = body && Object.hasOwn(body, 'observacaoExecucao') ? body.observacaoExecucao : estado.dto.observacaoExecucao;
+      if (ctl.aparar && typeof obs === 'string') obs = obs.trim();
+      estado.dto = { ...estado.dto, observacaoExecucao: obs ?? null };
+      if (ctl.segurar > 0) {
+        ctl.segurar -= 1;
+        await new Promise((r) => ctl.liberar.push(r));
+      }
+      return estado.dto;
     };
     srv = criarServidorEncerrarFalso({
       permissoes: Object.values(PERMISSOES),
@@ -231,6 +257,7 @@ describe('campo em foco: cenários adversariais (F2)', () => {
           return estado.dto;
         }],
         ['PATCH', /^\/api\/v1\/atendimentos\/[^/]+\/itens\/[^/]+$/, patchItem],
+        ['PATCH', /^\/api\/v1\/atendimentos\/[^/]+\/observacao-execucao$/, patchObsExec],
         // B1: PATCH da avaliação controlável (recusa com status escolhido, ou aceita gravando os campos do corpo).
         ['PATCH', /^\/api\/v1\/atendimentos\/[^/]+\/avaliacao-texto$/, ({ body }) => {
           ctl.chegadasAval += 1;
@@ -263,24 +290,24 @@ describe('campo em foco: cenários adversariais (F2)', () => {
       digitar(a, campo, 'A1');
       await esperar(800);
       await assentar();
-      await waitFor(() => expect(patchesItem()).toHaveLength(1), ESPERA);
+      await waitFor(() => expect(patchesCampo(campo)).toHaveLength(1), ESPERA);
       expect(escritaDe(campo, 0)).toBe('A1');
-      expect(C.lerServidor(servidorItem())).toBe('A1');
+      expect(C.lerServidor(estado.dto)).toBe('A1');
 
       await bGrava(C.dtoRemoto('B1'));
       expect(localDe(a, campo)).toBe('A1');
-      expect(patchesItem()).toHaveLength(1);
+      expect(patchesCampo(campo)).toHaveLength(1);
       expect(a.avisar).not.toHaveBeenCalled();
 
       sair(el);
-      await waitFor(() => expect(patchesItem()).toHaveLength(2), ESPERA);
+      await waitFor(() => expect(patchesCampo(campo)).toHaveLength(2), ESPERA);
       expect(escritaDe(campo, 1)).toBe('A1');
       expect(toastsSobrescreveu(a)).toBe(1);
       expect(toastsAlterado(a)).toBe(0);
-      expect(C.lerServidor(servidorItem())).toBe('A1');
+      expect(C.lerServidor(estado.dto)).toBe('A1');
       await esperar(1000);
       await assentar();
-      expect(patchesItem()).toHaveLength(2);
+      expect(patchesCampo(campo)).toHaveLength(2);
       expect(localDe(a, campo)).toBe('A1');
     });
 
@@ -294,10 +321,10 @@ describe('campo em foco: cenários adversariais (F2)', () => {
       await esperar(1000);
       await assentar();
       expect(localDe(a, campo)).toBe('B1');
-      expect(patchesItem()).toHaveLength(0);
+      expect(patchesCampo(campo)).toHaveLength(0);
       expect(toastsAlterado(a)).toBe(1);
       expect(toastsSobrescreveu(a)).toBe(0);
-      expect(C.lerServidor(servidorItem())).toBe('B1');
+      expect(C.lerServidor(estado.dto)).toBe('B1');
     });
   });
 
@@ -311,10 +338,10 @@ describe('campo em foco: cenários adversariais (F2)', () => {
       digitar(a, campo, 'A1');
       await esperar(800);
       await assentar();
-      await waitFor(() => expect(patchesItem()).toHaveLength(1), ESPERA);
+      await waitFor(() => expect(patchesCampo(campo)).toHaveLength(1), ESPERA);
       await bGrava(C.dtoRemoto('B1'));
       sair(el);
-      await waitFor(() => expect(patchesItem()).toHaveLength(2), ESPERA);
+      await waitFor(() => expect(patchesCampo(campo)).toHaveLength(2), ESPERA);
       await esperar(500);
       await assentar();
       expect(toastsSobrescreveu(a)).toBe(1);
@@ -324,12 +351,12 @@ describe('campo em foco: cenários adversariais (F2)', () => {
       sair(el);
       await esperar(1200);
       await assentar();
-      expect(patchesItem()).toHaveLength(2);
+      expect(patchesCampo(campo)).toHaveLength(2);
       expect(toastsSobrescreveu(a)).toBe(1);
       expect(toastsAlterado(a)).toBe(0);
       expect(a.avisar).toHaveBeenCalledTimes(1);
       expect(localDe(a, campo)).toBe('A1');
-      expect(C.lerServidor(servidorItem())).toBe('A1');
+      expect(C.lerServidor(estado.dto)).toBe('A1');
     });
   });
 
@@ -343,29 +370,29 @@ describe('campo em foco: cenários adversariais (F2)', () => {
       ctl.segurar = 1; // o 1º PATCH fica em voo
       digitar(a, campo, 'um');
       await waitFor(() => expect(ctl.chegadas).toBe(1), ESPERA);
-      expect(C.lerServidor(servidorItem())).toBe('um');
+      expect(C.lerServidor(estado.dto)).toBe('um');
 
       // Em voo: a pessoa digita de novo (entrada mais nova da mesma chave) e só então a resposta do 1º chega.
       digitar(a, campo, 'dois');
       ctl.liberar.splice(0).forEach((f) => f());
       await assentar();
-      await waitFor(() => expect(patchesItem()).toHaveLength(2), ESPERA);
+      await waitFor(() => expect(patchesCampo(campo)).toHaveLength(2), ESPERA);
       expect(escritaDe(campo, 0)).toBe('um');
       expect(escritaDe(campo, 1)).toBe('dois');
       await esperar(1200);
       await assentar();
-      expect(C.lerServidor(servidorItem())).toBe('dois');
+      expect(C.lerServidor(estado.dto)).toBe('dois');
       expect(localDe(a, campo)).toBe('dois');
-      expect(patchesItem()).toHaveLength(2);
+      expect(patchesCampo(campo)).toHaveLength(2);
 
       // Nada em espera, nada a reenviar: sair do campo e uma releitura sem mudança não geram PATCH nem toast.
       sair(el);
-      await bGrava(estado.dto.itens[0]);
+      await bGrava(campo === 'obs' ? { observacaoExecucao: estado.dto.observacaoExecucao } : estado.dto.itens[0]);
       await esperar(1000);
       await assentar();
-      expect(patchesItem()).toHaveLength(2);
+      expect(patchesCampo(campo)).toHaveLength(2);
       expect(a.avisar).not.toHaveBeenCalled();
-      expect(C.lerServidor(servidorItem())).toBe('dois');
+      expect(C.lerServidor(estado.dto)).toBe('dois');
     });
   });
 
@@ -387,8 +414,8 @@ describe('campo em foco: cenários adversariais (F2)', () => {
       expect(toastsSobrescreveu(a)).toBe(0);
       expect(toastsAlterado(a)).toBe(0);
       expect(a.avisar).not.toHaveBeenCalled();
-      expect(patchesItem().length).toBeLessThanOrEqual(1);
-      expect(C.lerServidor(servidorItem())).toBe('igual');
+      expect(patchesCampo(campo).length).toBeLessThanOrEqual(1);
+      expect(C.lerServidor(estado.dto)).toBe('igual');
       expect(localDe(a, campo)).toBe('igual');
     });
 
@@ -399,19 +426,19 @@ describe('campo em foco: cenários adversariais (F2)', () => {
       digitar(a, campo, 'X');
       await esperar(800);
       await assentar();
-      await waitFor(() => expect(patchesItem()).toHaveLength(1), ESPERA);
+      await waitFor(() => expect(patchesCampo(campo)).toHaveLength(1), ESPERA);
       await bGrava(C.dtoRemoto('Y'));
       digitar(a, campo, 'Y');
       // O PATCH debounced do "Y" é da digitação (servidor já tem Y): pode sair, mas saída não pode brigar nem avisar.
       await esperar(900);
       await assentar();
-      const antesDeSair = patchesItem().length;
+      const antesDeSair = patchesCampo(campo).length;
       sair(el);
       await esperar(1200);
       await assentar();
-      expect(patchesItem()).toHaveLength(antesDeSair);
+      expect(patchesCampo(campo)).toHaveLength(antesDeSair);
       expect(toastsSobrescreveu(a)).toBe(0);
-      expect(C.lerServidor(servidorItem())).toBe('Y');
+      expect(C.lerServidor(estado.dto)).toBe('Y');
       expect(localDe(a, campo)).toBe('Y');
     });
   });
@@ -431,9 +458,9 @@ describe('campo em foco: cenários adversariais (F2)', () => {
       await esperar(1000);
       await assentar();
       expect(localDe(a, campo)).toBe('B2');
-      expect(patchesItem()).toHaveLength(0);
+      expect(patchesCampo(campo)).toHaveLength(0);
       expect(toastsAlterado(a)).toBe(1);
-      expect(C.lerServidor(servidorItem())).toBe('B2');
+      expect(C.lerServidor(estado.dto)).toBe('B2');
     });
 
     it('A digitou: o local vence os dois remotos (1 PATCH do local, 1 toast), servidor com o local', async () => {
@@ -443,19 +470,19 @@ describe('campo em foco: cenários adversariais (F2)', () => {
       digitar(a, campo, 'A1');
       await esperar(800);
       await assentar();
-      await waitFor(() => expect(patchesItem()).toHaveLength(1), ESPERA);
+      await waitFor(() => expect(patchesCampo(campo)).toHaveLength(1), ESPERA);
       await bGrava(C.dtoRemoto('B1'));
       await bGrava(C.dtoRemoto('B2'));
       expect(localDe(a, campo)).toBe('A1');
-      expect(patchesItem()).toHaveLength(1);
+      expect(patchesCampo(campo)).toHaveLength(1);
       sair(el);
-      await waitFor(() => expect(patchesItem()).toHaveLength(2), ESPERA);
+      await waitFor(() => expect(patchesCampo(campo)).toHaveLength(2), ESPERA);
       expect(escritaDe(campo, 1)).toBe('A1');
       expect(toastsSobrescreveu(a)).toBe(1);
       await esperar(1000);
       await assentar();
-      expect(patchesItem()).toHaveLength(2);
-      expect(C.lerServidor(servidorItem())).toBe('A1');
+      expect(patchesCampo(campo)).toHaveLength(2);
+      expect(C.lerServidor(estado.dto)).toBe('A1');
     });
 
     it('A digitou "B2" depois dos dois remotos: igual ao ÚLTIMO remoto, sem toast de sobrescrita', async () => {
@@ -465,19 +492,19 @@ describe('campo em foco: cenários adversariais (F2)', () => {
       digitar(a, campo, 'A1');
       await esperar(800);
       await assentar();
-      await waitFor(() => expect(patchesItem()).toHaveLength(1), ESPERA);
+      await waitFor(() => expect(patchesCampo(campo)).toHaveLength(1), ESPERA);
       await bGrava(C.dtoRemoto('B1'));
       await bGrava(C.dtoRemoto('B2'));
       digitar(a, campo, 'B2');
       await esperar(900);
       await assentar();
-      const antes = patchesItem().length;
+      const antes = patchesCampo(campo).length;
       sair(el);
       await esperar(1200);
       await assentar();
-      expect(patchesItem()).toHaveLength(antes);
+      expect(patchesCampo(campo)).toHaveLength(antes);
       expect(toastsSobrescreveu(a)).toBe(0);
-      expect(C.lerServidor(servidorItem())).toBe('B2');
+      expect(C.lerServidor(estado.dto)).toBe('B2');
       expect(localDe(a, campo)).toBe('B2');
     });
   });
@@ -491,11 +518,11 @@ describe('campo em foco: cenários adversariais (F2)', () => {
     digitar(a, 'obs', 'texto   ');
     await esperar(800);
     await assentar();
-    await waitFor(() => expect(patchesItem()).toHaveLength(1), ESPERA);
-    expect(patchesItem()[0].body).toEqual({ observacaoExecucao: 'texto   ' });
-    expect(servidorItem().observacaoExecucao).toBe('texto');
+    await waitFor(() => expect(patchesObs()).toHaveLength(1), ESPERA);
+    expect(patchesObs()[0].body).toEqual({ observacaoExecucao: 'texto' });
+    expect(estado.dto.observacaoExecucao).toBe('texto');
 
-    // Outra coisa mudou no servidor (queixa): a A relê o detalhe com o item como o servidor o guardou.
+    // Outra coisa mudou no servidor (queixa): a A relê o detalhe com a observação como o servidor a guardou.
     estado.dto = { ...estado.dto, queixa: 'queixa da B' };
     emitir();
     await esperar(400);
@@ -504,12 +531,9 @@ describe('campo em foco: cenários adversariais (F2)', () => {
     sair(el);
     await esperar(1200);
     await assentar();
-    // Sem toast de "sobrescreveu" falso: a resposta do PATCH aceito já é a base. (Achado do testador: com a base
-    // vinda do servidor aparado, o espelho ainda reenvia o texto local uma vez; é idempotente, então só se exige
-    // que todo envio extra leve o mesmo texto e que nunca passe de 1 envio extra.)
     expect(a.avisar).not.toHaveBeenCalled();
-    expect(patchesItem().length).toBeLessThanOrEqual(2);
-    patchesItem().forEach((p) => expect(p.body).toEqual({ observacaoExecucao: 'texto   ' }));
+    expect(patchesObs().length).toBeLessThanOrEqual(2);
+    patchesObs().forEach((p) => expect(p.body).toEqual({ observacaoExecucao: 'texto' }));
   });
 
   // ------------------------------------------------------------------ (6) PATCH da saída falha
@@ -522,7 +546,7 @@ describe('campo em foco: cenários adversariais (F2)', () => {
       digitar(a, campo, 'A1');
       await esperar(800);
       await assentar();
-      await waitFor(() => expect(patchesItem()).toHaveLength(1), ESPERA);
+      await waitFor(() => expect(patchesCampo(campo)).toHaveLength(1), ESPERA);
       await bGrava(C.dtoRemoto('B1'));
       return { a, el, C };
     }
@@ -537,7 +561,7 @@ describe('campo em foco: cenários adversariais (F2)', () => {
       // Rede caiu: nenhum toast ("sobrescreveu" só sai com o 2xx); o servidor ainda tem o texto do outro aparelho e
       // a fila segura o envio.
       expect(localDe(a, campo)).toBe('A1');
-      expect(C.lerServidor(servidorItem())).toBe('B1');
+      expect(C.lerServidor(estado.dto)).toBe('B1');
       // A entrada segue guardada no storage da aba (sobrevive a F5) enquanto o servidor não aceita.
       const chavesFila = Array.from({ length: a.props.storage.length }, (_, k) => a.props.storage.key(k))
         .filter((k) => k.includes(ATENDIMENTO_ID));
@@ -546,7 +570,7 @@ describe('campo em foco: cenários adversariais (F2)', () => {
 
       ctl.modo = null;
       // Retentativa da fila (3 s).
-      await waitFor(() => expect(C.lerServidor(servidorItem())).toBe('A1'), { timeout: 6000 });
+      await waitFor(() => expect(C.lerServidor(estado.dto)).toBe('A1'), { timeout: 6000 });
       expect(localDe(a, campo)).toBe('A1');
     }, 20000);
 
@@ -569,7 +593,7 @@ describe('campo em foco: cenários adversariais (F2)', () => {
       aviso.mockRestore();
       // O texto local continua na tela e o servidor continua com o do outro aparelho.
       expect(localDe(a, campo)).toBe('A1');
-      expect(C.lerServidor(servidorItem())).toBe('B1');
+      expect(C.lerServidor(estado.dto)).toBe('B1');
       // Decisão do Johnn: o toast "sobrescreveu" só sai depois de 2xx. Em 4xx definitivo sai erro, e só ele.
       expect(chamadas.map((c) => c[1])).not.toContain(AVISO_SOBRESCREVEU);
       expect(chamadas.filter((c) => c[0] === 'error')).toHaveLength(1);
@@ -663,7 +687,7 @@ describe('campo em foco: cenários adversariais (F2)', () => {
       expect(tela(a)).not.toContain(AVISO_SOBRESCREVEU);
       expect(a.avisar).toHaveBeenCalledTimes(1);
       expect(localDe(a, 'obs')).toBe('A1');
-      expect(servidorItem().observacaoExecucao).toBe('obs0');
+      expect(estado.dto.observacaoExecucao).toBe('obs0');
       expect(ctl.chegadas).toBe(chegadas);
     }, 20000);
 
@@ -674,12 +698,12 @@ describe('campo em foco: cenários adversariais (F2)', () => {
       digitar(a, 'obs', 'A1');
       await esperar(800);
       await assentar();
-      await waitFor(() => expect(patchesItem()).toHaveLength(1), ESPERA);
+      await waitFor(() => expect(patchesObs()).toHaveLength(1), ESPERA);
       await esperar(1000);
       await assentar();
       expect(a.avisar).not.toHaveBeenCalled();
       expect(estado.dto.queixa).toBe('A digitou');
-      expect(servidorItem().observacaoExecucao).toBe('A1');
+      expect(estado.dto.observacaoExecucao).toBe('A1');
       expect(a.result.current.servidor.avaliacaoTemNaoSalvo()).toBe(false);
     }, 20000);
 
@@ -821,7 +845,7 @@ describe('campo em foco: cenários adversariais (F2)', () => {
       ctl.modo = 'recusa';
       ctl.statusRecusa = 404;
       const aviso = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      digitar(a, 'obs', 'A1');
+      digitar(a, 'orient', 'A1');
       // Outro aparelho removeu o item antes do PATCH sair.
       estado.dto = { ...estado.dto, itens: [] };
       await esperar(800);

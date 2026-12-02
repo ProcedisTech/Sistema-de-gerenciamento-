@@ -78,7 +78,7 @@ async function assentar() {
 }
 
 /** Uma "aba": hook com storage próprio; o `aparelho` falso faz a sessão nova virar a prop `procedimentosSessao`. */
-function montarAba(nome, procedimentosSessao, { storage = storageFalso(), emConsulta = true } = {}) {
+function montarAba(nome, procedimentosSessao, { storage = storageFalso(), emConsulta = true, observacoesExecucao = 'aplicado 20U' } = {}) {
   const base = {
     habilitado: true,
     orgId: ORG_ID,
@@ -86,6 +86,7 @@ function montarAba(nome, procedimentosSessao, { storage = storageFalso(), emCons
     emConsulta,
     pacienteId: IDS.PACIENTE,
     procedimentosSessao,
+    observacoesExecucao,
     aparelho: null,
     storage,
     idDaAba: () => `aba-${nome}`,
@@ -95,6 +96,10 @@ function montarAba(nome, procedimentosSessao, { storage = storageFalso(), emCons
   const aparelho = {
     setProcedimentosSessao: vi.fn((sessao) => {
       base.procedimentosSessao = sessao;
+      queueMicrotask(() => aba.rerender({ ...base }));
+    }),
+    setObservacoesExecucao: vi.fn((obs) => {
+      base.observacoesExecucao = obs;
       queueMicrotask(() => aba.rerender({ ...base }));
     }),
   };
@@ -205,20 +210,21 @@ describe('orientações por item em duas abas (F5b)', () => {
   });
 
   it('(d) o servidor manda a observação vazia e o aviso a aplica na B, sem PATCH-eco com o texto antigo', async () => {
+    estado.dto = { ...estado.dto, observacaoExecucao: 'aplicado 20U' };
     const { abaB } = await duasAbas();
-    expect(abaB.sessao()[0].observacoesExecucao).toBe('aplicado 20U');
-    estado.dto = { ...estado.dto, itens: estado.dto.itens.map((i, k) => (k === 0 ? { ...i, observacaoExecucao: '' } : i)) };
+    expect(abaB.base.observacoesExecucao).toBe('aplicado 20U');
+    estado.dto = { ...estado.dto, observacaoExecucao: '' };
     avisos.emitirAviso('ATENDIMENTO.SESSAO_ALTERADA', ATENDIMENTO_ID, { atendimentoId: ATENDIMENTO_ID });
 
     await waitFor(() => {
-      expect(abaB.sessao()[0].observacoesExecucao).toBe('');
+      expect(abaB.base.observacoesExecucao).toBe('');
     }, { timeout: 3000 });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 900));
     });
     await assentar();
     expect(srv.escritasConsulta.filter((e) => e.method === 'PATCH')).toHaveLength(0);
-    expect(estado.dto.itens[0].observacaoExecucao).toBe('');
+    expect(estado.dto.observacaoExecucao).toBe('');
   });
 
   it('(e) F5 com o servidor fora: a orientação marcada fica guardada e sobe na nova instância com o mesmo storage', async () => {
