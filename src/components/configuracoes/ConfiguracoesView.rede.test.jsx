@@ -220,7 +220,7 @@ describe("ConfiguracoesView rede: dropdown mobile", () => {
       "Meu Perfil",
       "Organização",
       "Agenda",
-      "Equipe",
+      "Pacientes",
     ]) {
       expect(within(lista).getAllByText(g).length).toBeGreaterThan(0);
     }

@@ -142,7 +142,7 @@ describe("rede 9T-04 · painel público", () => {
     await screen.findByText("Endereço público");
     expect(
       digital((comSlug + b.container.innerHTML).replace(/_r_\w+_|:r\w+:/g, "")),
-    ).toBe("f6cf82be61c13d24");
+    ).toBe("23ee0f62fc422b0d");
     semAvisoDeChave();
   });
 });

@@ -1,7 +1,6 @@
 {
   "pdf|completo": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -26,6 +25,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -442,7 +442,6 @@
   },
   "pdf|vazio": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -467,6 +466,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -516,7 +516,6 @@
   },
   "pdf|so perfil": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -541,6 +540,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -836,7 +836,6 @@
   },
   "pdf|sem prontuario": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -861,6 +860,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -990,7 +990,6 @@
   },
   "pdf|sem documentos": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -1015,6 +1014,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -1401,7 +1401,6 @@
   },
   "pdf|sem galeria": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -1426,6 +1425,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -1793,7 +1793,6 @@
   },
   "pdf|sem permissoes": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -1818,6 +1817,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -1912,7 +1912,6 @@
   },
   "pdf|falha relatos": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -1937,6 +1936,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -2349,7 +2349,6 @@
   },
   "pdf|falha anamnese lista": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -2374,6 +2373,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -2789,7 +2789,6 @@
   },
   "pdf|falha anamnese detalhe": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -2814,6 +2813,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -3229,7 +3229,6 @@
   },
   "pdf|falha org": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -3254,6 +3253,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -3668,7 +3668,6 @@
   },
   "pdf|falha docs": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -3693,6 +3692,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -4079,7 +4079,6 @@
   },
   "pdf|falha planos": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -4104,6 +4103,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -4514,7 +4514,6 @@
   },
   "pdf|falha galeria": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -4539,6 +4538,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -4906,7 +4906,6 @@
   },
   "pdf|var org objeto": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -4931,6 +4930,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -5345,7 +5345,6 @@
   },
   "pdf|var org content": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -5370,6 +5369,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -5784,7 +5784,6 @@
   },
   "pdf|var org ausente": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -5809,6 +5808,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -6223,7 +6223,6 @@
   },
   "pdf|var org sem rt": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -6248,6 +6247,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -6662,7 +6662,6 @@
   },
   "pdf|var org rt so registro": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -6687,6 +6686,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -7102,7 +7102,6 @@
   },
   "pdf|var planos content": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -7127,6 +7126,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -7537,7 +7537,6 @@
   },
   "pdf|var plano sem itens": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -7562,6 +7561,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -7978,7 +7978,6 @@
   },
   "pdf|var plano sem criado": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -8003,6 +8002,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -8419,7 +8419,6 @@
   },
   "pdf|var plano todos feitos": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -8444,6 +8443,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -8860,7 +8860,6 @@
   },
   "pdf|var plano um terco": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -8885,6 +8884,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -9301,7 +9301,6 @@
   },
   "pdf|var plano dois terços": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -9326,6 +9325,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -9742,7 +9742,6 @@
   },
   "pdf|var so plano concluido": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -9767,6 +9766,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -10177,7 +10177,6 @@
   },
   "pdf|var dois planos ativos": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -10202,6 +10201,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -10618,7 +10618,6 @@
   },
   "pdf|var docs content": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -10643,6 +10642,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -11029,7 +11029,6 @@
   },
   "pdf|var docs nao array": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -11054,6 +11053,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -11440,7 +11440,6 @@
   },
   "pdf|var docs nulo": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -11465,6 +11464,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -11851,7 +11851,6 @@
   },
   "pdf|var relatos nao array": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -11876,6 +11875,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -12288,7 +12288,6 @@
   },
   "pdf|var relatos content": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -12313,6 +12312,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -12725,7 +12725,6 @@
   },
   "pdf|var relatos so reacoes": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -12750,6 +12749,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -13163,7 +13163,6 @@
   },
   "pdf|var relatos so observacoes": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -13188,6 +13187,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -13601,7 +13601,6 @@
   },
   "pdf|var relatos reacoes e observacao": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -13626,6 +13625,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -14039,7 +14039,6 @@
   },
   "pdf|var relatos id numerico": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -14064,6 +14063,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -14476,7 +14476,6 @@
   },
   "pdf|var perfil nulo": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -14501,6 +14500,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -14672,7 +14672,6 @@
   },
   "pdf|var perfil parcial": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -14697,6 +14696,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -14885,7 +14885,6 @@
   },
   "pdf|var perfil so gestacao": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -14910,6 +14909,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -15141,7 +15141,6 @@
   },
   "pdf|var perfil etilismo duplicado": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -15166,6 +15165,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -15369,7 +15369,6 @@
   },
   "pdf|var perfil etilismo sem nome": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -15394,6 +15393,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -15581,7 +15581,6 @@
   },
   "pdf|var anamnese vazia": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -15606,6 +15605,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -16021,7 +16021,6 @@
   },
   "pdf|var anamnese sem data": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -16046,6 +16045,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -16462,7 +16462,6 @@
   },
   "pdf|var anamnese detalhe sem data": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -16487,6 +16486,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -16902,7 +16902,6 @@
   },
   "pdf|var anamnese detalhe nulo": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -16927,6 +16926,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -17342,7 +17342,6 @@
   },
   "pdf|var anamnese nao lista": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -17367,6 +17366,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -17782,7 +17782,6 @@
   },
   "pdf|var procs vazio": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -17807,6 +17806,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -18190,7 +18190,6 @@
   },
   "pdf|var procs 20": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -18215,6 +18214,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -18699,7 +18699,6 @@
   },
   "pdf|var galeria vazia": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -18724,6 +18723,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -19091,7 +19091,6 @@
   },
   "pdf|var galeria content": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -19116,6 +19115,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -19532,7 +19532,6 @@
   },
   "pdf|var galeria 12 fotos": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -19557,6 +19556,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -19967,7 +19967,6 @@
   },
   "pdf|var galeria sem data": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -19992,6 +19991,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -20369,7 +20369,6 @@
   },
   "pdf|var galeria duas sessoes mesmo dia": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -20394,6 +20393,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -20780,7 +20780,6 @@
   },
   "pdf|agenda": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -20805,6 +20804,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -21221,7 +21221,6 @@
   },
   "pdf|inativo": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -21246,6 +21245,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Inativo",
@@ -21662,7 +21662,6 @@
   },
   "pdf|sem criacao": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -21687,6 +21686,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "—",
       "statusLabel": "Ativo",
@@ -22103,7 +22103,6 @@
   },
   "pdf|sem cpf": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "",
@@ -22128,6 +22127,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -23742,7 +23742,6 @@
   },
   "pdf|var galeria tipo foto": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -23767,6 +23766,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -24234,7 +24234,6 @@
   },
   "pdf|var relatos id numerico casado": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -24259,6 +24258,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -24649,7 +24649,6 @@
   },
   "pdf|var relatos id numerico dos dois": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -24674,6 +24673,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -25064,7 +25064,6 @@
   },
   "pdf|var relatos espacos": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -25089,6 +25088,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -25502,7 +25502,6 @@
   },
   "pdf|var procs nome vazio": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -25527,6 +25526,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -25921,7 +25921,6 @@
   },
   "pdf|var procs profissional vazio": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -25946,6 +25945,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -26336,7 +26336,6 @@
   },
   "pdf|var docs recusado e assinado": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -26361,6 +26360,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -26848,7 +26848,6 @@
   },
   "pdf|var relatos reacao so espaco": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -26873,6 +26872,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -28036,14 +28036,14 @@
   },
   "lat|vazia": {
     "html": {
-      "n": 3591,
-      "h": "2d8115f0368d"
+      "n": 3938,
+      "h": "1daa90856f51"
     }
   },
   "lat|notas": {
     "html": {
-      "n": 7045,
-      "h": "93f045f2fe87"
+      "n": 7392,
+      "h": "19f051043b85"
     }
   },
   "lat|nota rapida": {
@@ -28061,8 +28061,8 @@
     ],
     "campo": "",
     "html": {
-      "n": 3591,
-      "h": "a6eaef8d2715"
+      "n": 3938,
+      "h": "62207c3b1f17"
     }
   },
   "lat|nota espacos": {
@@ -28079,40 +28079,40 @@
   },
   "lat|sem nota": {
     "html": {
-      "n": 2474,
-      "h": "c0ae31385d1a"
+      "n": 2821,
+      "h": "b6ab4abd9f35"
     }
   },
   "lat|manuais": {
     "html": {
-      "n": 7039,
-      "h": "39c4660c02b1"
+      "n": 7386,
+      "h": "70a02a874e75"
     }
   },
   "lat|manuais carregando": {
     "html": {
-      "n": 3948,
-      "h": "bd6fee3be7d5"
+      "n": 4295,
+      "h": "5dea3fdb9f16"
     }
   },
   "lat|manuais 404": {
     "toasts": 0,
     "html": {
-      "n": 3591,
-      "h": "2d8115f0368d"
+      "n": 3938,
+      "h": "1daa90856f51"
     }
   },
   "lat|manuais 500": {
     "toasts": [["quebrou"]],
     "html": {
-      "n": 3591,
-      "h": "2d8115f0368d"
+      "n": 3938,
+      "h": "1daa90856f51"
     }
   },
   "lat|clinicos": {
     "lat": {
-      "n": 7045,
-      "h": "be15f50fbcd0"
+      "n": 7392,
+      "h": "110745f09eff"
     },
     "modal": {
       "n": 3187,
@@ -28158,8 +28158,8 @@
   },
   "lat|aniversario hoje": {
     "html": {
-      "n": 4035,
-      "h": "b9eeb323cb93"
+      "n": 4382,
+      "h": "49e8c7b3df7d"
     }
   },
   "pront|vazio": {
@@ -28258,8 +28258,8 @@
   },
   "lat|manuais sem id": {
     "html": {
-      "n": 3630,
-      "h": "5c59f38a53f1"
+      "n": 3977,
+      "h": "1f3ff87c010d"
     }
   },
   "lat|aniversarios": {
@@ -28704,7 +28704,6 @@
   },
   "pdf|clinica": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {
         "nome": "Clinica Sol",
         "endereco": "Rua A, 1",
@@ -28734,6 +28733,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -29150,7 +29150,6 @@
   },
   "pdf|clinica parcial": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {
         "nome": "So nome"
       },
@@ -29177,6 +29176,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -29593,7 +29593,6 @@
   },
   "pdf|clinica vazia": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -29618,6 +29617,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -30034,7 +30034,6 @@
   },
   "pdf|clinica nula": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -30059,6 +30058,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -30475,7 +30475,6 @@
   },
   "pdf|perfil info": {
     "payload": {
-      "fuso": "America/Sao_Paulo",
       "clinicaCtx": {},
       "pacienteCtx": {
         "nome": "Ana Souza",
@@ -30500,6 +30499,7 @@
         "ufDisplay": "SP",
         "cepDisplay": "01310100"
       },
+      "fuso": "America/Sao_Paulo",
       "numeroProntuario": "123.456.789-01",
       "dataCadastroDisplay": "02/01/2026",
       "statusLabel": "Ativo",
@@ -30916,24 +30916,24 @@
   },
   "lat|clinicos carregando": {
     "html": {
-      "n": 5361,
-      "h": "0c46af096286"
+      "n": 5708,
+      "h": "fd1f6b51f88d"
     }
   },
   "lat|so alergia": {
     "html": {
-      "n": 3591,
-      "h": "2d8115f0368d"
+      "n": 3938,
+      "h": "1daa90856f51"
     }
   },
   "lat|perfil e anamnese": {
     "perfil": {
-      "n": 4509,
-      "h": "902f66209df5"
+      "n": 4856,
+      "h": "81cd7da97c77"
     },
     "anamnese": {
-      "n": 4427,
-      "h": "1e23ccbb1dc5"
+      "n": 4774,
+      "h": "e9c2b30ba382"
     }
   },
   "lat|mescla alertas": [
@@ -31021,14 +31021,14 @@
   ],
   "lat|manuais sem edicao": {
     "html": {
-      "n": 5275,
-      "h": "714eacaa0235"
+      "n": 5622,
+      "h": "5284d9b5d4be"
     }
   },
   "lat|papel minimo": {
     "html": {
-      "n": 3818,
-      "h": "48ad8c9b0e9e"
+      "n": 4165,
+      "h": "ee875ad5ed79"
     },
     "caminho": "/pacientes/p1"
   }
