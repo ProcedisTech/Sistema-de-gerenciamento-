@@ -237,4 +237,64 @@ describe('Regressão Zero — Unificação Atômica de Fotos em Atendimento Avul
     expect(res.atendimentosAvulsos).toHaveLength(1);
     expect(res.atendimentosAvulsos[0].observacao).toBe('Aplicação única');
   });
+
+  it('preserva profissionalAgendadoNome e motivoTrocaProfissional quando outro procedimento da mesma visita vem sem troca', () => {
+    const res1 = resolverFotosEPlanos(
+      [],
+      [],
+      [
+        {
+          id: 'pf-troca-1',
+          atendimentoId: 'at-troca-1',
+          procedimentoNome: 'Toxina',
+          profissionalNome: 'Dr. Lucas',
+          profissionalAgendadoNome: 'Dra. Clara',
+          motivoTrocaProfissional: 'Atestado',
+          criadoEm: '2026-11-28T10:00:00-03:00',
+        },
+        {
+          id: 'pf-troca-2',
+          atendimentoId: 'at-troca-1',
+          procedimentoNome: 'Peeling',
+          profissionalNome: 'Dr. Lucas',
+          profissionalAgendadoNome: null,
+          motivoTrocaProfissional: null,
+          criadoEm: '2026-11-28T10:00:00-03:00',
+        },
+      ],
+      'America/Sao_Paulo'
+    );
+    expect(res1.atendimentosAvulsos).toHaveLength(1);
+    expect(res1.atendimentosAvulsos[0].profissionalAgendadoNome).toBe('Dra. Clara');
+    expect(res1.atendimentosAvulsos[0].motivoTrocaProfissional).toBe('Atestado');
+
+    const res2 = resolverFotosEPlanos(
+      [],
+      [],
+      [
+        {
+          id: 'pf-troca-3',
+          atendimentoId: 'at-troca-2',
+          procedimentoNome: 'Peeling',
+          profissionalNome: 'Dr. Lucas',
+          profissionalAgendadoNome: null,
+          motivoTrocaProfissional: null,
+          criadoEm: '2026-11-28T11:00:00-03:00',
+        },
+        {
+          id: 'pf-troca-4',
+          atendimentoId: 'at-troca-2',
+          procedimentoNome: 'Toxina',
+          profissionalNome: 'Dr. Lucas',
+          profissionalAgendadoNome: 'Dra. Clara',
+          motivoTrocaProfissional: 'Atestado',
+          criadoEm: '2026-11-28T11:00:00-03:00',
+        },
+      ],
+      'America/Sao_Paulo'
+    );
+    expect(res2.atendimentosAvulsos).toHaveLength(1);
+    expect(res2.atendimentosAvulsos[0].profissionalAgendadoNome).toBe('Dra. Clara');
+    expect(res2.atendimentosAvulsos[0].motivoTrocaProfissional).toBe('Atestado');
+  });
 });

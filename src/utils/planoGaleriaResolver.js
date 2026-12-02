@@ -437,10 +437,12 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
         if (atId && !existente.atendimentoId) {
           existente.atendimentoId = atId;
         }
-        const nomeAgendado = proc.profissionalAgendadoNome || null;
-        const motivoDaTroca = proc.motivoTrocaProfissional || null;
-        existente.profissionalAgendadoNome = nomeAgendado;
-        existente.motivoTrocaProfissional = motivoDaTroca;
+        if (proc.profissionalAgendadoNome && !existente.profissionalAgendadoNome) {
+          existente.profissionalAgendadoNome = String(proc.profissionalAgendadoNome);
+          existente.motivoTrocaProfissional = proc.motivoTrocaProfissional
+            ? String(proc.motivoTrocaProfissional)
+            : null;
+        }
         if (isRetorno) {
           existente.isRetorno = true;
           existente.statusNome = 'RETORNO';

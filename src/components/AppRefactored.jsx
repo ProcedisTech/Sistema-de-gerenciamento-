@@ -2000,7 +2000,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
     }
 
     if (
-      execucaoBloqueadaPorTermos &&
+      (execucaoBloqueadaPorTermos || termosValidando) &&
       ((activeView === 'consulta' && consultaModule === 'procedimento') ||
         (activeView === 'jornada' && currentStep === 4))
     ) {

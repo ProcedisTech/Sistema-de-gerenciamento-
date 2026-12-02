@@ -3,6 +3,10 @@ const agregadorDeFormatadores = formatadores;
 
 export const maskCPF = agregadorDeFormatadores.maskCPF;
 export const maskRG = agregadorDeFormatadores.maskRG;
+export const sanitizeRG = agregadorDeFormatadores.sanitizeRG;
+export const formatRgForDisplay = agregadorDeFormatadores.formatRgForDisplay;
+export const normalizeRgForApi = agregadorDeFormatadores.normalizeRgForApi;
+export const validateRgField = agregadorDeFormatadores.validateRgField;
 export const normalizeCpf = agregadorDeFormatadores.normalizeCpf;
 export const maskCpfPartial = agregadorDeFormatadores.maskCpfPartial;
 export const CPF_DIGIT_COUNT = agregadorDeFormatadores.CPF_DIGIT_COUNT;
