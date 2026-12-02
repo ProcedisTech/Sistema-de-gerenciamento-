@@ -305,13 +305,16 @@ export function PublicSignatureFlow() {
   async function baixarPdf() {
     try {
       await generateTermoPdf({
+        sessao: sessaoData,
         titulo: sessaoData?.titulo,
         conteudo: sessaoData?.conteudoSnapshot,
         assinaturaPaciente: assinaturaImagem,
-        assinaturaProfissional: sessaoData?.assinaturaProfissional,
-        pacienteCtx: sessaoData?.paciente,
-        clinicaCtx: sessaoData?.clinica,
-        profissionalCtx: sessaoData?.profissional,
+        selfieUrl: foto,
+        fuso: sessaoData?.fusoHorario,
+        metadados: {
+          dataHora: assinaturaDataHora,
+          origem: 'publico',
+        },
       });
     } catch {
       alert('Não foi possível gerar o PDF. Tente novamente.');

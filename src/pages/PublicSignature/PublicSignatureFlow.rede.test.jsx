@@ -1055,15 +1055,22 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
         screen.getByRole("button", { name: "Baixar PDF com Assinatura" }),
       );
       expect(gerarPdf).toHaveBeenCalledTimes(1);
-      expect(gerarPdf).toHaveBeenCalledWith({
-        titulo: "Termo PDF",
-        conteudo: "<p>C</p>",
-        assinaturaPaciente: "data:image/png;base64,AAAA",
-        assinaturaProfissional: "AP",
-        pacienteCtx: { nome: "P" },
-        clinicaCtx: { nome: "C" },
-        profissionalCtx: { nome: "F" },
-      });
+      expect(gerarPdf).toHaveBeenCalledWith(
+        expect.objectContaining({
+          titulo: "Termo PDF",
+          conteudo: "<p>C</p>",
+          assinaturaPaciente: "data:image/png;base64,AAAA",
+          sessao: expect.objectContaining({
+            titulo: "Termo PDF",
+            conteudoSnapshot: "<p>C</p>",
+            paciente: { nome: "P" },
+            clinica: { nome: "C" },
+            profissional: { nome: "F" },
+          }),
+          metadados: expect.objectContaining({ origem: "publico" }),
+        }),
+      );
+      expect(gerarPdf.mock.calls[0][0].assinaturaProfissional).toBeUndefined();
       expect(alert).not.toHaveBeenCalled();
     });
     it("gerador falhando mostra o alert do PDF", async () => {

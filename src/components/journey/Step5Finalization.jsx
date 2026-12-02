@@ -435,11 +435,16 @@ export function Step5Finalization({
         drawLine();
       }
 
-      const toDataUrl = (url) =>
-        new Promise((resolve) => {
+      const toDataUrl = (url) => {
+        if (!url) return Promise.resolve(null);
+        return new Promise((resolve) => {
           const img = new Image();
           img.crossOrigin = 'anonymous';
           img.onload = () => {
+            if (!img.naturalWidth || !img.naturalHeight) {
+              resolve(null);
+              return;
+            }
             const c = document.createElement('canvas');
             const scale = 2;
             c.width = img.naturalWidth * scale;
@@ -458,6 +463,7 @@ export function Step5Finalization({
           img.onerror = () => resolve(null);
           img.src = url;
         });
+      };
 
       const drawFotos = async (fotos, titulo) => {
         if (!fotos.length) return;
@@ -483,7 +489,7 @@ export function Step5Finalization({
             doc.setDrawColor(...lightGray);
             doc.roundedRect(x, rowStartY, photoW, photoH, 2, 2, 'FD');
             try {
-              const dataUrl = await toDataUrl(fotos[idx].url);
+              const dataUrl = await toDataUrl(fotos[idx]?.url);
               if (dataUrl) {
                 doc.addImage(dataUrl, 'JPEG', x, rowStartY, photoW, photoH, undefined, 'SLOW');
               }
@@ -506,8 +512,8 @@ export function Step5Finalization({
       if (fotosAvaliacao.length > 0) {
         await drawFotos(fotosAvaliacao, `Avaliação e Mapeamento (${fotosAvaliacao.length})`);
       }
-      if (fotosProcedimento.length > 0) {
-        await drawFotos(fotosProcedimento, `Registro do Procedimento (${fotosProcedimento.length})`);
+      if (fotosDoResumo.length > 0) {
+        await drawFotos(fotosDoResumo, `Registro do Procedimento (${fotosDoResumo.length})`);
       }
 
       if (blocosMarcados.length > 0) {

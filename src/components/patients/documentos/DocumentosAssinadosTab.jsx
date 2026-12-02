@@ -32,7 +32,7 @@ export function DocumentosAssinadosTab({
   clinicaInfo,
   perfilInfo,
 }) {
-  const { orgId } = useOrg();
+  const { orgId, fusoHorario } = useOrg();
   const [itens, setItens] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [falha, setFalha] = useState(false);
@@ -81,13 +81,27 @@ export function DocumentosAssinadosTab({
       return;
     }
     setAvisoDownload("");
-    await generateTermoPdf({
-      pacienteCtx: buildPacienteCtx(paciente),
-      clinicaInfo,
-      perfilInfo,
-      titulo: doc.titulo,
-      conteudoSnapshot: doc.conteudoSnapshot,
-    });
+    try {
+      await generateTermoPdf({
+        pacienteCtx: buildPacienteCtx(paciente),
+        clinicaInfo,
+        perfilInfo,
+        fuso: fusoHorario,
+        titulo: doc.titulo,
+        conteudoSnapshot: doc.conteudoSnapshot,
+        assinaturaBase64: doc.assinaturaBase64,
+        assinaturaProfissionalBase64: doc.assinaturaProfissionalBase64,
+        selfieUrl: doc.selfieUrl,
+        dataAssinatura: doc.dataAssinatura,
+        ipOrigem: doc.ipOrigem,
+        statusCodigo: doc.statusCodigo,
+        recusadoEm: doc.recusadoEm,
+        conteudoHash: doc.conteudoHash,
+        procedimentoNome: doc.procedimentoNome,
+      });
+    } catch {
+      setAvisoDownload("Não foi possível gerar o PDF. Tente novamente.");
+    }
   };
 
   if (!orgId || carregando) {

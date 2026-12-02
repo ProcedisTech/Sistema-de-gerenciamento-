@@ -5,10 +5,23 @@ const chamadas = [];
 vi.mock("jspdf", () => {
   class FolhaFalsa {
     constructor() {
+      this.internal = {
+        pageSize: { getWidth: () => 210, getHeight: () => 297 },
+        getNumberOfPages: () => 1,
+      };
       chamadas.push({ op: "new" });
     }
-    text(valor) {
+    text(valor, x, y) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) {
+        throw new TypeError("jsPDF.text exige coordenadas x e y numéricas");
+      }
       chamadas.push({ op: "text", valor: String(valor) });
+    }
+    splitTextToSize(valor) {
+      return [String(valor)];
+    }
+    addImage(...args) {
+      chamadas.push({ op: "addImage", args });
     }
     save(nome) {
       chamadas.push({ op: "save", nome });
@@ -16,8 +29,15 @@ vi.mock("jspdf", () => {
     addPage() {
       chamadas.push({ op: "addPage" });
     }
+    setPage() {}
     setFont() {}
     setFontSize() {}
+    setTextColor() {}
+    setDrawColor() {}
+    setFillColor() {}
+    setLineWidth() {}
+    line() {}
+    roundedRect() {}
   }
   return { default: FolhaFalsa };
 });

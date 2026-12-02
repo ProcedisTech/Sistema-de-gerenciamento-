@@ -178,8 +178,21 @@ function mesclarDetalhePaciente(prev, dto, opts) {
 
 /** Exporta o termo assinado em PDF (a biblioteca de PDF só carrega neste clique). */
 async function exportarTermoPdf(dados) {
+  const base = pedidoTermoPdf(dados);
   const { generateTermoPdf } = await import('../../utils/pdfGenerator');
-  return generateTermoPdf(pedidoTermoPdf(dados));
+  const contextoExtra = {
+    ...(dados.clinicaInfo ? { clinicaInfo: dados.clinicaInfo } : {}),
+    ...(dados.pacienteCtx ? { pacienteCtx: dados.pacienteCtx } : {}),
+    ...(dados.perfilInfo ? { perfilInfo: dados.perfilInfo } : {}),
+    ...(dados.procedimentoNome ? { procedimentoNome: dados.procedimentoNome } : {}),
+    ...(dados.fuso ? { fuso: dados.fuso } : {}),
+    metadados: {
+      ...(dados.assinatura?.statusCodigo ? { statusCodigo: dados.assinatura.statusCodigo } : {}),
+      ...(dados.assinatura?.recusadoEm ? { recusadoEm: dados.assinatura.recusadoEm } : {}),
+      ...(dados.assinatura?.conteudoHash ? { conteudoHash: dados.assinatura.conteudoHash } : {}),
+    },
+  };
+  return generateTermoPdf(base, contextoExtra);
 }
 
 function ProntuarioSessionPhotos({ fotosProc, onPreviewPhoto, selectedPatientId }) {
@@ -451,7 +464,7 @@ export function PatientProfileView({
   onProfileNavigatePrev,
   onProfileNavigateNext,
   clinicaInfo,
-  perfilInfo: _perfilInfo,
+  perfilInfo,
   patientListBump,
 }) {
   const toast = useToast();
@@ -654,7 +667,7 @@ export function PatientProfileView({
       const pacienteCtx = contextoPacienteFicha(patient, hojeIso);
       const { generateFichaPacientePdf } = await import('../../utils/pdfGenerator');
       const clinicaCtx = Object.fromEntries(
-        ['nome', 'endereco', 'telefone', 'cnpj'].map((campo) => [campo, clinicaInfo?.[campo]]),
+        ['nome', 'endereco', 'telefone', 'cnpj', 'cidade', 'estado', 'uf'].map((campo) => [campo, clinicaInfo?.[campo]]),
       );
       generateFichaPacientePdf({
         clinicaCtx,
@@ -2058,6 +2071,11 @@ export function PatientProfileView({
                                                   pacienteNome: selectedPatient.nome,
                                                   profissionalNome: proc.profissionalNome,
                                                   dataHora: formatDataHoraAssinaturaPtBr(emAssinProf || emAssinPac, fuso),
+                                                  clinicaInfo,
+                                                  pacienteCtx: selectedPatient,
+                                                  perfilInfo,
+                                                  procedimentoNome: proc.procedimentoNome || proc.nome,
+                                                  fuso,
                                                 })
                                               }
                                               className="flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#0f172a] shadow-sm hover:bg-[#f8fafc] transition-colors"
@@ -2220,7 +2238,12 @@ export function PatientProfileView({
                 />
               )}
               {patientDetailTab === 'documentos' && (
-                  <DocumentosAssinadosTab pacienteId={selectedPatient?.id} />
+                  <DocumentosAssinadosTab
+                    pacienteId={selectedPatient?.id}
+                    paciente={selectedPatient}
+                    clinicaInfo={clinicaInfo}
+                    perfilInfo={perfilInfo}
+                  />
                 )}
               </div>
             </div>

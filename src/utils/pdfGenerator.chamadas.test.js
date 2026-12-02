@@ -5,11 +5,26 @@ const chamadas = [];
 vi.mock("jspdf", () => {
   class FolhaFalsa {
     constructor() {
+      this.internal = {
+        pageSize: { getWidth: () => 210, getHeight: () => 297 },
+        getNumberOfPages: () => 1,
+      };
       chamadas.push({ op: "new" });
     }
 
-    text(valor) {
+    text(valor, x, y) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) {
+        throw new TypeError("jsPDF.text exige coordenadas x e y numéricas");
+      }
       chamadas.push({ op: "text", valor: String(valor) });
+    }
+
+    splitTextToSize(valor) {
+      return [String(valor)];
+    }
+
+    addImage(...args) {
+      chamadas.push({ op: "addImage", args });
     }
 
     save(nome) {
@@ -20,9 +35,15 @@ vi.mock("jspdf", () => {
       chamadas.push({ op: "addPage" });
     }
 
+    setPage() {}
     setFont() {}
-
     setFontSize() {}
+    setTextColor() {}
+    setDrawColor() {}
+    setFillColor() {}
+    setLineWidth() {}
+    line() {}
+    roundedRect() {}
   }
 
   return { default: FolhaFalsa };
@@ -68,17 +89,21 @@ describe("generateTermoPdf", () => {
       nome: "termo_de_consentimento.pdf",
     });
     expect(textos()).toEqual([
-      "CLÍNICA:",
-      "Clinica Sol — Rua A — Contato: 11",
-      "PROFISSIONAL:",
-      "Dra Lua — Registro/CPF: 1",
-      "PACIENTE:",
+      "Clinica Sol",
+      "TERMO DE CONSENTIMENTO",
+      "Rua A · Contato: 11",
+      "Documento clínico",
+      "PACIENTE",
+      "PROFISSIONAL",
       "Ana — CPF: 1 — Contato: 9",
+      "Dra Lua — Registro/CPF: 1",
       "TERMO CURTO",
       "Paragrafo curto.",
+      "PACIENTE",
       "Ana",
-      "Dra Lua",
       "Paciente · CPF: 1",
+      "PROFISSIONAL",
+      "Dra Lua",
       "Profissional · Registro/CPF: 1",
       "Procedi · Termo de Consentimento Informado",
       "Página 1 de 1",
@@ -88,7 +113,7 @@ describe("generateTermoPdf", () => {
   it("troca título vazio pelo nome do termo e corta a continuação em 50 caracteres", async () => {
     await generateTermoPdf({
       titulo: "",
-      conteudo: "a".repeat(901),
+      conteudo: Array.from({ length: 60 }, (_v, i) => `<p>Linha ${i + 1}</p>`).join(""),
       pacienteCtx: PACIENTE,
       clinicaCtx: CLINICA,
       profissionalCtx: PROFISSIONAL,
@@ -164,6 +189,14 @@ describe("generateFichaPacientePdf", () => {
       "—",
       "INDICAÇÃO",
       "—",
+      "ATENDIMENTOS",
+      "0",
+      "DOCUMENTOS",
+      "—",
+      "REGISTROS FOTOGRÁFICOS",
+      "—",
+      "ÚLTIMO ATENDIMENTO",
+      "—",
       "01",
       "ALERTAS CLÍNICOS",
       "verificar antes de qualquer procedimento",
@@ -191,6 +224,7 @@ describe("generateFichaPacientePdf", () => {
       "—",
       "MANUTENÇÃO",
       "—",
+      "Responsável técnico · — · —",
       "Paciente · Ana",
       "Nº 10",
       "Documento sigiloso. O titular pode pedir cópia, correção ou portabilidade, conforme a lei de proteção de dados.",

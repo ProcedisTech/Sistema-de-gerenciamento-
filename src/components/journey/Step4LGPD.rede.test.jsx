@@ -458,17 +458,21 @@ describe("Step3Termos — recusa e próximo termo", () => {
       args: [{ orientation: "portrait", format: "a4" }],
     });
     expect(textosDoPdf()).toEqual([
-      "CLÍNICA:",
-      "Clinica — R — Contato: 1",
-      "PROFISSIONAL:",
-      "Dra — Registro/CPF: 1",
-      "PACIENTE:",
+      "Clinica",
+      "TERMO DE CONSENTIMENTO",
+      "R · Contato: 1",
+      "Documento clínico",
+      "PACIENTE",
+      "PROFISSIONAL",
       "Ana — CPF: 1 — Contato: 1",
+      "Dra — Registro/CPF: 1",
       "TERMO UM",
       "Texto um.",
+      "PACIENTE",
       "Ana",
-      "Dra",
       "Paciente · CPF: 1",
+      "PROFISSIONAL",
+      "Dra",
       "Profissional · Registro/CPF: 1",
       "Procedi · Termo de Consentimento Informado",
       "Página 1 de 1",
@@ -513,9 +517,9 @@ describe("Step3Termos — recusa e próximo termo", () => {
     fireEvent.click(botaoExportar());
     await esperarSalvar();
     const paginas = folhas.filter((f) => f.op === "addPage");
-    expect(paginas).toHaveLength(11);
+    expect(paginas).toHaveLength(2);
     paginas.forEach((p) => expect(p.args).toEqual(["a4", "portrait"]));
-    expect(textosDoPdf().at(-1)).toBe("Página 12 de 12");
+    expect(textosDoPdf().at(-1)).toBe("Página 3 de 3");
     expect(textosDoPdf()).toContain("TERMO LONGO");
     expect(folhas.filter((f) => f.op === "save")).toHaveLength(1);
   });
