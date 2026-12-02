@@ -357,8 +357,11 @@ export function GestaoUsuariosView({
   // Sem permissão de equipe e fora da própria ficha: só o aviso (depois de todos os ganchos).
   if (!canSeeConfigEquipe && !ehOProprio) {
     return (
-      <div className={CLASSE_RAIZ} data-testid="equipe-raiz">
-        <p>Você não tem permissão para visualizar a equipe.</p>
+      <div
+        className={`${CLASSE_RAIZ} rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.08)]`}
+        data-testid="equipe-raiz"
+      >
+        <p className="text-sm font-medium text-slate-700">Você não tem permissão para visualizar a equipe.</p>
       </div>
     );
   }
@@ -564,7 +567,11 @@ export function GestaoUsuariosView({
   } else if (pessoaDaFicha) {
     conteudo = montarFicha();
   } else if (soOProprio) {
-    conteudo = <p role="status">Carregando seu usuário…</p>;
+    conteudo = (
+      <p role="status" className="text-sm font-medium text-slate-600">
+        Carregando seu usuário…
+      </p>
+    );
   } else if (aba === "perfis") {
     conteudo = montarAbaPerfis();
   } else if (aba === "auditoria") {

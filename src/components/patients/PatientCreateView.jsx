@@ -373,13 +373,24 @@ export function PatientCreateView({
     const rotuloLista = 'Voltar para a Lista';
     const rotuloPacientes = 'Voltar para Pacientes';
     const mioloRestrito = (
-      <div data-cadastro="restrito">
-        <h3>{tituloRestrito}</h3>
-        <p>{textoRestrito}</p>
-        <button type="button" onClick={handleClose}>
+      <div
+        data-cadastro="restrito"
+        className="flex w-full flex-col gap-4 rounded-xl border border-[#e2e8f0] bg-white p-5 text-left shadow-[0_1px_3px_rgba(15,23,42,0.08)]"
+      >
+        <h3 className="text-lg font-bold text-slate-900">{tituloRestrito}</h3>
+        <p className="text-sm leading-relaxed text-slate-600">{textoRestrito}</p>
+        <button
+          type="button"
+          onClick={handleClose}
+          className="inline-flex min-h-10 items-center justify-center rounded-[10px] border border-slate-200 bg-white px-4 text-[13px] font-semibold text-slate-800 hover:border-[#00a88e] hover:text-[#007F6B]"
+        >
           {rotuloLista}
         </button>
-        <button type="button" onClick={handleClose}>
+        <button
+          type="button"
+          onClick={handleClose}
+          className="inline-flex min-h-10 items-center justify-center rounded-[10px] border border-slate-200 bg-white px-4 text-[13px] font-semibold text-slate-800 hover:border-[#00a88e] hover:text-[#007F6B]"
+        >
           {rotuloPacientes}
         </button>
       </div>

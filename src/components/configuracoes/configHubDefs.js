@@ -78,7 +78,7 @@ export const CATEGORY_DEFS = [
   },
   {
     key: 'equipe',
-    label: 'Equipe',
+    label: 'Pacientes',
     description: 'Pacientes inativados',
     icon: Users,
     color: '#EC4899',

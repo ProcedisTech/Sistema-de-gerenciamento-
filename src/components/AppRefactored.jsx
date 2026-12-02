@@ -102,6 +102,7 @@ import CancelarAgendaModal from './agenda/CancelarAgendaModal.jsx';
 // ReagendarAgendaModal removido — substituído por AgendaFormModal em modo 'reagendar'.
 import { IniciarAtendimentoToleranciaModal } from './agenda/IniciarAtendimentoToleranciaModal.jsx';
 import { useAgendaPage } from './agenda/useAgendaPage.js';
+import { cancelarRetornosVinculados } from './agenda/cancelarRetornosVinculados.js';
 import { DisponibilidadeRevisionProvider } from '../contexts/DisponibilidadeRevisionProvider.jsx';
 import { AvisosProvider } from '../contexts/AvisosProvider.jsx';
 import { ConfirmacaoPublicaPage } from './agenda/ConfirmacaoPublicaPage';
@@ -837,16 +838,22 @@ function AppRefactoredInner({ onCanalAvisos }) {
         const ok = await agendaSchedule.handleCancelar(row.agendaId, payload);
         if (ok) {
           if (Array.isArray(payload.cancelarRetornos) && payload.cancelarRetornos.length > 0) {
-            for (const ret of payload.cancelarRetornos) {
-              const retId = ret.agendaId || ret.id;
-              if (retId) {
-                await agendaSchedule.handleCancelar(retId, payload, {
-                  successToast: false,
-                  skipDashboardRefresh: true,
-                });
-              }
+            const { falharam } = await cancelarRetornosVinculados(
+              payload.cancelarRetornos,
+              payload,
+              agendaSchedule.handleCancelar,
+            );
+            if (falharam.length > 0) {
+              toast.error(
+                falharam.length === 1
+                  ? 'O procedimento foi cancelado, mas 1 retorno vinculado não pôde ser cancelado.'
+                  : `O procedimento foi cancelado, mas ${falharam.length} retornos vinculados não puderam ser cancelados.`,
+              );
+            } else {
+              toast.success('Procedimento e retorno vinculado cancelados com sucesso');
             }
-            toast.success('Procedimento e retorno vinculado cancelados com sucesso');
+            await agendaSchedule.refreshDashboard();
+            onAgendaPatientSyncRef.current();
           }
           setScheduleCancelRow(null);
         }

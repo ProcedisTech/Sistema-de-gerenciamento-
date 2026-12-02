@@ -18,6 +18,7 @@ import {
   procedimentosApi,
 } from '../../services/api';
 import { formatAgendamentoApiError, isAgendaSlotOverlapError } from '../../utils/agendaErrors.js';
+import { normalizeDisponibilidade } from '../../utils/normalizeDisponibilidade.js';
 import {
   bloqueioTimeToMinutes,
   boundsDoExpediente,
@@ -311,6 +312,19 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
       cancelled = true;
     };
   }, [authEnabled, orgIdStr]);
+
+  const disponibilidadesNormalizadas = useMemo(() => {
+    const mapa = disponibilidades && typeof disponibilidades === 'object' ? disponibilidades : {};
+    return Object.fromEntries(
+      Object.entries(mapa).map(([chave, valor]) => [
+        chave,
+        normalizeDisponibilidade(valor, clinicaHorarios),
+      ]),
+    );
+  }, [disponibilidades, clinicaHorarios]);
+
+  const disponibilidadesNormalizadasRef = useRef(disponibilidadesNormalizadas);
+  disponibilidadesNormalizadasRef.current = disponibilidadesNormalizadas;
 
   const [dispCalendarioDia, setDispCalendarioDia] = useState('');
   const [dispMonthDtos, setDispMonthDtos] = useState([]);
@@ -1204,8 +1218,8 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
 
   const dispProfissionalDisponibilidade = useMemo(() => {
     const role = String(roleUserIdAgenda || '').trim();
-    return disponibilidades[role] || [];
-  }, [roleUserIdAgenda, disponibilidades]);
+    return disponibilidadesNormalizadas[role] || [];
+  }, [roleUserIdAgenda, disponibilidadesNormalizadas]);
 
   /** Soma das durações do catálogo dos procedimentos selecionados (fallback 30). */
   const calendarioFitDuracaoMin = useMemo(() => {
@@ -1229,6 +1243,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     return buildMonthHeatmap({
       monthDate: dispMonthDate,
       disponibilidade: dispProfissionalDisponibilidade,
+      clinicaHorarios,
       dtos: dispMonthDtos,
       todayIso,
       excludeAgendaId: editingAppointment?.agendaId,
@@ -1247,6 +1262,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     dispCalendarioDia,
     form.data,
     calendarioFitDuracaoMin,
+    clinicaHorarios,
   ]);
 
   const dispNeutralHeatmap = useMemo(() => {
@@ -1445,7 +1461,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     for (let attempt = 0; attempt < 4; attempt += 1) {
       const dtos = await ensureDispMonthLoaded(monthCursor);
       const disp =
-        disponibilidadesRef.current[role] ||
+        disponibilidadesNormalizadasRef.current[role] ||
         dispProfissionalDisponibilidade ||
         [];
 
@@ -1725,7 +1741,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
           return next;
         }
         if (!prof) return next;
-        const disp = disponibilidades[prof];
+        const disp = disponibilidadesNormalizadas[prof];
         const bounds = boundsDoExpediente(disp, iso);
         if (!bounds.ok) {
           setBloqueioFormErrors((e) => ({
@@ -1749,7 +1765,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
         };
       });
     },
-    [roleUserIdAgenda, disponibilidades],
+    [roleUserIdAgenda, disponibilidadesNormalizadas],
   );
 
   const updateBloqueioForm = useCallback(
@@ -1770,7 +1786,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
             };
           }
           if (prev.data && prof) {
-            const disp = disponibilidades[prof];
+            const disp = disponibilidadesNormalizadas[prof];
             const bounds = boundsDoExpediente(disp, prev.data);
             if (!bounds.ok) {
               setBloqueioFormErrors((e) => ({ ...e, data: bounds.error }));
@@ -1807,7 +1823,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
       });
       setBloqueioFormErrors((prev) => ({ ...prev, [field]: undefined }));
     },
-    [roleUserIdAgenda, disponibilidades],
+    [roleUserIdAgenda, disponibilidadesNormalizadas],
   );
 
   const validateBloqueioForm = useCallback(() => {
@@ -1820,7 +1836,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     }
 
     if (bloqueioForm.diaInteiro) {
-      const disp = disponibilidades[prof];
+      const disp = disponibilidadesNormalizadas[prof];
       const bounds = bloqueioForm.data
         ? boundsDoExpediente(disp, bloqueioForm.data)
         : { ok: false, error: 'Selecione a data.' };
@@ -1851,7 +1867,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     }
     setBloqueioFormErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
-  }, [roleUserIdAgenda, bloqueioForm, todayIso, disponibilidades]);
+  }, [roleUserIdAgenda, bloqueioForm, todayIso, disponibilidadesNormalizadas]);
 
   const saveBloqueio = useCallback(async () => {
     if (isNivel1) return false;
@@ -2049,6 +2065,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
           () => agendasApi.reagendar(agendaId, payload),
           () => agendasApi.reagendar(agendaId, payload, { forcar: true }),
           confirmarForaDoExpediente,
+          canEncaixarForaDisp,
         );
         if (resultado === null) return false;
         if (opts.successToast !== false) {
@@ -2066,7 +2083,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
         setError('');
         return true;
       } catch (e) {
-        const msg = formatAgendamentoApiError(e);
+        const msg = formatAgendamentoApiError(e, { podeEncaixar: canEncaixarForaDisp });
         toastError(e?.body?.message || msg || 'Erro ao reagendar');
         setError(msg);
         return false;
@@ -2076,6 +2093,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     },
     [
       abrirConfirmacaoForaDisp,
+      canEncaixarForaDisp,
       toastSuccess,
       toastError,
       loadMonth,
@@ -2678,6 +2696,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
           () => agendasApi.create(createBody),
           () => agendasApi.create(createBody, { forcar: true }),
           abrirConfirmacaoForaDisp,
+          canEncaixarForaDisp,
         );
         if (created === null) return false;
         if (created?.id == null) throw new Error('Resposta da API sem id da agenda.');
@@ -2721,6 +2740,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
           () => agendasApi.create(createBody),
           () => agendasApi.create(createBody, { forcar: true }),
           abrirConfirmacaoForaDisp,
+          canEncaixarForaDisp,
         );
         if (created === null) return false;
         if (created?.id == null) throw new Error('Resposta da API sem id da agenda.');
@@ -2796,10 +2816,12 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
             const created = await executarComBypassDisp(
               () => agendasApi.create(createBody),
               () => agendasApi.create(createBody, { forcar: true }),
+              abrirConfirmacaoForaDisp,
+              canEncaixarForaDisp,
             );
             if (created === null) {
               resultados.push({ id: catalogoProcedimentoSaudeId, status: 'cancelado' });
-              continue;
+              break;
             }
             if (created?.id == null) throw new Error('Resposta da API sem id da agenda.');
             createdDtos.push(created);
@@ -2887,7 +2909,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
       toastSuccess(modalMode === 'reagendar' ? 'Agendamento reagendado.' : 'Agendamento salvo.');
       return true;
     } catch (e) {
-      setError(formatAgendamentoApiError(e));
+      setError(formatAgendamentoApiError(e, { podeEncaixar: canEncaixarForaDisp }));
       return false;
     }
   }, [
@@ -2975,7 +2997,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     daySheetOpen,
     openDaySheet,
     closeDaySheet,
-    disponibilidades,
+    disponibilidades: disponibilidadesNormalizadas,
     clinicaHorarios,
     invalidateDisponibilidade,
     editingAppointment,

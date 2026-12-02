@@ -73,6 +73,13 @@ export function formatAgendamentoApiError(err, opts = {}) {
   const msg = String(err?.message || '').toLowerCase();
   const raw = err?.message || '';
 
+  if (
+    opts.podeEncaixar === false &&
+    isAgendaForaDisponibilidadeError(err)
+  ) {
+    return 'Este horário está fora da disponibilidade do profissional e você não tem permissão para encaixar. Escolha um horário dentro da disponibilidade.';
+  }
+
   if (status === 401 && err?.sessaoExpirada === true) {
     return `${raw || '[HTTP 401]'} — Sessão não autenticada: confira no Network se o POST envia Cookie com jwt, use só http://localhost:5173 ou só http://127.0.0.1:5173 (não misture), e deixe VITE_API_BASE_URL vazio em dev.`;
   }

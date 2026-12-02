@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Building2, Loader2 } from 'lucide-react';
 import { resolveApiUrl } from '../../config/apiEnv';
 import { authHeadersForFetch } from '../../services/api';
@@ -11,6 +11,10 @@ export function SelecionarClinica({ setOrgId, onComplete }) {
   const [orgs, setOrgs] = useState([]);
   const [error, setError] = useState('');
   const [selecting, setSelecting] = useState(null);
+  const onCompleteRef = useRef(onComplete);
+  const setOrgIdRef = useRef(setOrgId);
+  onCompleteRef.current = onComplete;
+  setOrgIdRef.current = setOrgId;
 
   useEffect(() => {
     let cancelled = false;
@@ -32,9 +36,9 @@ export function SelecionarClinica({ setOrgId, onComplete }) {
 
         if (!cancelled && list.length === 1) {
           const id = list[0]?.id ?? list[0]?.organizacaoSaudeId;
-          if (id && typeof setOrgId === 'function') {
-            setOrgId(String(id));
-            if (typeof onComplete === 'function') onComplete();
+          if (id && typeof setOrgIdRef.current === 'function') {
+            setOrgIdRef.current(String(id));
+            if (typeof onCompleteRef.current === 'function') onCompleteRef.current();
           }
         }
       } catch {
@@ -46,14 +50,14 @@ export function SelecionarClinica({ setOrgId, onComplete }) {
     return () => {
       cancelled = true;
     };
-  }, [setOrgId, onComplete]);
+  }, []);
 
   const handleSelect = (org) => {
     const id = org?.id ?? org?.organizacaoSaudeId;
     if (!id) return;
     setSelecting(String(id));
-    if (typeof setOrgId === 'function') setOrgId(String(id));
-    if (typeof onComplete === 'function') onComplete();
+    if (typeof setOrgIdRef.current === 'function') setOrgIdRef.current(String(id));
+    if (typeof onCompleteRef.current === 'function') onCompleteRef.current();
   };
 
   if (loading) {

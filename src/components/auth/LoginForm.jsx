@@ -21,7 +21,7 @@ function Cabecalho() {
         <div className="bg-[#00a88e] p-4 rounded-2xl shadow-lg">
           <Shield className="h-8 w-8 text-white" strokeWidth={2} aria-hidden="true" />
         </div>
-        <h1 className="text-[28px] font-bold text-[#0f172a] mb-2">Procedi</h1>
+        <h1 className="mb-3 text-[28px] font-bold text-[#0f172a]">Procedi</h1>
         <p className="text-[#64748b] text-[14px] mb-3 font-medium">Sistema de Gerenciamento Premium</p>
         <p className="mb-6 flex items-center gap-2 text-[12px] font-semibold text-[#0f766e]">
           <span className="relative flex h-2 w-2">
@@ -92,6 +92,7 @@ export function LoginForm({
     setSignUpError('');
     setSignUpSuccess(false);
     setConfirmPassword('');
+    setPassword('');
   };
 
   const onSubmitLogin = (e) => {
@@ -230,10 +231,11 @@ export function LoginForm({
   );
 
   return (
-    <div className="flex items-center justify-center h-screen bg-gradient-to-br from-[#f0fdfa] to-[#f8fbfb]">
-      <div className="w-full max-w-[420px] mx-4">
-        <div className="bg-white rounded-2xl border border-app-border shadow-xl overflow-hidden">
+    <div className="flex min-h-screen items-center justify-center overflow-y-auto bg-gradient-to-br from-[#f0fdfa] to-[#f8fbfb] py-10 px-4">
+      <div className="w-full max-w-[420px]">
+        <div className="overflow-hidden rounded-2xl border border-app-border bg-white shadow-xl">
           <Cabecalho />
+          <div className="p-8">
           <p className="mb-6 text-center text-[13px] font-medium text-[#64748b]">
             {isRegister ? 'Crie sua conta' : 'Acesse com seu e-mail e senha'}
           </p>
@@ -260,6 +262,7 @@ export function LoginForm({
           >
             {isRegister ? 'Já tem conta? Entrar' : 'Não tem conta? Cadastre-se'}
           </button>
+          </div>
         </div>
       </div>
     </div>

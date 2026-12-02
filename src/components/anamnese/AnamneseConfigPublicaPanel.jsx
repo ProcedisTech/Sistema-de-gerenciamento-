@@ -211,7 +211,7 @@ function Botao({ estilo = btnSecundario, tipo = "button", ...resto }) {
   return <button type={tipo} className={estilo} {...resto} />;
 }
 
-function SecaoEndereco({ slug, copiado, aoCopiar }) {
+function SecaoEndereco({ link, copiado, aoCopiar }) {
   const Icone = copiado ? Check : Copy;
   return (
     <Secao
@@ -221,9 +221,9 @@ function SecaoEndereco({ slug, copiado, aoCopiar }) {
     >
       <div className="flex items-center gap-2">
         <div className="flex-1 select-all rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">
-          {slug ? `procedi.app/a/${slug}` : "Slug não configurado"}
+          {link || "Slug não configurado"}
         </div>
-        <Botao disabled={!slug} onClick={aoCopiar}>
+        <Botao disabled={!link} onClick={aoCopiar}>
           <Icone
             size={16}
             {...(copiado && { className: "text-emerald-600" })}
@@ -457,7 +457,7 @@ export function AnamneseConfigPublicaPanel() {
           <ConfigFormSectionsSkeleton sections={3} />
         ) : (
           <div className="rounded-2xl bg-white px-6 shadow-sm">
-            <SecaoEndereco slug={slug} copiado={copiado} aoCopiar={copiar} />
+            <SecaoEndereco link={link} copiado={copiado} aoCopiar={copiar} />
             <SecaoFicha
               fichas={fichas}
               escolhida={form.anamnesePadraoId}

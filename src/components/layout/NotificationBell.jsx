@@ -16,7 +16,6 @@ export default function NotificationBell({
   const [count, setCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState([]);
-  const [totalElements, setTotalElements] = useState(0);
   const [loading, setLoading] = useState(false);
   const { error: toastError } = useToast();
   const containerRef = useRef(null);
@@ -59,7 +58,6 @@ export default function NotificationBell({
     try {
       const page = await notificacoesApi.listar({ page: 0, size: 20 });
       setItems(Array.isArray(page?.content) ? page.content : []);
-      setTotalElements(typeof page?.totalElements === 'number' ? page.totalElements : 0);
     } catch {
       toastError('Erro ao carregar notificações');
     } finally {
@@ -96,7 +94,6 @@ export default function NotificationBell({
 
   const Icon = count > 0 ? BellRing : Bell;
   const previewItems = items.slice(0, 2);
-  const totalCount = totalElements > 0 ? totalElements : items.length;
 
   return (
     <div ref={containerRef} className="relative">
@@ -198,7 +195,7 @@ export default function NotificationBell({
                 }}
                 className="w-full rounded-lg py-2 text-sm font-medium text-[#00a88e] hover:bg-teal-50"
               >
-                {totalCount > 2 ? `Ver todas (${totalCount})` : 'Ver todas'}
+                Ver todas
               </button>
             </div>
           ) : null}

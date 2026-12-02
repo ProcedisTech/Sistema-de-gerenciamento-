@@ -22,7 +22,7 @@ const DEFAULT_TEMPLATES = {
   confirmacao:
     'Oi {paciente_nome}! Tudo certo? Te lembrando que amanhã ({data}) às {hora} temos seu atendimento. Você pode confirmar sua presença aqui: {link}',
   lembrete:
-    'Oi {paciente_nome}! Seu atendimento e HOJE as {hora}. To te esperando! Se precisar reagendar, e so clicar: {link}',
+    'Oi {paciente_nome}! Seu atendimento é HOJE às {hora}. Tô te esperando! Se precisar reagendar, é só clicar: {link}',
 };
 
 function TemplateEditor({ titulo, descricao, valor, onChange, onSalvar, salvando }) {

@@ -76,7 +76,7 @@ describe("AnamneseConfigPublicaPanel", () => {
   it("carrega em paralelo e preenche os campos", async () => {
     render(<AnamneseConfigPublicaPanel />);
     expect(salvarBtn()).toBeDisabled();
-    await screen.findByText("procedi.app/a/clinica-x");
+    await screen.findByText(LINK);
     expect(acessoPublicoApi.buscar).toHaveBeenCalledWith();
     expect(anamneseApi.listarFichas).toHaveBeenCalledWith();
     expect(screen.getByRole("combobox")).toHaveValue("f-2");

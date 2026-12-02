@@ -514,9 +514,13 @@ export function AlertasClinicosPanel({
     );
     return (
       <div>
-        <AlertasGroupCards groups={grupos} />
+        <AlertasGroupCards groups={grupos} columns="grid-cols-1" />
         {typeof onVerTodos === "function" ? (
-          <button type="button" onClick={onVerTodos}>
+          <button
+            type="button"
+            onClick={onVerTodos}
+            className={`mt-2 inline-flex min-h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e2e8f0] bg-white px-3 text-xs font-semibold text-[#334155] transition hover:border-slate-300 hover:bg-slate-100 hover:text-[#0f172a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600`}
+          >
             Ver todos
           </button>
         ) : null}

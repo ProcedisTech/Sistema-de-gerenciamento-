@@ -93,6 +93,14 @@ function CaixaDeErro({ texto }) {
   return texto ? <div className={ESTILO.erro}>{texto}</div> : null;
 }
 
+function Moldura({ children }) {
+  return (
+    <div className="flex min-h-screen w-full flex-col items-center bg-slate-50 px-4 py-10 font-sans">
+      <div className="w-full max-w-[640px]">{children}</div>
+    </div>
+  );
+}
+
 function CartaoValida({ nome, validade }) {
   return (
     <div className="mx-auto w-full max-w-[480px] rounded-3xl border border-emerald-200 bg-emerald-50 p-8 text-center shadow-sm">
@@ -100,7 +108,6 @@ function CartaoValida({ nome, validade }) {
       <p className="text-sm text-emerald-700">
         Olá, {nome}. Sua ficha está válida até{' '}
         <strong className="font-semibold">{formatarDataCalendario(validade, 'curta')}</strong>.
-        <br />
       </p>
     </div>
   );
@@ -391,6 +398,7 @@ export function AnamnesePage() {
   if (estado === 'FORMULARIO' && modoConfirmacao) {
     const semDocumento = hydrationStatus === 'failed' || !lookupData?.documento;
     return (
+      <Moldura>
       <div className={`${ESTILO.coluna} ${ESTILO.colunaAnimada}`}>
         <div className={ESTILO.cabecalho}>
           <h2 className={ESTILO.tituloFicha}>{modelo.nome}</h2>
@@ -422,11 +430,13 @@ export function AnamnesePage() {
           Não concordo com estas informações
         </button>
       </div>
+      </Moldura>
     );
   }
 
   if (estado === 'FORMULARIO') {
     return (
+      <Moldura>
       <div className={`${ESTILO.coluna} ${ESTILO.colunaAnimada}`}>
         <div className={ESTILO.cabecalho}>
           <h2 className={ESTILO.tituloFicha}>{modelo.nome}</h2>
@@ -474,6 +484,7 @@ export function AnamnesePage() {
           Não desejo preencher
         </button>
       </div>
+      </Moldura>
     );
   }
 
@@ -483,10 +494,11 @@ export function AnamnesePage() {
     const horaPreenchimento = formatarInstante(agoraMs, fusoPublico, { hour: '2-digit', minute: '2-digit' });
     const rotuloConfirmar = modoConfirmacao ? 'Confirmar e assinar' : 'Confirmar e Enviar Anamnese';
     return (
+      <Moldura>
       <div className="flex w-full flex-col gap-6">
         <h2 className={ESTILO.tituloFicha}>Declaração do Paciente</h2>
         <p className="text-sm text-slate-700">
-          {`Declaração do Paciente\nData do preenchimento: ${dataPreenchimento} às ${horaPreenchimento}`}
+          {`Data do preenchimento: ${dataPreenchimento} às ${horaPreenchimento}`}
         </p>
         <CaixaDeErro texto={errorMsg} />
         <label className="flex items-start gap-3">
@@ -512,17 +524,28 @@ export function AnamnesePage() {
           {modoConfirmacao ? 'Voltar à ficha' : 'Voltar e revisar respostas'}
         </button>
       </div>
+      </Moldura>
     );
   }
 
-  if (estado === 'SUCESSO') return <CartaoSucesso nome={lookupData?.pacienteNome} />;
+  if (estado === 'SUCESSO') {
+    return (
+      <Moldura>
+        <CartaoSucesso nome={lookupData?.pacienteNome} />
+      </Moldura>
+    );
+  }
 
   if (estado === 'VALIDA') {
-    return <CartaoValida nome={lookupData?.pacienteNome} validade={lookupData.validadeAte} />;
+    return (
+      <Moldura>
+        <CartaoValida nome={lookupData?.pacienteNome} validade={lookupData.validadeAte} />
+      </Moldura>
+    );
   }
 
   return (
-    <div className="flex min-h-screen w-full flex-col items-center bg-slate-50 px-4 py-10 font-sans">
+    <Moldura>
       {React.version ? null : null}
       {estado === 'SEM_SOLICITACAO' ? <AvisoPecaARecepcao nome={lookupData?.pacienteNome} /> : null}
       {!clinicSlug ? (
@@ -536,6 +559,6 @@ export function AnamnesePage() {
           aoContinuar={continuar}
         />
       ) : null}
-    </div>
+    </Moldura>
   );
 }

@@ -200,7 +200,7 @@ export function CalendarioMensal({
     <div className="flex h-full min-h-0 flex-1 flex-col select-none">
       {compactChrome ? (
         <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
-          <span className="font-display text-base font-black capitalize text-ink-900">
+          <span className="font-display text-base font-black text-ink-900">
             {monthLabel || '—'}
           </span>
           <div className="flex items-center gap-0.5">
@@ -236,7 +236,7 @@ export function CalendarioMensal({
             <ChevronLeft className={chevronClass} aria-hidden />
           </button>
 
-          <span className="font-display text-lg font-black capitalize text-ink-900 sm:text-xl">
+          <span className="font-display text-lg font-black text-ink-900 sm:text-xl">
             {monthLabel || '—'}
           </span>
 

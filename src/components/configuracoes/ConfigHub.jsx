@@ -41,9 +41,6 @@ export function ConfigHub({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <p className="animate-agenda-rise mb-5 text-[13px] leading-snug text-[#64748b]">
-        Selecione uma área para configurar
-      </p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {visibleCategories.map((cat, index) => (
           <ConfigCategoryCard

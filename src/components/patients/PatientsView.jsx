@@ -99,13 +99,26 @@ export function PatientsView(props) {
   if (idRota != null) {
     if (props.pacienteCarregando === false) {
       return (
-        <div role="alert">
-          <p>Não foi possível carregar o paciente</p>
-          <button type="button" onClick={() => voltarParaLista()}>Voltar</button>
+        <div
+          role="alert"
+          className="mb-3 flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-red-700"
+        >
+          <p className="text-sm font-medium">Não foi possível carregar o paciente</p>
+          <button
+            type="button"
+            onClick={() => voltarParaLista()}
+            className="inline-flex min-h-10 w-fit cursor-pointer items-center justify-center rounded-[10px] border border-slate-200 bg-white px-4 text-[13px] font-semibold text-slate-800 hover:border-[#00a88e] hover:text-[#007F6B]"
+          >
+            Voltar
+          </button>
         </div>
       );
     }
-    return <p role="status">Carregando paciente...</p>;
+    return (
+      <p role="status" className="text-sm font-medium text-slate-600">
+        Carregando paciente...
+      </p>
+    );
   }
 
   if (patientView === 'create') {

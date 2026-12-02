@@ -1,10 +1,24 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, X } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { resolveApiUrl } from "../../config/apiEnv";
 import { authHeadersForFetch } from "../../services/api";
 import { useAviso } from "../../contexts/useAviso.js";
 import { PREFIXO_AVISO } from "../../services/avisos/tiposAviso.js";
 import { useBuscaNoVencimento } from "../hooks/useBuscaNoVencimento.js";
+
+function hrefWhatsappComTelefone(telefone, texto) {
+  const digitos = String(telefone || "").replace(/\D/g, "");
+  let numero = "";
+  if ((digitos.length === 12 || digitos.length === 13) && digitos.startsWith("55")) {
+    numero = digitos;
+  } else if (digitos.length === 10 || digitos.length === 11) {
+    numero = `55${digitos}`;
+  }
+  const base = numero ? `https://wa.me/${numero}` : "https://wa.me/";
+  return `${base}?text=${encodeURIComponent(texto)}`;
+}
+
 /**
  * @param {{ metodoCodigo: string, canalCodigo?: string|null }} escolha
  *   metodoCodigo: DISPOSITIVO_PROPRIO_LOCAL | DISPOSITIVO_PROPRIO_REMOTO | ...
@@ -199,26 +213,30 @@ export function AguardandoPacienteModal({
   const textoWhatsapp = [sessaoData?.urlPublica, sessaoData?.otpCode]
     .filter(Boolean)
     .join(" ");
-  const hrefWhatsapp = `https://wa.me/?text=${encodeURIComponent(textoWhatsapp)}`;
+  const hrefWhatsapp = hrefWhatsappComTelefone(telefonePaciente, textoWhatsapp);
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="aguardando-paciente-titulo"
+      className="fixed inset-0 z-[230] flex items-center justify-center bg-black/50 p-4"
     >
-      <button
-        type="button"
-        onClick={onClose}
-        disabled={cancelando}
-        aria-label="Fechar"
-        className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 transition-colors disabled:opacity-50"
-      >
-        <X className="h-4 w-4" />
-      </button>
+      <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={cancelando}
+          aria-label="Fechar"
+          className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-colors hover:bg-slate-200 disabled:opacity-50"
+        >
+          <X className="h-4 w-4" />
+        </button>
 
-      {loading && !sessaoData ? <p>Gerando sessão segura...</p> : null}
-      {error ? <p>{error}</p> : null}
+        {loading && !sessaoData ? (
+          <p className="py-8 text-center text-sm text-slate-600">Gerando sessão segura...</p>
+        ) : null}
+        {error ? <p className="py-2 text-sm font-medium text-red-600">{error}</p> : null}
 
       {concluido ? (
         recusado ? (
@@ -244,23 +262,31 @@ export function AguardandoPacienteModal({
           </div>
         )
       ) : sessaoData ? (
-        <div className="flex flex-col items-center gap-3 py-6">
+        <div className="flex flex-col items-center gap-3 py-2">
           <h2
             id="aguardando-paciente-titulo"
             className="text-xl font-bold text-slate-900"
           >
             Aguardando Paciente
           </h2>
+          {isQr && sessaoData.urlPublica ? (
+            <QRCodeSVG value={sessaoData.urlPublica} size={180} className="rounded-lg" />
+          ) : null}
           {isWhatsApp && sessaoData.urlPublica ? (
             <>
-              <p>Link gerado com sucesso!</p>
-              <a href={hrefWhatsapp} target="_blank" rel="noreferrer">
+              <p className="text-sm font-semibold text-emerald-700">Link gerado com sucesso!</p>
+              <a
+                href={hrefWhatsapp}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-10 items-center justify-center rounded-xl bg-[#25D366] px-4 text-sm font-bold text-white hover:bg-[#1ebe5d]"
+              >
                 Enviar via WhatsApp
               </a>
               {sessaoData.otpCode ? (
-                <p>
+                <p className="text-sm text-slate-600">
                   Código de verificação:{" "}
-                  <span className={["font-mono", "font-bold"].join(" ")}>
+                  <span className="font-mono font-bold text-slate-900">
                     {sessaoData.otpCode}
                   </span>
                 </p>
@@ -296,6 +322,7 @@ export function AguardandoPacienteModal({
           ) : null}
         </div>
       ) : null}
+      </div>
     </div>
   );
 }
