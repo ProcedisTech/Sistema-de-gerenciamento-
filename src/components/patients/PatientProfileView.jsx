@@ -517,6 +517,7 @@ export function PatientProfileView({
   const [inativarSenha, setInativarSenha] = useState('');
   const [inativarSenhaErro, setInativarSenhaErro] = useState('');
   const [inativarSubmitting, setInativarSubmitting] = useState(false);
+  const [documentosVisita, setDocumentosVisita] = useState({ chave: null, abriu: false });
   const profilePhotoInputRef = useRef(null);
   const alertasCardRef = useRef(null);
   const ultimaVisitaCardDisplay = useMemo(() => {
@@ -1570,6 +1571,20 @@ export function PatientProfileView({
     return <Navigate replace to={caminhos.paciente(rota.pacienteId, destino)} />;
   }
 
+  const chavePaciente = selectedPatient?.id ?? null;
+  let visitaDocumentos = documentosVisita;
+  if (visitaDocumentos.chave !== chavePaciente) {
+    visitaDocumentos = {
+      chave: chavePaciente,
+      abriu: patientDetailTab === 'documentos',
+    };
+    setDocumentosVisita(visitaDocumentos);
+  } else if (patientDetailTab === 'documentos' && !visitaDocumentos.abriu) {
+    visitaDocumentos = { chave: chavePaciente, abriu: true };
+    setDocumentosVisita(visitaDocumentos);
+  }
+  const manterDocumentos = visitaDocumentos.abriu && visitaDocumentos.chave === chavePaciente;
+
   return (
     <div className="flex flex-col gap-5">
       {detailLoading && (
@@ -1785,7 +1800,7 @@ export function PatientProfileView({
             </div>
           ) : null}
           <div className="overflow-hidden rounded-[18px] border border-[#e2e8f0] bg-white shadow-md">
-            <div className="sticky top-0 z-10 flex w-full min-w-0 flex-nowrap items-stretch gap-0.5 overflow-x-auto no-scrollbar border-b border-[#e2e8f0] bg-white px-2 sm:gap-1 sm:px-3">
+            <div className="sticky top-0 z-10 flex w-full min-w-0 flex-wrap items-stretch gap-0.5 border-b border-[#e2e8f0] bg-white px-2 sm:gap-1 sm:px-3">
               {[
                 { key: 'planos', label: 'Planos & Evolução', title: 'Planos de Tratamento & Evolução Fotográfica', icon: BookOpen, visivel: canSeeOrcamentos },
                 { key: 'avulsos', label: 'Atendimentos Sem Plano', title: 'Procedimentos e Atendimentos Sem Plano', icon: Sparkles, visivel: true },
@@ -2237,14 +2252,18 @@ export function PatientProfileView({
                   galeriaFotosInicial={apiGaleriaItems}
                 />
               )}
-              {patientDetailTab === 'documentos' && (
+              {manterDocumentos ? (
+                <div hidden={patientDetailTab !== 'documentos'}>
                   <DocumentosAssinadosTab
+                    key={selectedPatient?.id}
+                    ativa={patientDetailTab === 'documentos'}
                     pacienteId={selectedPatient?.id}
                     paciente={selectedPatient}
                     clinicaInfo={clinicaInfo}
                     perfilInfo={perfilInfo}
                   />
-                )}
+                </div>
+              ) : null}
               </div>
             </div>
           </div>
