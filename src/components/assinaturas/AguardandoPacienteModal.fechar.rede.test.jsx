@@ -89,10 +89,10 @@ describe("rede · aguardando o paciente: fechar e limpeza", () => {
     const { rerender } = render(elemento());
     await assentar();
     await assentar();
-    expect(screen.getByText("Sessão expirado")).toBeTruthy();
+    expect(screen.getByText("Sessão expirada")).toBeTruthy();
     expect(screen.getByText("Aguardando Paciente")).toBeTruthy();
     rerender(elemento({ sessaoExternaPayload: {} }));
-    expect(screen.queryByText("Sessão expirado")).toBeNull();
+    expect(screen.queryByText("Sessão expirada")).toBeNull();
     expect(screen.queryByText("Aguardando Paciente")).toBeNull();
   });
 

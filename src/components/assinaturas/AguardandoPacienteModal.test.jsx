@@ -3,6 +3,7 @@ import { render, screen, waitFor, act } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import '@testing-library/jest-dom';
 import { AguardandoPacienteModal } from './AguardandoPacienteModal.jsx';
+import { montarMensagemWhatsapp } from './aguardandoPacienteHelpers.js';
 import { criarAvisosFalsos } from '../../test/avisosFalsos.jsx';
 import { AVISO } from '../../services/avisos/tiposAviso.js';
 
@@ -398,5 +399,103 @@ describe('AguardandoPacienteModal', () => {
     });
     expect(statusCalls()).toBe(2);
     vi.useRealTimers();
+  });
+
+  it('A-05, V-04, V-30, V-45, V-75: exibe moldura modal, QRCodeSVG no QR e link wa.me/55 com mensagem formatada (A-06/A-07/V-44)', async () => {
+    const url = 'https://procedi.app/assinar/11111111-1111-4111-8111-111111111111';
+    const texto = montarMensagemWhatsapp(url, '654321');
+    expect(texto).toContain('\n' + url + '\n');
+    expect(texto).toContain('Código de verificação: 654321');
+    expect(texto.startsWith('Olá!')).toBe(true);
+
+    fetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ sessaoId: 's1', urlPublica: url, otpCode: '654321' }),
+    });
+
+    const { rerender, container } = render(
+      <AguardandoPacienteModal
+        open={true}
+        onClose={vi.fn()}
+        escolha={{ metodoCodigo: 'DISPOSITIVO_PROPRIO_LOCAL', canalCodigo: null }}
+        sessaoExternaPayload={{ termoAssinaturaId: 't1', telefonePaciente: '11999998888' }}
+        onAssinaturaConcluida={vi.fn()}
+        onCancelar={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
+    expect(screen.getByRole('dialog').className).toContain('fixed inset-0');
+    expect(container.querySelector('svg')).toBeInTheDocument();
+
+    rerender(
+      <AguardandoPacienteModal
+        open={true}
+        onClose={vi.fn()}
+        escolha={{ metodoCodigo: 'DISPOSITIVO_PROPRIO_REMOTO', canalCodigo: 'WHATSAPP' }}
+        sessaoExternaPayload={{ termoAssinaturaId: 't1', telefonePaciente: '(11) 99999-8888' }}
+        onAssinaturaConcluida={vi.fn()}
+        onCancelar={vi.fn()}
+        onTrocarMetodo={vi.fn()}
+      />,
+    );
+
+    const link = await screen.findByRole('link', { name: 'Enviar via WhatsApp' });
+    expect(link.getAttribute('href')).toContain('https://wa.me/5511999998888?text=');
+    expect(screen.getByText('Link gerado com sucesso!')).toBeInTheDocument();
+  });
+
+  it('V-49 e V-76: Tentar outro método chama onTrocarMetodo e status EXPIRADO/erro do /gerar mostram frases corretas', async () => {
+    const onTrocarMetodo = vi.fn().mockResolvedValue(undefined);
+    const onCancelar = vi.fn();
+
+    fetch.mockImplementation((url) => {
+      if (String(url).includes('/gerar')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ sessaoId: 's-exp', urlPublica: 'https://procedi.app/assinar/s-exp' }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ status: 'EXPIRADO' }),
+      });
+    });
+
+    const { userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+
+    const { rerender } = render(
+      <AguardandoPacienteModal
+        open={true}
+        onClose={vi.fn()}
+        escolha={{ metodoCodigo: 'DISPOSITIVO_PROPRIO_REMOTO', canalCodigo: 'WHATSAPP' }}
+        sessaoExternaPayload={{ termoAssinaturaId: 't-exp', telefonePaciente: '11999998888' }}
+        onAssinaturaConcluida={vi.fn()}
+        onCancelar={onCancelar}
+        onTrocarMetodo={onTrocarMetodo}
+      />,
+    );
+
+    expect(await screen.findByText('Sessão expirada')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Tentar outro método' }));
+    expect(onTrocarMetodo).toHaveBeenCalledTimes(1);
+    expect(onCancelar).not.toHaveBeenCalled();
+
+    fetch.mockResolvedValueOnce({
+      ok: false,
+      json: () => Promise.resolve({ message: 'Envio de link desabilitado para esta clínica' }),
+    });
+    rerender(
+      <AguardandoPacienteModal
+        open={true}
+        onClose={vi.fn()}
+        escolha={{ metodoCodigo: 'DISPOSITIVO_PROPRIO_REMOTO', canalCodigo: 'WHATSAPP' }}
+        sessaoExternaPayload={{ termoAssinaturaId: 't-err', telefonePaciente: '11999998888' }}
+        onAssinaturaConcluida={vi.fn()}
+        onCancelar={onCancelar}
+      />,
+    );
+    expect(await screen.findByText('Envio de link desabilitado para esta clínica')).toBeInTheDocument();
   });
 });

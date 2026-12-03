@@ -44,9 +44,12 @@ vi.mock("./assinaturaPublicaCaptura", async (importar) => {
   };
 });
 
-const BASE = "/api/v1/assinaturas/externa/sess-9";
+const UUID_9 = "99999999-9999-4999-8999-999999999999";
+const UUID_OUTRA = "88888888-8888-4888-8888-888888888888";
+const BASE = `/api/v1/assinaturas/externa/${UUID_9}`;
+const JPEG_VALIDO = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+const PNG_VALIDO = "data:image/png;base64,iVBORw0KGgo=";
 let ctx2d;
-let observadores;
 
 function resp(corpo, ok = true, extra = {}) {
   return { ok, json: () => Promise.resolve(corpo), ...extra };
@@ -85,42 +88,52 @@ async function ateAssinatura(opcoes = {}) {
   await userEvent.click(
     screen.getByRole("button", { name: "Avançar para Identificação" }),
   );
-  await userEvent.click(screen.getByRole("button", { name: /Tirar Foto/ }));
-  await userEvent.click(screen.getByRole("button", { name: "Avançar" }));
+  const tirar = await screen.findByRole("button", { name: /Tirar Foto/ });
+  await waitFor(() => expect(tirar).toBeEnabled());
+  await userEvent.click(tirar);
+  await userEvent.click(await screen.findByRole("button", { name: "Avançar" }));
   return r;
 }
-async function assinarTraco() {
-  fireEvent.pointerDown(document.querySelector("canvas"), {
-    clientX: 1,
-    clientY: 1,
+function desenharNoCanvas(canvas) {
+  vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+    left: 0,
+    top: 0,
+    width: 300,
+    height: 150,
   });
-  await userEvent.click(
-    screen.getByRole("button", { name: "Confirmar Assinatura" }),
-  );
+  fireEvent.mouseDown(canvas, { clientX: 5, clientY: 5, which: 1, buttons: 1 });
+  fireEvent.mouseMove(canvas, { clientX: 40, clientY: 40, which: 1, buttons: 1 });
+  fireEvent.mouseUp(canvas, { clientX: 40, clientY: 40, which: 1, buttons: 0 });
+}
+async function assinarTraco() {
+  desenharNoCanvas(document.querySelector("canvas"));
+  const confirmar = screen.getByRole("button", { name: "Confirmar Assinatura" });
+  await waitFor(() => expect(confirmar).toBeEnabled());
+  await userEvent.click(confirmar);
 }
 
-describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
+describe("PublicSignatureFlow rede (contrato atualizado Card 03)", () => {
   beforeEach(() => {
     gerarPdf.mockReset();
     trocar.mockReset();
     filhos.leitura.mockReset();
     filhos.captura.mockReset();
-    observadores = [];
-    ctx2d = { drawImage: vi.fn(), clearRect: vi.fn() };
+    ctx2d = {
+      drawImage: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      arc: vi.fn(),
+      fill: vi.fn(),
+      closePath: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      stroke: vi.fn(),
+      fillRect: vi.fn(),
+      clearRect: vi.fn(),
+      scale: vi.fn(),
+    };
     vi.stubGlobal("fetch", vi.fn());
-    vi.stubGlobal("location", { pathname: "/assinar/sess-9" });
-    vi.stubGlobal("alert", vi.fn());
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(cb) {
-          this.cb = cb;
-          this.disconnect = vi.fn();
-          this.observe = vi.fn();
-          observadores.push(this);
-        }
-      },
-    );
+    vi.stubGlobal("location", { pathname: `/assinar/${UUID_9}` });
     Object.defineProperty(navigator, "mediaDevices", {
       configurable: true,
       value: {
@@ -129,6 +142,18 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
           .mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }),
       },
     });
+    Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", {
+      configurable: true,
+      get: () => 640,
+    });
+    Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", {
+      configurable: true,
+      get: () => 480,
+    });
+    Object.defineProperty(HTMLMediaElement.prototype, "readyState", {
+      configurable: true,
+      get: () => 4,
+    });
     Object.defineProperty(navigator, "geolocation", {
       configurable: true,
       value: undefined,
@@ -136,8 +161,8 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
       () => ctx2d,
     );
-    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(
-      "data:image/png;base64,AAAA",
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockImplementation(
+      (tipo) => (tipo === "image/jpeg" ? JPEG_VALIDO : PNG_VALIDO),
     );
   });
   afterEach(() => {
@@ -154,23 +179,23 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
       expect(fetch.mock.calls[0]).toEqual([`${BASE}/status`]);
     });
 
-    it("pega o ultimo trecho nao vazio do caminho como sessao", async () => {
-      vi.stubGlobal("location", { pathname: "/assinar/outra-sessao/" });
+    it("pega o ultimo trecho nao vazio do caminho como sessao UUID", async () => {
+      vi.stubGlobal("location", { pathname: `/assinar/${UUID_OUTRA}/` });
       fetch.mockImplementation(() => new Promise(() => {}));
       render(<PublicSignatureFlow />);
       expect(fetch.mock.calls[0][0]).toBe(
-        "/api/v1/assinaturas/externa/outra-sessao/status",
+        `/api/v1/assinaturas/externa/${UUID_OUTRA}/status`,
       );
     });
 
-    it("status HTTP falho mostra Ops! e a mensagem padrao", async () => {
+    it("status HTTP falho mostra Ops! e a mensagem traduzida", async () => {
       rotear([["/status", () => Promise.resolve(resp({}, false))]]);
       render(<PublicSignatureFlow />);
       expect(
         await screen.findByRole("heading", { name: "Ops!" }),
       ).toBeInTheDocument();
       expect(
-        screen.getByText("Sessão inválida ou expirada"),
+        screen.getByText("Não foi possível carregar a sessão de assinatura."),
       ).toBeInTheDocument();
     });
 
@@ -184,17 +209,17 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
       rotear([["/status", () => Promise.reject({})]]);
       render(<PublicSignatureFlow />);
       expect(
-        await screen.findByText("Sessão inválida ou expirada"),
+        await screen.findByText("Não foi possível carregar a sessão de assinatura."),
       ).toBeInTheDocument();
     });
 
-    it("status diferente de PENDENTE mostra Sessão indisponível (STATUS)", async () => {
+    it("status CONCLUIDO mostra frase humana sem expor enum cru", async () => {
       rotear([
-        ["/status", () => Promise.resolve(resp({ status: "ASSINADO" }))],
+        ["/status", () => Promise.resolve(resp({ status: "CONCLUIDO" }))],
       ]);
       render(<PublicSignatureFlow />);
       expect(
-        await screen.findByText("Sessão indisponível (ASSINADO)"),
+        await screen.findByText("Este documento já foi assinado."),
       ).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Ops!" })).toBeInTheDocument();
     });
@@ -305,10 +330,10 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
       const urls = fetch.mock.calls.map((c) => String(c[0]));
       expect(urls[urls.length - 1]).toBe(`${BASE}/status`);
       expect(urls.indexOf(`${BASE}/validar-otp`)).toBeLessThan(urls.length - 1);
-      expect(alert).not.toHaveBeenCalled();
+      expect(screen.queryByRole("alert")).toBeNull();
     });
 
-    it("resposta !ok mostra alert Código incorreto e continua no codigo", async () => {
+    it("resposta !ok mostra erro inline e continua no codigo", async () => {
       comOtp(() => resp({}, false));
       render(<PublicSignatureFlow />);
       await userEvent.type(
@@ -316,9 +341,7 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
         "111111",
       );
       await userEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-      await waitFor(() =>
-        expect(alert).toHaveBeenCalledWith("Código incorreto"),
-      );
+      expect(await screen.findByRole("alert")).toBeInTheDocument();
       expect(screen.getByPlaceholderText("000000")).toBeInTheDocument();
       expect(
         screen.getByRole("button", { name: "Confirmar" }),
@@ -334,9 +357,9 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
         "111111",
       );
       await userEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-      await waitFor(() =>
-        expect(alert).toHaveBeenCalledWith("Código incorreto"),
-      );
+      expect(
+        await screen.findByText(/Código incorreto/),
+      ).toBeInTheDocument();
     });
 
     it("corpo null (ok) tambem e tratado como incorreto", async () => {
@@ -347,9 +370,9 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
         "111111",
       );
       await userEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-      await waitFor(() =>
-        expect(alert).toHaveBeenCalledWith("Código incorreto"),
-      );
+      expect(
+        await screen.findByText(/Código incorreto/),
+      ).toBeInTheDocument();
     });
 
     it("re-busca do status falhando (!ok) mantem o dado antigo e ainda vai ao documento", async () => {
@@ -396,7 +419,7 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
         "123456",
       );
       await userEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-      expect(screen.getByRole("button", { name: "Confirmar" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Validando…" })).toBeDisabled();
       await act(async () => {
         liberar(resp({}, false));
       });
@@ -481,8 +504,8 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
           dataNascimento: "2000-01-02",
           telefone: "9",
         },
-        clinica: { nome: "Sol", cnpj: "22" },
-        prof: { nome: "Dr Z" },
+        clinica: { nome: "Sol", cnpj: "22", endereco: "", telefone: "" },
+        prof: { nome: "Dr Z", crm: "" },
         nomeProcedimento: "Limpeza",
         procedimentos: [{ a: 1 }],
       });
@@ -586,7 +609,7 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
         },
       });
     });
-    it("falha mostra alert com a mensagem e mantem o aviso aberto", async () => {
+    it("falha mostra erro inline e mantem o aviso aberto", async () => {
       rotear([
         ["/status", () => Promise.resolve(statusPend())],
         ["/recusar", () => Promise.resolve(resp({}, false))],
@@ -598,11 +621,7 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
       await userEvent.click(
         screen.getByRole("button", { name: "Confirmar recusa" }),
       );
-      await waitFor(() =>
-        expect(alert).toHaveBeenCalledWith(
-          "Não foi possível registrar a recusa.",
-        ),
-      );
+      expect(await screen.findByRole("alert")).toBeInTheDocument();
       expect(
         screen.getByRole("button", { name: "Confirmar recusa" }),
       ).not.toBeDisabled();
@@ -669,6 +688,10 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
       );
     }
     it("passa os props medidos ao filho e pede a camera frontal", async () => {
+      const parar = vi.fn();
+      navigator.mediaDevices.getUserMedia.mockResolvedValue({
+        getTracks: () => [{ stop: parar }, { stop: parar }],
+      });
       await ateSelfie();
       const p0 = filhos.captura.mock.calls.at(-1)[0];
       expect(p0.foto).toBe("");
@@ -676,55 +699,46 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
       expect(typeof p0.aoTirar).toBe("function");
       expect(typeof p0.aoRepetir).toBe("function");
       expect(typeof p0.aoAvancar).toBe("function");
-      const parar = vi.fn();
-      navigator.mediaDevices.getUserMedia.mockResolvedValue({
-        getTracks: () => [{ stop: parar }, { stop: parar }],
-      });
-      await userEvent.click(screen.getByRole("button", { name: /Tirar Foto/ }));
+      const tirar = await screen.findByRole("button", { name: /Tirar Foto/ });
+      await waitFor(() => expect(tirar).toBeEnabled());
+      await userEvent.click(tirar);
       expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith({
         video: { facingMode: "user" },
       });
       expect(parar).toHaveBeenCalledTimes(2);
       expect(screen.getByAltText("Selfie de segurança")).toHaveAttribute(
         "src",
-        "data:image/jpeg;base64,selfie",
+        JPEG_VALIDO,
       );
       expect(filhos.captura.mock.calls.at(-1)[0].erroCamera).toBe("");
     });
-    it("sem camera: mostra o aviso e usa a foto sem-camera", async () => {
+    it("sem camera: mostra o aviso e bloqueia Avancar", async () => {
       navigator.mediaDevices.getUserMedia.mockRejectedValue(
         new Error("negado"),
       );
       await ateSelfie();
-      await userEvent.click(screen.getByRole("button", { name: /Tirar Foto/ }));
       expect(
         await screen.findByText(
           "Não foi possível acessar a câmera. Verifique as permissões do seu navegador.",
         ),
       ).toBeInTheDocument();
-      expect(screen.getByAltText("Selfie de segurança")).toHaveAttribute(
-        "src",
-        "data:image/jpeg;base64,sem-camera",
-      );
+      expect(screen.queryByAltText("Selfie de segurança")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Avançar" })).toBeNull();
     });
-    it("Tirar Novamente zera foto e erro", async () => {
-      navigator.mediaDevices.getUserMedia.mockRejectedValue(
-        new Error("negado"),
-      );
+    it("Tirar Novamente zera foto e reabre camera", async () => {
       await ateSelfie();
-      await userEvent.click(screen.getByRole("button", { name: /Tirar Foto/ }));
+      const tirar = await screen.findByRole("button", { name: /Tirar Foto/ });
+      await waitFor(() => expect(tirar).toBeEnabled());
+      await userEvent.click(tirar);
       await userEvent.click(
         await screen.findByRole("button", { name: /Tirar Novamente/ }),
       );
       expect(screen.queryByAltText("Selfie de segurança")).toBeNull();
       expect(
-        screen.queryByText(/Não foi possível acessar a câmera/),
-      ).toBeNull();
-      expect(
         screen.getByRole("button", { name: /Tirar Foto/ }),
       ).toBeInTheDocument();
     });
-    it("StrictMode: um clique em Tirar Foto pede a camera 1 vez", async () => {
+    it("StrictMode: captura foto real sem travar", async () => {
       rotear([["/status", () => Promise.resolve(statusPend())]]);
       render(
         <StrictMode>
@@ -735,9 +749,10 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
       await userEvent.click(
         screen.getByRole("button", { name: "Avançar para Identificação" }),
       );
-      await userEvent.click(screen.getByRole("button", { name: /Tirar Foto/ }));
+      const tirar = await screen.findByRole("button", { name: /Tirar Foto/ });
+      await waitFor(() => expect(tirar).toBeEnabled());
+      await userEvent.click(tirar);
       await screen.findByAltText("Selfie de segurança");
-      expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -749,7 +764,6 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
           () =>
             Promise.resolve(statusPend({ fusoHorario: "America/Sao_Paulo" })),
         ],
-        ["ipify", () => Promise.resolve(resp({ ip: "9.9.9.9" }))],
         ["/assinar", () => Promise.resolve(resp({}))],
       ]);
 
@@ -776,36 +790,27 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
         await screen.findByRole("heading", { name: "Selfie de Segurança" }),
       ).toBeInTheDocument();
     });
-    it("sem traco: alert e nenhuma chamada de assinar/ipify", async () => {
+    it("sem traco: botao Confirmar permanece desabilitado e sem chamadas", async () => {
       rotasOk();
       await ateAssinatura();
-      await userEvent.click(
+      expect(
         screen.getByRole("button", { name: "Confirmar Assinatura" }),
-      );
-      expect(alert).toHaveBeenCalledWith(
-        "Por favor, assine no campo indicado.",
-      );
+      ).toBeDisabled();
       expect(chamadas("/assinar").length).toBe(0);
-      expect(chamadas("ipify").length).toBe(0);
     });
     it("Limpar apaga o canvas e desfaz o traco", async () => {
       rotasOk();
       await ateAssinatura();
       const canvas = document.querySelector("canvas");
-      canvas.width = 300;
-      canvas.height = 150;
-      fireEvent.pointerDown(canvas, { clientX: 5, clientY: 5 });
+      desenharNoCanvas(canvas);
+      const confirmar = screen.getByRole("button", { name: "Confirmar Assinatura" });
+      await waitFor(() => expect(confirmar).toBeEnabled());
       await userEvent.click(screen.getByRole("button", { name: "Limpar" }));
-      expect(ctx2d.clearRect).toHaveBeenCalledWith(0, 0, 300, 150);
-      await userEvent.click(
-        screen.getByRole("button", { name: "Confirmar Assinatura" }),
-      );
-      expect(alert).toHaveBeenCalledWith(
-        "Por favor, assine no campo indicado.",
-      );
+      expect(ctx2d.clearRect).toHaveBeenCalled();
+      expect(confirmar).toBeDisabled();
       expect(chamadas("/assinar").length).toBe(0);
     });
-    it("sucesso sem geolocalizacao: ip da ipify, corpo medido, tela Tudo Certo!", async () => {
+    it("sucesso sem geolocalizacao: corpo medido sem ipify, tela Tudo Certo!", async () => {
       rotasOk();
       await ateAssinatura();
       await assinarTraco();
@@ -820,9 +825,7 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
           "Você já pode devolver o dispositivo ao profissional ou fechar esta página.",
         ),
       ).toBeInTheDocument();
-      expect(chamadas("ipify")[0]).toEqual([
-        "https://api.ipify.org?format=json",
-      ]);
+      expect(chamadas("ipify").length).toBe(0);
       const [url, opc] = chamadas("/assinar")[0];
       expect(url).toBe(`${BASE}/assinar`);
       expect(opc.method).toBe("POST");
@@ -831,13 +834,12 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
         "X-Requested-With": "XMLHttpRequest",
       });
       expect(JSON.parse(opc.body)).toEqual({
-        assinatura: "data:image/png;base64,AAAA",
-        selfie: "data:image/jpeg;base64,selfie",
+        assinaturaBase64: PNG_VALIDO,
+        selfieBase64: JPEG_VALIDO,
         geolocalizacao: null,
-        ip: "9.9.9.9",
       });
     });
-    it("com geolocalizacao: manda latitude/longitude e pede timeout de 3000", async () => {
+    it("com geolocalizacao: manda string lat,lng e pede timeout de 3000", async () => {
       rotasOk();
       const obter = vi.fn((ok) =>
         ok({ coords: { latitude: -1.5, longitude: 2.5, accuracy: 3 } }),
@@ -852,12 +854,11 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
       expect(obter.mock.calls[0][2]).toEqual({ timeout: 3000 });
       expect(
         JSON.parse(chamadas("/assinar")[0][1].body).geolocalizacao,
-      ).toEqual({ latitude: -1.5, longitude: 2.5 });
+      ).toBe("-1.5,2.5");
     });
-    it("geolocalizacao recusada vira null; ipify falhando (ok falso) vira ip vazio", async () => {
+    it("geolocalizacao recusada vira null", async () => {
       rotear([
         ["/status", () => Promise.resolve(statusPend())],
-        ["ipify", () => Promise.resolve(resp({ ip: "1.1.1.1" }, false))],
         ["/assinar", () => Promise.resolve(resp({}))],
       ]);
       Object.defineProperty(navigator, "geolocation", {
@@ -869,64 +870,27 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
       await screen.findByText("Tudo Certo!");
       const corpo = JSON.parse(chamadas("/assinar")[0][1].body);
       expect(corpo.geolocalizacao).toBeNull();
-      expect(corpo.ip).toBe("");
     });
-    it("ipify rejeitando vira ip vazio e nao impede o envio", async () => {
+    it("POST falhando mostra erro inline e continua na tela", async () => {
       rotear([
         ["/status", () => Promise.resolve(statusPend())],
-        ["ipify", () => Promise.reject(new Error("fora"))],
-        ["/assinar", () => Promise.resolve(resp({}))],
-      ]);
-      await ateAssinatura();
-      await assinarTraco();
-      await screen.findByText("Tudo Certo!");
-      expect(JSON.parse(chamadas("/assinar")[0][1].body).ip).toBe("");
-    });
-    it("ipify ok sem campo ip vira ip vazio", async () => {
-      rotear([
-        ["/status", () => Promise.resolve(statusPend())],
-        ["ipify", () => Promise.resolve(resp({}))],
-        ["/assinar", () => Promise.resolve(resp({}))],
-      ]);
-      await ateAssinatura();
-      await assinarTraco();
-      await screen.findByText("Tudo Certo!");
-      expect(JSON.parse(chamadas("/assinar")[0][1].body).ip).toBe("");
-    });
-    it("POST falhando mostra alert Erro ao salvar assinatura e continua na tela", async () => {
-      rotear([
-        ["/status", () => Promise.resolve(statusPend())],
-        ["ipify", () => Promise.resolve(resp({ ip: "1" }))],
         ["/assinar", () => Promise.resolve(resp({}, false))],
       ]);
       await ateAssinatura();
       await assinarTraco();
-      await waitFor(() =>
-        expect(alert).toHaveBeenCalledWith("Erro ao salvar assinatura"),
-      );
+      expect(await screen.findByRole("alert")).toBeInTheDocument();
       expect(
         screen.getByRole("heading", { name: "Assine abaixo" }),
       ).toBeInTheDocument();
     });
-    it("POST rejeitando tambem mostra o alert de erro", async () => {
+    it("POST rejeitando tambem mostra erro de rede inline", async () => {
       rotear([
         ["/status", () => Promise.resolve(statusPend())],
-        ["ipify", () => Promise.resolve(resp({ ip: "1" }))],
         ["/assinar", () => Promise.reject(new Error("x"))],
       ]);
       await ateAssinatura();
       await assinarTraco();
-      await waitFor(() =>
-        expect(alert).toHaveBeenCalledWith("Erro ao salvar assinatura"),
-      );
-    });
-    it("canvas sem imagem usa a imagem anterior (vazia) no corpo", async () => {
-      rotasOk();
-      HTMLCanvasElement.prototype.toDataURL.mockReturnValue("");
-      await ateAssinatura();
-      await assinarTraco();
-      await screen.findByText("Tudo Certo!");
-      expect(JSON.parse(chamadas("/assinar")[0][1].body).assinatura).toBe("");
+      expect(await screen.findByRole("alert")).toBeInTheDocument();
     });
     it("StrictMode: um clique em Confirmar Assinatura gera 1 POST", async () => {
       rotasOk();
@@ -942,84 +906,6 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
       const el = await screen.findByText(/Data\/Hora:/);
       expect(el.textContent).toMatch(
         /^Data\/Hora: \d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}:\d{2}$/,
-      );
-    });
-  });
-
-  describe("redimensionamento do canvas", () => {
-    it("observa o canvas, redesenha o traco no resize e desconecta ao sair", async () => {
-      rotear([["/status", () => Promise.resolve(statusPend())]]);
-      const imagens = [];
-      vi.stubGlobal(
-        "Image",
-        class {
-          constructor() {
-            imagens.push(this);
-          }
-        },
-      );
-      const { unmount } = await ateAssinatura();
-      const canvas = document.querySelector("canvas");
-      const ro = observadores.at(-1);
-      expect(ro.observe).toHaveBeenCalledWith(canvas);
-      canvas.width = 300;
-      vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
-        width: 200,
-        height: 100,
-      });
-      fireEvent.pointerDown(canvas, { clientX: 1, clientY: 1 });
-      ro.cb();
-      expect(imagens.length).toBe(1);
-      expect(imagens[0].src).toBe("data:image/png;base64,AAAA");
-      imagens[0].onload();
-      expect(ctx2d.drawImage).toHaveBeenCalledWith(imagens[0], 0, 0, 200, 100);
-      unmount();
-      expect(ro.disconnect).toHaveBeenCalled();
-    });
-    it("sem traco, o resize nao redesenha nada", async () => {
-      rotear([["/status", () => Promise.resolve(statusPend())]]);
-      const imagens = [];
-      vi.stubGlobal(
-        "Image",
-        class {
-          constructor() {
-            imagens.push(this);
-          }
-        },
-      );
-      await ateAssinatura();
-      const ro = observadores.at(-1);
-      document.querySelector("canvas").width = 300;
-      ro.cb();
-      expect(imagens.length).toBe(0);
-    });
-    it("sem ResizeObserver no navegador nao quebra", async () => {
-      vi.stubGlobal("ResizeObserver", undefined);
-      rotear([["/status", () => Promise.resolve(statusPend())]]);
-      await ateAssinatura();
-      expect(
-        screen.getByRole("heading", { name: "Assine abaixo" }),
-      ).toBeInTheDocument();
-    });
-    it("erro ao desenhar no resize e engolido com console.warn", async () => {
-      rotear([["/status", () => Promise.resolve(statusPend())]]);
-      const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
-      await ateAssinatura();
-      const canvas = document.querySelector("canvas");
-      canvas.width = 300;
-      fireEvent.pointerDown(canvas, { clientX: 1, clientY: 1 });
-      vi.stubGlobal(
-        "Image",
-        class {
-          constructor() {
-            throw new Error("img");
-          }
-        },
-      );
-      observadores.at(-1).cb();
-      expect(aviso).toHaveBeenCalledWith(
-        "Erro benigno no resize do canvas:",
-        expect.any(Error),
       );
     });
   });
@@ -1042,7 +928,6 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
               }),
             ),
         ],
-        ["ipify", () => Promise.resolve(resp({ ip: "1" }))],
         ["/assinar", () => Promise.resolve(resp({}))],
       ]);
       await ateAssinatura();
@@ -1059,7 +944,7 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
         expect.objectContaining({
           titulo: "Termo PDF",
           conteudo: "<p>C</p>",
-          assinaturaPaciente: "data:image/png;base64,AAAA",
+          assinaturaPaciente: PNG_VALIDO,
           sessao: expect.objectContaining({
             titulo: "Termo PDF",
             conteudoSnapshot: "<p>C</p>",
@@ -1071,24 +956,20 @@ describe("PublicSignatureFlow rede (caixa-preta do original)", () => {
         }),
       );
       expect(gerarPdf.mock.calls[0][0].assinaturaProfissional).toBeUndefined();
-      expect(alert).not.toHaveBeenCalled();
     });
-    it("gerador falhando mostra o alert do PDF", async () => {
+    it("gerador falhando mostra erro inline do PDF", async () => {
       gerarPdf.mockRejectedValue(new Error("pdf"));
       await ateSucesso();
       await userEvent.click(
         screen.getByRole("button", { name: "Baixar PDF com Assinatura" }),
       );
-      await waitFor(() =>
-        expect(alert).toHaveBeenCalledWith(
-          "Não foi possível gerar o PDF. Tente novamente.",
-        ),
-      );
+      expect(
+        await screen.findByText("Não foi possível gerar o PDF. Tente novamente."),
+      ).toBeInTheDocument();
     });
     it("StrictMode: um clique em Baixar PDF gera 1 chamada", async () => {
       rotear([
         ["/status", () => Promise.resolve(statusPend())],
-        ["ipify", () => Promise.resolve(resp({ ip: "1" }))],
         ["/assinar", () => Promise.resolve(resp({}))],
       ]);
       await ateAssinatura({ estrito: true });

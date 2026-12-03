@@ -31,11 +31,13 @@ import {
   Loader2,
 } from "lucide-react";
 import {
-  authHeadersForFetch,
+  getApiErrorToastMessage,
+  perfilApi,
   termoAssinaturaApi,
   assinaturaExternaApi,
   termosApi,
 } from "../../services/api";
+import { useMetodosAssinatura } from "../../hooks/useMetodosAssinatura.js";
 import { ProcedimentoSearchInput } from "../agenda/ProcedimentoSearchInput.jsx";
 import { ConfirmarExclusaoProcedimentoModal } from "./mapeamento/ConfirmarExclusaoProcedimentoModal.jsx";
 import {
@@ -48,7 +50,6 @@ import {
   formatarContadorFotosConsulta,
 } from "../../constants/fotosConsulta.js";
 import { useProcedimentosOptions } from "../../hooks/useProcedimentosOptions";
-import { resolveApiUrl } from "../../config/apiEnv";
 import { useToast } from "../../contexts/useToast.js";
 import {
   consentimentosAguardandoExecucao,
@@ -397,8 +398,19 @@ export function Step3Termos({
   const focoAplicadoRef = useRef(null);
   const [autoSignatureApplied, setAutoSignatureApplied] = useState(false);
   const assinaturaProfRecenteRef = useRef("");
+  const preparandoSessaoRef = useRef(false);
+  const salvandoRecusaRef = useRef(false);
+  const [gerandoPdfId, setGerandoPdfId] = useState(null);
 
   const { fuso } = useFusoClinica();
+  const { opcoes: opcoesMetodosAssinatura } = useMetodosAssinatura();
+
+  useEffect(() => {
+    setMetodoEscolhido(null);
+    setSessaoExternaPayload(null);
+    setEscolhaAberta(false);
+    setShowConfirmRecusa(false);
+  }, [pacienteId]);
   const idsAssinadosJornada = useMemo(() => {
     const signed = idsAssinadosNestaJornada(termosAssinados);
     for (const c of consentimentosAguardando || []) {
@@ -475,35 +487,77 @@ export function Step3Termos({
   }, []);
 
   const handlePrepararSessaoExterna = async (escolha) => {
+    if (preparandoSessaoRef.current) return;
+    if (!profissionalAssinaturaDataUrl) {
+      toast.error(
+        "Assine como profissional antes de solicitar a assinatura do paciente.",
+      );
+      return;
+    }
+    if (escolha?.canalCodigo) {
+      const telefoneDigitos = String(pacienteCtx?.telefone || "").replace(
+        /\D/g,
+        "",
+      );
+      if (!telefoneDigitos) {
+        toast.error(
+          "Cadastre o telefone do paciente antes de enviar por WhatsApp.",
+        );
+        return;
+      }
+    }
     const assinaturaId = backendAssinaturaId;
     if (!assinaturaId && fechadoNoServidor(termoSelecionadoId)) {
       toast.info("Este termo já consta como assinado nesta consulta.");
+      setEscolhaAberta(false);
       return;
     }
-    let idDaAssinatura = assinaturaId;
-    if (!idDaAssinatura) {
-      const criada = await termoAssinaturaApi.criar({
-        termoId: termoSelecionadoId,
-        pacienteId,
-        procedimentoFeitoId: procedimentoFeitoId ?? null,
-        roleUserId: roleUserId ?? null,
-        assinaturaProfissional: profissionalAssinaturaDataUrl || null,
-        assinaturaPaciente: null,
-        statusCodigo: "PENDENTE",
-        profissionalAssinouEm: profissionalAssinaturaDataUrl
-          ? new Date().toISOString()
-          : null,
-        pacienteAssinouEm: null,
-        ...(atendimentoId ? { atendimentoId } : {}),
+    preparandoSessaoRef.current = true;
+    try {
+      let idDaAssinatura = assinaturaId;
+      if (!idDaAssinatura) {
+        const criada = await termoAssinaturaApi.criar({
+          termoId: termoSelecionadoId,
+          pacienteId,
+          procedimentoFeitoId: procedimentoFeitoId ?? null,
+          roleUserId: roleUserId ?? null,
+          assinaturaProfissional: profissionalAssinaturaDataUrl || null,
+          assinaturaPaciente: null,
+          statusCodigo: "PENDENTE",
+          profissionalAssinouEm:
+            profAssinaturaTimestamp != null
+              ? new Date(profAssinaturaTimestamp).toISOString()
+              : new Date().toISOString(),
+          pacienteAssinouEm: null,
+          ...(atendimentoId ? { atendimentoId } : {}),
+        });
+        if (
+          criada?.statusCodigo === "ASSINADO" ||
+          criada?.statusCodigo === "RECUSADO"
+        ) {
+          setEscolhaAberta(false);
+          registrarTermoNaJornada(criada);
+          return;
+        }
+        idDaAssinatura = criada?.id ?? null;
+        if (idDaAssinatura) setBackendAssinaturaId(idDaAssinatura);
+      }
+      setEscolhaAberta(false);
+      setMetodoEscolhido(escolha);
+      setSessaoExternaPayload({
+        termoAssinaturaId: idDaAssinatura,
+        telefonePaciente: pacienteCtx?.telefone || null,
       });
-      idDaAssinatura = criada?.id ?? null;
-      if (idDaAssinatura) setBackendAssinaturaId(idDaAssinatura);
+    } catch (err) {
+      toast.error(
+        getApiErrorToastMessage(
+          err,
+          "Não foi possível iniciar a assinatura externa.",
+        ),
+      );
+    } finally {
+      preparandoSessaoRef.current = false;
     }
-    setMetodoEscolhido(escolha);
-    setSessaoExternaPayload({
-      termoAssinaturaId: idDaAssinatura,
-      telefonePaciente: pacienteCtx?.telefone || null,
-    });
   };
   useEffect(() => {
     setAssinaturaPersistida(false);
@@ -577,6 +631,8 @@ export function Step3Termos({
       setTermoSelecionado(null);
       setAssinaturaPersistida(false);
       setBackendAssinaturaId(null);
+      setMetodoEscolhido(null);
+      setSessaoExternaPayload(null);
     },
     [
       onAssinaturaSalva,
@@ -995,6 +1051,8 @@ export function Step3Termos({
       setPatAssinaturaTimestamp(null);
       setAssinaturaPersistida(false);
       setBackendAssinaturaId(null);
+      setMetodoEscolhido(null);
+      setSessaoExternaPayload(null);
       setPacienteRecusou(false);
       setShowConfirmRecusa(false);
       if (typeof setTermoAssinado === "function") setTermoAssinado(false);
@@ -1064,13 +1122,12 @@ export function Step3Termos({
   );
 
   const fetchAssinaturaPadrao = useCallback(async () => {
-    const res = await fetch(resolveApiUrl("/api/v1/perfil/assinatura"), {
-      credentials: "include",
-      headers: authHeadersForFetch({ needsOrg: true }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) return null;
-    return data?.assinaturaPadrao ?? data?.assinatura_padrao ?? null;
+    try {
+      const data = await perfilApi.buscarAssinatura();
+      return data?.assinaturaPadrao ?? data?.assinatura_padrao ?? null;
+    } catch {
+      return null;
+    }
   }, []);
 
   useEffect(() => {
@@ -1131,6 +1188,14 @@ export function Step3Termos({
 
     try {
       if (backendAssinaturaId) {
+        if (!profissionalAssinaturaDataUrl) {
+          setPatSigningError(
+            "Assinatura do profissional é obrigatória antes de concluir.",
+          );
+          setPatSigningRetryable(false);
+          setPatSigningSaving(false);
+          return;
+        }
         try {
           const resultado = await termoAssinaturaApi.concluirPresencial(
             backendAssinaturaId,
@@ -1138,6 +1203,11 @@ export function Step3Termos({
               assinaturaPaciente: dataUrl,
               pacienteAssinouEm: new Date().toISOString(),
               metodoCodigo: "DISPOSITIVO_CLINICA",
+              assinaturaProfissional: profissionalAssinaturaDataUrl,
+              profissionalAssinouEm:
+                profAssinaturaTimestamp != null
+                  ? new Date(profAssinaturaTimestamp).toISOString()
+                  : new Date().toISOString(),
             },
           );
           finalizeSuccess(resultado);
@@ -1288,6 +1358,16 @@ export function Step3Termos({
     setPatSigningOpen(true);
   };
 
+  const handleTrocarMetodo = async () => {
+    if (backendAssinaturaId) {
+      await assinaturaExternaApi.cancelarEnvioExterno(backendAssinaturaId);
+    }
+    setMetodoEscolhido(null);
+    setSessaoExternaPayload(null);
+    setPatSigningError(null);
+    setEscolhaAberta(true);
+  };
+
   const handleFecharAguardando = async () => {
     try {
       if (backendAssinaturaId) {
@@ -1336,7 +1416,61 @@ export function Step3Termos({
           profissionalCtx,
         }),
       )
-      .catch(() => {});
+      .catch(() => {
+        toast.error(
+          "Não foi possível gerar o PDF do termo em branco. Tente novamente.",
+        );
+      });
+  };
+
+  const handleVerPdfTermo = async (t) => {
+    const id = t?.backendAssinaturaId || t?.resultadoCompleto?.id || null;
+    if (gerandoPdfId && gerandoPdfId === id) return;
+    setGerandoPdfId(id || "__pdf__");
+    try {
+      let completo = t?.resultadoCompleto || {};
+      const ehRecusado =
+        completo?.statusCodigo === "RECUSADO" || Boolean(completo?.recusadoEm);
+      const precisaHidratar =
+        Boolean(id) &&
+        (!completo?.conteudoSnapshot ||
+          (!ehRecusado && !completo?.assinaturaPaciente));
+      if (precisaHidratar) {
+        const buscado = await termoAssinaturaApi.buscar(id);
+        if (buscado && typeof buscado === "object") {
+          completo = { ...completo, ...buscado };
+        }
+      }
+      const { generateTermoPdf } = await import("../../utils/pdfGenerator.js");
+      await generateTermoPdf({
+        documento: completo,
+        titulo:
+          completo?.termoTitulo || t?.termoTitulo || "Termo de Consentimento",
+        conteudo: completo?.conteudoSnapshot || "",
+        assinaturaPaciente: completo?.assinaturaPaciente || null,
+        assinaturaProfissional: completo?.assinaturaProfissional || null,
+        pacienteCtx,
+        clinicaCtx,
+        profissionalCtx,
+        fuso,
+        metadados: {
+          statusCodigo: completo?.statusCodigo,
+          recusadoEm: completo?.recusadoEm,
+          dataHora:
+            completo?.pacienteAssinouEm ||
+            completo?.recusadoEm ||
+            completo?.profissionalAssinouEm ||
+            null,
+          ipAddress: completo?.ipAddress || null,
+          conteudoHash: completo?.conteudoHash || null,
+          profissionalNome: completo?.profissionalNome || null,
+        },
+      });
+    } catch {
+      toast.error("Não foi possível gerar o PDF do termo. Tente novamente.");
+    } finally {
+      setGerandoPdfId(null);
+    }
   };
 
   const handleAssinarManualmente = () => {
@@ -1356,30 +1490,13 @@ export function Step3Termos({
     }
     setSavingPadraoPrompt(true);
     try {
-      const res = await fetch(resolveApiUrl("/api/v1/perfil/assinatura"), {
-        method: "PUT",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          assinaturaPadrao: assinaturaProfRecenteRef.current,
-        }),
-      });
-      const errBody = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(
-          errBody?.message ||
-            errBody?.detail ||
-            errBody?.error ||
-            `Erro ao salvar assinatura padrão (${res.status}).`,
-        );
-        return;
-      }
+      await perfilApi.salvarAssinatura(assinaturaProfRecenteRef.current);
       toast.success("Assinatura padrão salva com sucesso.");
       setShowSalvarPadraoPrompt(false);
-    } catch {
-      toast.error("Falha ao salvar assinatura padrão.");
+    } catch (err) {
+      toast.error(
+        getApiErrorToastMessage(err, "Erro ao salvar assinatura padrão."),
+      );
     } finally {
       setSavingPadraoPrompt(false);
     }
@@ -1502,7 +1619,13 @@ export function Step3Termos({
                 </div>
                 <button
                   type="button"
-                  className={`rounded-lg bg-white px-3 py-1.5 text-[12px] font-bold border transition-colors ${
+                  onClick={() => handleVerPdfTermo(t)}
+                  disabled={
+                    Boolean(gerandoPdfId) &&
+                    gerandoPdfId ===
+                      (t?.backendAssinaturaId || t?.resultadoCompleto?.id || "__pdf__")
+                  }
+                  className={`rounded-lg bg-white px-3 py-1.5 text-[12px] font-bold border transition-colors disabled:opacity-50 ${
                     recusado
                       ? "text-red-700 border-red-200 hover:bg-red-100"
                       : "text-emerald-700 border-emerald-200 hover:bg-emerald-100"
@@ -1950,6 +2073,7 @@ export function Step3Termos({
             canalCodigo: "WHATSAPP",
           })
         }
+        opcoes={opcoesMetodosAssinatura}
         onAbrirConfiguracoes={onAbrirMetodosAssinatura}
       />
       <AguardandoPacienteModal
@@ -1964,6 +2088,7 @@ export function Step3Termos({
         }
         onAssinaturaConcluida={consultarAssinaturaRemota}
         onCancelar={handleCancelarEnvioParaTablet}
+        onTrocarMetodo={handleTrocarMetodo}
       />
       {showSalvarPadraoPrompt ? (
         <div className="fixed inset-0 z-[320] flex items-center justify-center bg-slate-900/45 px-4">
@@ -2055,9 +2180,41 @@ export function Step3Termos({
       <DialogoConfirmarRecusa
         open={showConfirmRecusa}
         onCancelar={() => setShowConfirmRecusa(false)}
-        onConfirmar={() => {
+        onConfirmar={async () => {
+          if (salvandoRecusaRef.current) return;
           setShowConfirmRecusa(false);
-          setPacienteRecusou(true);
+          if (!backendAssinaturaId) {
+            setPacienteRecusou(true);
+            return;
+          }
+          salvandoRecusaRef.current = true;
+          try {
+            const resultado = await termoAssinaturaApi.concluirPresencial(
+              backendAssinaturaId,
+              {
+                pacienteRecusou: true,
+                assinaturaProfissional: profissionalAssinaturaDataUrl || null,
+                profissionalAssinouEm:
+                  profissionalAssinaturaDataUrl
+                    ? profAssinaturaTimestamp != null
+                      ? new Date(profAssinaturaTimestamp).toISOString()
+                      : new Date().toISOString()
+                    : null,
+                metodoCodigo: "DISPOSITIVO_CLINICA",
+              },
+            );
+            registrarTermoNaJornada(resultado);
+          } catch (err) {
+            setPacienteRecusou(false);
+            toast.error(
+              getApiErrorToastMessage(
+                err,
+                "Não foi possível registrar a recusa.",
+              ),
+            );
+          } finally {
+            salvandoRecusaRef.current = false;
+          }
         }}
       />
     </div>

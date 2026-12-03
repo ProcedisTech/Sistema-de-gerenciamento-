@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom';
 import { PublicSignatureFlow } from './PublicSignatureFlow.jsx';
 
@@ -17,14 +17,73 @@ vi.mock('../../utils/pdfGenerator', () => ({
   generateTermoPdf: vi.fn(),
 }));
 
+const UUID_OTP = '11111111-1111-4111-8111-111111111111';
+const UUID_FUSO = '22222222-2222-4222-8222-222222222222';
+const JPEG_VALIDO = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+const PNG_VALIDO = 'data:image/png;base64,iVBORw0KGgo=';
+
+function mockCameraECanvas() {
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: {
+      getUserMedia: vi.fn().mockResolvedValue({
+        getTracks: () => [{ stop: vi.fn() }],
+      }),
+    },
+  });
+  Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', {
+    configurable: true,
+    get: () => 640,
+  });
+  Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', {
+    configurable: true,
+    get: () => 480,
+  });
+  Object.defineProperty(HTMLMediaElement.prototype, 'readyState', {
+    configurable: true,
+    get: () => 4,
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage: vi.fn(),
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    arc: vi.fn(),
+    fill: vi.fn(),
+    closePath: vi.fn(),
+    quadraticCurveTo: vi.fn(),
+    stroke: vi.fn(),
+    fillRect: vi.fn(),
+    clearRect: vi.fn(),
+    scale: vi.fn(),
+    setTransform: vi.fn(),
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation((tipo) =>
+    tipo === 'image/jpeg' ? JPEG_VALIDO : PNG_VALIDO,
+  );
+}
+
+function desenharTraco(canvas) {
+  vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+    left: 0,
+    top: 0,
+    width: 300,
+    height: 150,
+  });
+  fireEvent.mouseDown(canvas, { clientX: 10, clientY: 10, which: 1, buttons: 1 });
+  fireEvent.mouseMove(canvas, { clientX: 40, clientY: 45, which: 1, buttons: 1 });
+  fireEvent.mouseUp(canvas, { clientX: 40, clientY: 45, which: 1, buttons: 0 });
+}
+
 describe('PublicSignatureFlow — recusa', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn());
-    vi.stubGlobal('location', { pathname: '/assinar/sessao-otp-1' });
+    vi.stubGlobal('location', { pathname: `/assinar/${UUID_OTP}` });
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('mostra Recusar no passo do documento após OTP e confirma POST /recusar', async () => {
@@ -56,11 +115,11 @@ describe('PublicSignatureFlow — recusa', () => {
 
     await waitFor(() => {
       expect(fetch).toHaveBeenCalledWith(
-        '/api/v1/assinaturas/externa/sessao-otp-1/recusar',
+        `/api/v1/assinaturas/externa/${UUID_OTP}/recusar`,
         expect.objectContaining({
           method: 'POST',
           headers: expect.objectContaining({ 'X-Requested-With': 'XMLHttpRequest' }),
-        })
+        }),
       );
     });
     expect(await screen.findByText('Assinatura recusada')).toBeInTheDocument();
@@ -100,27 +159,10 @@ describe('PublicSignatureFlow — recusa', () => {
 describe('PublicSignatureFlow — data/hora da assinatura no fuso da clínica', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    // 21:30 em Brasília = 00:30 UTC do dia seguinte = 19:30 em Rio Branco.
     vi.setSystemTime(new Date('2026-10-01T00:30:00Z'));
     vi.stubGlobal('fetch', vi.fn());
-    vi.stubGlobal('location', { pathname: '/assinar/sessao-fuso-1' });
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        observe() {}
-        disconnect() {}
-      }
-    );
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      drawImage: vi.fn(),
-      beginPath: vi.fn(),
-      moveTo: vi.fn(),
-      lineTo: vi.fn(),
-      stroke: vi.fn(),
-      fillRect: vi.fn(),
-      setTransform: vi.fn(),
-    });
-    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA');
+    vi.stubGlobal('location', { pathname: `/assinar/${UUID_FUSO}` });
+    mockCameraECanvas();
   });
 
   afterEach(() => {
@@ -154,11 +196,15 @@ describe('PublicSignatureFlow — data/hora da assinatura no fuso da clínica', 
     const { container } = render(<PublicSignatureFlow />);
     await userEvent.click(await screen.findByRole('checkbox'));
     await userEvent.click(screen.getByRole('button', { name: 'Avançar para Identificação' }));
-    await userEvent.click(screen.getByRole('button', { name: /Tirar Foto/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Avançar' }));
+    const tirar = await screen.findByRole('button', { name: /Tirar Foto/ });
+    await waitFor(() => expect(tirar).toBeEnabled());
+    await userEvent.click(tirar);
+    await userEvent.click(await screen.findByRole('button', { name: 'Avançar' }));
     const canvas = container.querySelector('canvas');
-    fireEvent.pointerDown(canvas, { clientX: 10, clientY: 10 });
-    await userEvent.click(screen.getByRole('button', { name: 'Confirmar Assinatura' }));
+    desenharTraco(canvas);
+    const confirmar = screen.getByRole('button', { name: 'Confirmar Assinatura' });
+    await waitFor(() => expect(confirmar).toBeEnabled());
+    await userEvent.click(confirmar);
     return screen.findByText(/Data\/Hora:/);
   }
 

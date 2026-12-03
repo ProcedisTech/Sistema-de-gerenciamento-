@@ -1,3 +1,4 @@
+import DOMPurify from "dompurify";
 import { FileText, Shield } from "lucide-react";
 import "react-quill-new/dist/quill.snow.css";
 
@@ -27,7 +28,7 @@ export function AssinaturaPublicaLeitura({
         <div className="ql-snow">
           <div
             className="ql-editor p-0"
-            dangerouslySetInnerHTML={{ __html: html }}
+            dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(String(html || "")) }}
           />
         </div>
       </div>

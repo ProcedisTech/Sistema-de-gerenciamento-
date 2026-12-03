@@ -1,11 +1,21 @@
 import { FUSO_PADRAO, formatarInstante } from '../../utils/datasClinica';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
 import { resolveApiUrl } from '../../config/apiEnv';
 import { generateTermoPdf } from '../../utils/pdfGenerator';
 import { replaceTermVariables } from '../../utils/replaceTermVariables';
 import { AssinaturaPublicaLeitura } from './assinaturaPublicaLeitura';
-import { AssinaturaPublicaCaptura, PedidoDePaisagem, QuadroDaAssinatura } from './assinaturaPublicaCaptura';
+import {
+  AssinaturaPublicaCaptura,
+  PedidoDePaisagem,
+  QuadroDaAssinatura,
+} from './assinaturaPublicaCaptura';
+import {
+  extrairSessaoUuid,
+  normalizarSessaoPublica,
+  possuiTracoValido,
+  traduzirErroSessaoPublica,
+} from './assinaturaPublicaHelpers';
 
 const CABECALHOS_JSON = { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
 
@@ -20,12 +30,21 @@ const ESTILO = {
   avisoRecusa: 'mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-left',
   voltarRecusa: 'flex-1 rounded-lg border border-slate-200 bg-white py-2 text-sm font-bold text-slate-600',
   confirmaRecusa: 'flex-1 rounded-lg bg-red-600 py-2 text-sm font-bold text-white disabled:opacity-50',
-  areaAssinar: 'fixed inset-0 z-50 bg-white p-2 sm:p-6 text-center flex-col hidden sm:flex sm:portrait:flex landscape:flex',
+  areaAssinar: 'fixed inset-0 z-50 bg-white p-2 sm:p-6 text-center flex-col flex',
   rodapeAssinar: 'mt-2 flex gap-3 shrink-0 pb-[max(16px,env(safe-area-inset-bottom))] px-2',
   voltarAssinar: 'w-1/3 rounded-xl border-2 border-slate-200 py-2 sm:py-3 text-center font-bold text-slate-600 transition hover:bg-slate-50',
-  confirmarAssinar: 'w-2/3 rounded-xl bg-teal-700 py-2 sm:py-3 text-center font-bold text-white transition hover:bg-teal-800',
+  confirmarAssinar: 'w-2/3 rounded-xl bg-teal-700 py-2 sm:py-3 text-center font-bold text-white transition hover:bg-teal-800 disabled:opacity-50',
   sucesso: 'rounded-2xl bg-white p-8 text-center shadow-sm animate-in zoom-in duration-500 print:hidden',
 };
+
+async function lerMensagemErroResposta(resposta) {
+  try {
+    const corpo = await resposta.json();
+    return corpo?.message || corpo?.detail || corpo?.error || '';
+  } catch {
+    return '';
+  }
+}
 
 function urlDaSessao(sessaoId, acao) {
   return resolveApiUrl(`/api/v1/assinaturas/externa/${sessaoId}/${acao}`);
@@ -36,12 +55,20 @@ function variaveisDoTermo(sessao) {
     pac: sessao?.paciente || {
       nome: sessao?.pacienteNome,
       cpf: sessao?.pacienteCpf,
-      dataNascimento: sessao?.pacienteNascimento,
-      telefone: sessao?.pacienteTelefone,
+      dataNascimento: sessao?.pacienteDataNascimento ?? sessao?.pacienteNascimento,
+      telefone: sessao?.pacienteContato ?? sessao?.pacienteTelefone,
     },
-    clinica: sessao?.clinica || { nome: sessao?.clinicaNome, cnpj: sessao?.clinicaCnpj },
-    prof: sessao?.profissional || { nome: sessao?.profissionalNome },
-    nomeProcedimento: sessao?.nomeProcedimento,
+    clinica: sessao?.clinica || {
+      nome: sessao?.clinicaNome,
+      cnpj: sessao?.clinicaCnpj,
+      endereco: sessao?.clinicaEndereco,
+      telefone: sessao?.clinicaContato,
+    },
+    prof: sessao?.profissional || {
+      nome: sessao?.profissionalNome,
+      crm: sessao?.profissionalDoc,
+    },
+    nomeProcedimento: sessao?.procedimentoNome ?? sessao?.nomeProcedimento,
     procedimentos: sessao?.procedimentos,
   };
 }
@@ -50,7 +77,7 @@ function TelaCheia({ children }) {
   return <div className={ESTILO.telaCheia}>{children}</div>;
 }
 
-function PassoCodigo({ otp, aoDigitar, validando, aoConfirmar }) {
+function PassoCodigo({ otp, aoDigitar, validando, erroOtp, aoConfirmar }) {
   return (
     <section className={ESTILO.cartao}>
       <h2 className="text-xl font-bold text-slate-800">Confirme o código</h2>
@@ -63,14 +90,19 @@ function PassoCodigo({ otp, aoDigitar, validando, aoConfirmar }) {
         placeholder="000000"
         className={ESTILO.campoCodigo}
       />
+      {erroOtp ? (
+        <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+          {erroOtp}
+        </p>
+      ) : null}
       <button type="button" onClick={aoConfirmar} disabled={validando || otp.length !== 6} className={ESTILO.botaoPrimario}>
-        Confirmar
+        {validando ? 'Validando…' : 'Confirmar'}
       </button>
     </section>
   );
 }
 
-function BlocoRecusa({ aberto, registrando, aoAbrir, aoFechar, aoConfirmar }) {
+function BlocoRecusa({ aberto, registrando, erroRecusa, aoAbrir, aoFechar, aoConfirmar }) {
   return (
     <>
       <button type="button" onClick={aoAbrir} className={ESTILO.recusar}>
@@ -80,6 +112,11 @@ function BlocoRecusa({ aberto, registrando, aoAbrir, aoFechar, aoConfirmar }) {
         <div className={ESTILO.avisoRecusa}>
           <p className="text-sm font-semibold text-red-800">Confirma recusar a assinatura deste documento?</p>
           <p className="mt-1 text-xs text-red-700">Sem o consentimento, o procedimento não poderá ser realizado.</p>
+          {erroRecusa ? (
+            <p role="alert" className="mt-2 text-xs font-semibold text-red-800">
+              {erroRecusa}
+            </p>
+          ) : null}
           <div className="mt-3 flex gap-2">
             <button type="button" onClick={aoFechar} className={ESTILO.voltarRecusa}>
               Voltar
@@ -94,24 +131,43 @@ function BlocoRecusa({ aberto, registrando, aoAbrir, aoFechar, aoConfirmar }) {
   );
 }
 
-function PassoAssinatura({ canvasRef, aoMarcar, aoLimpar, aoVoltar, aoConfirmar }) {
+function PassoAssinatura({
+  sigCanvasRef,
+  temTraco,
+  enviando,
+  erroAssinatura,
+  aoTerminarTraco,
+  aoLimpar,
+  aoVoltar,
+  aoConfirmar,
+}) {
   return (
     <>
       <PedidoDePaisagem />
       <div className={ESTILO.areaAssinar}>
         <div className="flex shrink-0 items-center justify-between mb-2 px-2">
           <h2 className="text-lg font-bold text-slate-800">Assine abaixo</h2>
-          <button onClick={aoLimpar} className="text-sm font-semibold text-teal-700 underline">
+          <button type="button" onClick={aoLimpar} className="text-sm font-semibold text-teal-700 underline">
             Limpar
           </button>
         </div>
-        <QuadroDaAssinatura canvasRef={canvasRef} aoPonteiro={aoMarcar} />
+        <QuadroDaAssinatura sigCanvasRef={sigCanvasRef} aoTerminarTraco={aoTerminarTraco} />
+        {erroAssinatura ? (
+          <p role="alert" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+            {erroAssinatura}
+          </p>
+        ) : null}
         <div className={ESTILO.rodapeAssinar}>
-          <button type="button" onClick={aoVoltar} className={ESTILO.voltarAssinar}>
+          <button type="button" onClick={aoVoltar} disabled={enviando} className={ESTILO.voltarAssinar}>
             Voltar
           </button>
-          <button type="button" onClick={aoConfirmar} className={ESTILO.confirmarAssinar}>
-            Confirmar Assinatura
+          <button
+            type="button"
+            onClick={aoConfirmar}
+            disabled={!temTraco || enviando}
+            className={ESTILO.confirmarAssinar}
+          >
+            {enviando ? 'Enviando…' : 'Confirmar Assinatura'}
           </button>
         </div>
       </div>
@@ -119,7 +175,7 @@ function PassoAssinatura({ canvasRef, aoMarcar, aoLimpar, aoVoltar, aoConfirmar 
   );
 }
 
-function PassoSucesso({ dataHora, aoBaixar }) {
+function PassoSucesso({ dataHora, erroPdf, aoBaixar }) {
   return (
     <section className={ESTILO.sucesso}>
       <CheckCircle2 className="mx-auto h-16 w-16 text-teal-600" aria-hidden />
@@ -127,6 +183,11 @@ function PassoSucesso({ dataHora, aoBaixar }) {
       <p className="mt-2 text-slate-600">Sua assinatura foi recebida com segurança.</p>
       <p className="mt-2 max-w-md text-slate-600">Você já pode devolver o dispositivo ao profissional ou fechar esta página.</p>
       <p className="mt-6 text-sm font-medium text-slate-400">Data/Hora: {dataHora}</p>
+      {erroPdf ? (
+        <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+          {erroPdf}
+        </p>
+      ) : null}
       <button
         type="button"
         onClick={aoBaixar}
@@ -144,56 +205,119 @@ export function PublicSignatureFlow() {
   const [recusado, setRecusado] = useState(false);
   const [sessaoData, setSessaoData] = useState(null);
   const [erro, setErro] = useState('');
+  const [erroAcao, setErroAcao] = useState('');
   const [passo, setPasso] = useState('carregando');
   const [otp, setOtp] = useState('');
   const [otpValidando, setOtpValidando] = useState(false);
   const [aceitou, setAceitou] = useState(false);
   const [foto, setFoto] = useState('');
   const [erroCamera, setErroCamera] = useState('');
+  const [cameraPronta, setCameraPronta] = useState(false);
+  const [cameraAtiva, setCameraAtiva] = useState(false);
+  const [temTraco, setTemTraco] = useState(false);
+  const [enviandoAssinatura, setEnviandoAssinatura] = useState(false);
   const [assinaturaDataHora, setAssinaturaDataHora] = useState('');
   const [assinaturaImagem, setAssinaturaImagem] = useState('');
-  const canvasRef = useRef(null);
-  const hasStrokeRef = useRef(false);
-  const sessaoId = String(window.location.pathname || '').split('/').filter(Boolean).pop() || '';
+  const sigCanvasRef = useRef(null);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const montadoRef = useRef(true);
+  const sessaoId = extrairSessaoUuid(window.location.pathname);
 
-  function redesenharAssinatura() {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext('2d');
-    const rect = canvas?.getBoundingClientRect();
-    try {
-      let snap = '';
-      try {
-        if (hasStrokeRef.current && canvas.width) snap = canvas.toDataURL('image/png');
-      } catch {
-        snap = '';
-      }
-      if (!snap) return;
-      const image = new Image();
-      image.onload = () => ctx.drawImage(image, 0, 0, rect.width, rect.height);
-      image.src = snap;
-    } catch (e) {
-      console.warn('Erro benigno no resize do canvas:', e);
+  useEffect(() => {
+    montadoRef.current = true;
+    return () => {
+      montadoRef.current = false;
+    };
+  }, []);
+
+  const pararCamera = useCallback(() => {
+    const stream = streamRef.current;
+    if (stream && typeof stream.getTracks === 'function') {
+      stream.getTracks().forEach((trilha) => {
+        try {
+          trilha.stop();
+        } catch {
+          // ignore
+        }
+      });
     }
-  }
+    streamRef.current = null;
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraAtiva(false);
+    setCameraPronta(false);
+  }, []);
+
+  const iniciarCamera = useCallback(async () => {
+    pararCamera();
+    setErroCamera('');
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setFoto('');
+      setErroCamera('Câmera indisponível neste navegador ou conexão. Verifique as permissões.');
+      return;
+    }
+    try {
+      const midia = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+      if (!montadoRef.current) {
+        midia?.getTracks?.().forEach((trilha) => trilha.stop());
+        return;
+      }
+      streamRef.current = midia;
+      setCameraAtiva(true);
+      const video = videoRef.current;
+      if (video) {
+        video.srcObject = midia;
+        const marcarPronta = () => {
+          if (montadoRef.current && video.videoWidth > 0 && video.videoHeight > 0) {
+            setCameraPronta(true);
+          }
+        };
+        video.onloadedmetadata = marcarPronta;
+        video.oncanplay = marcarPronta;
+        if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+          setCameraPronta(true);
+        }
+      }
+    } catch {
+      if (!montadoRef.current) return;
+      pararCamera();
+      setFoto('');
+      setErroCamera('Não foi possível acessar a câmera. Verifique as permissões do seu navegador.');
+    }
+  }, [pararCamera]);
 
   useEffect(() => {
-    const alvo = canvasRef.current;
-    if (!alvo || typeof ResizeObserver === 'undefined') return undefined;
-    const observador = new ResizeObserver(() => redesenharAssinatura());
-    observador.observe(alvo);
-    return () => observador.disconnect();
-  }, [passo]);
+    if (passo === 'selfie' && !foto) {
+      iniciarCamera();
+      return () => {
+        pararCamera();
+      };
+    }
+    pararCamera();
+    return undefined;
+  }, [passo, foto, iniciarCamera, pararCamera]);
 
   useEffect(() => {
+    if (!sessaoId) {
+      setErro('Link de assinatura inválido. Solicite um novo link à clínica.');
+      setPasso('erro');
+      return undefined;
+    }
     let vivo = true;
     const buscarStatus = async () => {
       try {
         const resposta = await fetch(urlDaSessao(sessaoId, 'status'));
-        if (!resposta.ok) throw new Error('Sessão inválida ou expirada');
-        const dados = await resposta.json();
+        if (!resposta.ok) {
+          const msg = await lerMensagemErroResposta(resposta);
+          throw new Error(traduzirErroSessaoPublica({ statusHttp: resposta.status, mensagemServidor: msg }));
+        }
+        const bruto = await resposta.json();
+        const dados = normalizarSessaoPublica(bruto);
         if (!vivo) return;
         if (dados.status !== 'PENDENTE') {
-          setErro(`Sessão indisponível (${dados.status})`);
+          setErro(traduzirErroSessaoPublica({ statusSessao: dados.status }));
           setPasso('erro');
           return;
         }
@@ -201,7 +325,12 @@ export function PublicSignatureFlow() {
         setPasso(dados.precisaOtp && !dados.otpValidado ? 'codigo' : 'documento');
       } catch (falha) {
         if (!vivo) return;
-        setErro(falha.message || 'Sessão inválida ou expirada');
+        const ehRede = falha instanceof TypeError;
+        setErro(
+          ehRede
+            ? traduzirErroSessaoPublica({ erroRede: true })
+            : falha?.message || traduzirErroSessaoPublica(),
+        );
         setPasso('erro');
       }
     };
@@ -212,47 +341,71 @@ export function PublicSignatureFlow() {
   }, [sessaoId]);
 
   async function confirmarOtp() {
+    if (otpValidando || !sessaoId) return;
     setOtpValidando(true);
+    setErroAcao('');
     try {
       const resposta = await fetch(urlDaSessao(sessaoId, 'validar-otp'), {
         method: 'POST',
         headers: CABECALHOS_JSON,
         body: JSON.stringify({ otpCode: String(otp) }),
       });
+      if (!resposta.ok) {
+        const msg = await lerMensagemErroResposta(resposta);
+        setErroAcao(traduzirErroSessaoPublica({ statusHttp: resposta.status, mensagemServidor: msg }));
+        return;
+      }
       const corpo = await resposta.json().catch(() => null);
-      if (!resposta.ok || !corpo) {
-        alert('Código incorreto');
+      if (corpo !== true) {
+        setErroAcao('Código incorreto. Confira os 6 dígitos e tente novamente.');
         return;
       }
       const status = await fetch(urlDaSessao(sessaoId, 'status'));
-      if (status.ok) setSessaoData(await status.json());
+      if (status.ok) {
+        setSessaoData(normalizarSessaoPublica(await status.json()));
+      }
       setPasso('documento');
+    } catch {
+      setErroAcao(traduzirErroSessaoPublica({ erroRede: true }));
     } finally {
       setOtpValidando(false);
     }
   }
 
   function clearCanvas() {
-    hasStrokeRef.current = false;
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext('2d');
-    if (canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    sigCanvasRef.current?.clear?.();
+    setTemTraco(false);
+    setErroAcao('');
   }
 
   function marcarTraco() {
-    hasStrokeRef.current = true;
+    setTemTraco(possuiTracoValido(sigCanvasRef.current));
+    setErroAcao('');
   }
 
-  async function tirarFoto() {
-    try {
-      const midia = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
-      midia.getTracks().forEach((trilha) => trilha.stop());
-      setFoto('data:image/jpeg;base64,selfie');
-      setErroCamera('');
-    } catch {
-      setErroCamera('Não foi possível acessar a câmera. Verifique as permissões do seu navegador.');
-      setFoto('data:image/jpeg;base64,sem-camera');
+  function tirarFoto() {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      setErroCamera('Aguarde a câmera inicializar antes de capturar a foto.');
+      return;
     }
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      setErroCamera('Não foi possível capturar a foto neste dispositivo.');
+      return;
+    }
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const jpeg = canvas.toDataURL('image/jpeg', 0.85);
+    if (!jpeg || !jpeg.startsWith('data:image/jpeg;base64,')) {
+      setErroCamera('Falha ao gerar imagem da câmera. Tente novamente.');
+      return;
+    }
+    setFoto(jpeg);
+    setErroCamera('');
+    pararCamera();
   }
 
   async function localizar() {
@@ -260,7 +413,7 @@ export function PublicSignatureFlow() {
       if (!navigator.geolocation) return null;
       return await new Promise((resolver) => {
         navigator.geolocation.getCurrentPosition(
-          (posicao) => resolver({ latitude: posicao.coords.latitude, longitude: posicao.coords.longitude }),
+          (posicao) => resolver(`${posicao.coords.latitude},${posicao.coords.longitude}`),
           () => resolver(null),
           { timeout: 3000 },
         );
@@ -270,39 +423,48 @@ export function PublicSignatureFlow() {
     }
   }
 
-  async function descobrirIp() {
-    try {
-      const origem = await fetch('https://api.ipify.org?format=json');
-      return origem.ok ? (await origem.json())?.ip || '' : '';
-    } catch {
-      return '';
-    }
-  }
-
   async function confirmarAssinatura() {
-    if (!hasStrokeRef.current) {
-      alert('Por favor, assine no campo indicado.');
+    if (enviandoAssinatura) return;
+    if (!possuiTracoValido(sigCanvasRef.current)) {
+      setTemTraco(false);
+      setErroAcao('Por favor, faça sua assinatura no campo indicado.');
       return;
     }
-    const geolocalizacao = await localizar();
-    const ip = await descobrirIp();
-    const imagem = canvasRef.current?.toDataURL?.('image/png') || assinaturaImagem;
+    if (!foto || !foto.startsWith('data:image/jpeg;base64,')) {
+      setErroAcao('Tire a selfie de segurança antes de confirmar.');
+      return;
+    }
+    setEnviandoAssinatura(true);
+    setErroAcao('');
+    const imagem = sigCanvasRef.current?.toDataURL?.('image/png') || assinaturaImagem;
     setAssinaturaImagem(imagem);
     setAssinaturaDataHora(formatarInstante(Date.now(), sessaoData?.fusoHorario ?? FUSO_PADRAO, 'dataHoraSeg'));
     try {
+      const geolocalizacao = await localizar();
       const resposta = await fetch(urlDaSessao(sessaoId, 'assinar'), {
         method: 'POST',
         headers: CABECALHOS_JSON,
-        body: JSON.stringify({ assinatura: imagem, selfie: foto, geolocalizacao, ip }),
+        body: JSON.stringify({
+          assinaturaBase64: imagem,
+          selfieBase64: foto,
+          geolocalizacao,
+        }),
       });
-      if (!resposta.ok) throw new Error('falha');
+      if (!resposta.ok) {
+        const msg = await lerMensagemErroResposta(resposta);
+        setErroAcao(traduzirErroSessaoPublica({ statusHttp: resposta.status, mensagemServidor: msg }));
+        return;
+      }
       setPasso('sucesso');
     } catch {
-      alert('Erro ao salvar assinatura');
+      setErroAcao(traduzirErroSessaoPublica({ erroRede: true }));
+    } finally {
+      setEnviandoAssinatura(false);
     }
   }
 
   async function baixarPdf() {
+    setErroAcao('');
     try {
       await generateTermoPdf({
         sessao: sessaoData,
@@ -317,19 +479,25 @@ export function PublicSignatureFlow() {
         },
       });
     } catch {
-      alert('Não foi possível gerar o PDF. Tente novamente.');
+      setErroAcao('Não foi possível gerar o PDF. Tente novamente.');
     }
   }
 
   const handleRecusar = async () => {
+    if (recusando || !sessaoId) return;
     setRecusando(true);
+    setErroAcao('');
     try {
       const res = await fetch(urlDaSessao(sessaoId, 'recusar'), { method: 'POST', headers: CABECALHOS_JSON });
-      if (!res.ok) throw new Error('Não foi possível registrar a recusa.');
+      if (!res.ok) {
+        const msg = await lerMensagemErroResposta(res);
+        setErroAcao(traduzirErroSessaoPublica({ statusHttp: res.status, mensagemServidor: msg }));
+        return;
+      }
       setRecusado(true);
       setShowConfirmRecusa(false);
-    } catch (err) {
-      alert(err.message);
+    } catch {
+      setErroAcao(traduzirErroSessaoPublica({ erroRede: true }));
     } finally {
       setRecusando(false);
     }
@@ -368,7 +536,10 @@ export function PublicSignatureFlow() {
 
   const html = replaceTermVariables(String(sessaoData?.conteudoSnapshot || ''), variaveisDoTermo(sessaoData));
 
-  const voltarParaSelfie = () => setPasso('selfie');
+  const irParaSelfie = () => {
+    setErroAcao('');
+    setPasso('selfie');
+  };
   const limparSelfie = () => {
     setFoto('');
     setErroCamera('');
@@ -381,7 +552,16 @@ export function PublicSignatureFlow() {
       </header>
       <main className="w-full max-w-2xl flex-1 p-4">
         {passo === 'codigo' ? (
-          <PassoCodigo otp={otp} aoDigitar={setOtp} validando={otpValidando} aoConfirmar={confirmarOtp} />
+          <PassoCodigo
+            otp={otp}
+            aoDigitar={(v) => {
+              setOtp(v);
+              setErroAcao('');
+            }}
+            validando={otpValidando}
+            erroOtp={erroAcao}
+            aoConfirmar={confirmarOtp}
+          />
         ) : null}
         {passo === 'documento' ? (
           <>
@@ -390,13 +570,20 @@ export function PublicSignatureFlow() {
               html={html}
               aceitou={aceitou}
               aoAlternar={setAceitou}
-              aoAvancar={voltarParaSelfie}
+              aoAvancar={irParaSelfie}
             />
             <BlocoRecusa
               aberto={showConfirmRecusa}
               registrando={recusando}
-              aoAbrir={() => setShowConfirmRecusa(true)}
-              aoFechar={() => setShowConfirmRecusa(false)}
+              erroRecusa={erroAcao}
+              aoAbrir={() => {
+                setErroAcao('');
+                setShowConfirmRecusa(true);
+              }}
+              aoFechar={() => {
+                setErroAcao('');
+                setShowConfirmRecusa(false);
+              }}
               aoConfirmar={handleRecusar}
             />
           </>
@@ -405,21 +592,33 @@ export function PublicSignatureFlow() {
           <AssinaturaPublicaCaptura
             foto={foto}
             erroCamera={erroCamera}
+            videoRef={videoRef}
+            cameraPronta={cameraPronta}
+            cameraAtiva={cameraAtiva}
+            aoIniciarCamera={iniciarCamera}
             aoTirar={tirarFoto}
             aoRepetir={limparSelfie}
-            aoAvancar={() => setPasso('assinatura')}
+            aoAvancar={() => {
+              setErroAcao('');
+              setPasso('assinatura');
+            }}
           />
         ) : null}
         {passo === 'assinatura' ? (
           <PassoAssinatura
-            canvasRef={canvasRef}
-            aoMarcar={marcarTraco}
+            sigCanvasRef={sigCanvasRef}
+            temTraco={temTraco}
+            enviando={enviandoAssinatura}
+            erroAssinatura={erroAcao}
+            aoTerminarTraco={marcarTraco}
             aoLimpar={clearCanvas}
-            aoVoltar={voltarParaSelfie}
+            aoVoltar={irParaSelfie}
             aoConfirmar={confirmarAssinatura}
           />
         ) : null}
-        {passo === 'sucesso' ? <PassoSucesso dataHora={assinaturaDataHora} aoBaixar={baixarPdf} /> : null}
+        {passo === 'sucesso' ? (
+          <PassoSucesso dataHora={assinaturaDataHora} erroPdf={erroAcao} aoBaixar={baixarPdf} />
+        ) : null}
       </main>
     </div>
   );

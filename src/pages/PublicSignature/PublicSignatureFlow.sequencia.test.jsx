@@ -2,9 +2,11 @@ import React, { StrictMode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "@testing-library/jest-dom";
 import { PublicSignatureFlow } from "./PublicSignatureFlow.jsx";
 
 const gerarPdf = vi.hoisted(() => vi.fn());
+const UUID_SEQ = "33333333-3333-4333-8333-333333333333";
 
 vi.mock("../../config/apiEnv", () => ({
   resolveApiUrl: (caminho) => caminho,
@@ -35,21 +37,45 @@ describe("PublicSignatureFlow — sequência e sucesso", () => {
   beforeEach(() => {
     gerarPdf.mockReset();
     vi.stubGlobal("fetch", vi.fn());
-    vi.stubGlobal("location", { pathname: "/assinar/sessao-1" });
-    vi.stubGlobal("alert", vi.fn());
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe() {}
-        disconnect() {}
+    vi.stubGlobal("location", { pathname: `/assinar/${UUID_SEQ}` });
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [{ stop: vi.fn() }],
+        }),
       },
-    );
+    });
+    Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", {
+      configurable: true,
+      get: () => 640,
+    });
+    Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", {
+      configurable: true,
+      get: () => 480,
+    });
+    Object.defineProperty(HTMLMediaElement.prototype, "readyState", {
+      configurable: true,
+      get: () => 4,
+    });
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
       drawImage: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      arc: vi.fn(),
+      fill: vi.fn(),
+      closePath: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      stroke: vi.fn(),
+      fillRect: vi.fn(),
       clearRect: vi.fn(),
+      scale: vi.fn(),
     });
-    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(
-      "data:image/png;base64,AAAA",
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockImplementation((tipo) =>
+      tipo === "image/jpeg"
+        ? "data:image/jpeg;base64,/9j/4AAQSkZJRg=="
+        : "data:image/png;base64,iVBORw0KGgo=",
     );
   });
 
@@ -131,7 +157,7 @@ describe("PublicSignatureFlow — sequência e sucesso", () => {
     expect(indiceRecusa).toBeGreaterThan(indiceOtp);
   });
 
-  it("mostra Tudo Certo e avisa quando o PDF falha", async () => {
+  it("mostra Tudo Certo e avisa inline quando o PDF falha", async () => {
     fetch.mockImplementation((url, opcoes) => {
       if (String(url).includes("/status")) {
         return Promise.resolve(
@@ -154,24 +180,32 @@ describe("PublicSignatureFlow — sequência e sucesso", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Avançar para Identificação" }),
     );
-    await userEvent.click(screen.getByRole("button", { name: /Tirar Foto/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Avançar" }));
-    fireEvent.pointerDown(container.querySelector("canvas"), {
-      clientX: 4,
-      clientY: 4,
+    const tirar = await screen.findByRole("button", { name: /Tirar Foto/ });
+    await waitFor(() => expect(tirar).toBeEnabled());
+    await userEvent.click(tirar);
+    await userEvent.click(await screen.findByRole("button", { name: "Avançar" }));
+
+    const canvas = container.querySelector("canvas");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 300,
+      height: 150,
     });
-    await userEvent.click(
-      screen.getByRole("button", { name: "Confirmar Assinatura" }),
-    );
+    fireEvent.mouseDown(canvas, { clientX: 4, clientY: 4, which: 1, buttons: 1 });
+    fireEvent.mouseMove(canvas, { clientX: 40, clientY: 44, which: 1, buttons: 1 });
+    fireEvent.mouseUp(canvas, { clientX: 40, clientY: 44, which: 1, buttons: 0 });
+
+    const confirmar = screen.getByRole("button", { name: "Confirmar Assinatura" });
+    await waitFor(() => expect(confirmar).toBeEnabled());
+    await userEvent.click(confirmar);
 
     expect(await screen.findByText("Tudo Certo!")).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: "Baixar PDF com Assinatura" }),
     );
-    await waitFor(() => {
-      expect(alert).toHaveBeenCalledWith(
-        "Não foi possível gerar o PDF. Tente novamente.",
-      );
-    });
+    expect(
+      await screen.findByText("Não foi possível gerar o PDF. Tente novamente."),
+    ).toBeInTheDocument();
   });
 });

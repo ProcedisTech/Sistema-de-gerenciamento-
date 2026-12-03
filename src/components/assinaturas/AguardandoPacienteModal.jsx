@@ -1,11 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, X } from "lucide-react";
+import { Check, CheckCircle2, Copy, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { resolveApiUrl } from "../../config/apiEnv";
 import { authHeadersForFetch } from "../../services/api";
 import { useAviso } from "../../contexts/useAviso.js";
 import { PREFIXO_AVISO } from "../../services/avisos/tiposAviso.js";
 import { useBuscaNoVencimento } from "../hooks/useBuscaNoVencimento.js";
+import { montarMensagemWhatsapp } from "./aguardandoPacienteHelpers.js";
+
+const MENSAGEM_STATUS_ENCERRADO = {
+  EXPIRADO: "Sessão expirada",
+  CANCELADO: "Sessão cancelada",
+};
 
 function hrefWhatsappComTelefone(telefone, texto) {
   const digitos = String(telefone || "").replace(/\D/g, "");
@@ -31,6 +37,7 @@ export function AguardandoPacienteModal({
   sessaoExternaPayload, // { termoAssinaturaId, telefonePaciente }
   onAssinaturaConcluida,
   onCancelar,
+  onTrocarMetodo,
 }) {
   const [error, setError] = useState(null);
   const [errorFromCancel, setErrorFromCancel] = useState(false);
@@ -39,10 +46,12 @@ export function AguardandoPacienteModal({
   const [sessaoData, setSessaoData] = useState(null);
   const [concluido, setConcluido] = useState(false);
   const [recusado, setRecusado] = useState(false);
+  const [copiado, setCopiado] = useState(false);
   /** Sessão aguardando o paciente; `null` = nada a acompanhar. */
   const [sessaoMonitorada, setSessaoMonitorada] = useState(null);
   const [expiraEm, setExpiraEm] = useState(null);
   const sessaoMonitoradaRef = useRef(null);
+  const concluidoTimerRef = useRef(null);
   const onAssinaturaConcluidaRef = useRef(onAssinaturaConcluida);
   useEffect(() => {
     onAssinaturaConcluidaRef.current = onAssinaturaConcluida;
@@ -103,12 +112,14 @@ export function AguardandoPacienteModal({
         }
         setRecusado(recusou);
         setConcluido(true);
-        setTimeout(() => {
+        if (concluidoTimerRef.current) clearTimeout(concluidoTimerRef.current);
+        concluidoTimerRef.current = setTimeout(() => {
+          concluidoTimerRef.current = null;
           onAssinaturaConcluidaRef.current?.();
         }, 1500);
       } else if (data?.status === "EXPIRADO" || data?.status === "CANCELADO") {
         pararMonitoramento();
-        setError(`Sessão ${data.status.toLowerCase()}`);
+        setError(MENSAGEM_STATUS_ENCERRADO[data.status] || `Sessão ${data.status.toLowerCase()}`);
         setErrorFromCancel(false);
       }
     } catch (err) {
@@ -161,7 +172,12 @@ export function AguardandoPacienteModal({
           },
         );
         const falhaAoGerar = "Falha ao gerar sessão";
-        if (!res.ok) throw new Error(falhaAoGerar);
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => null);
+          throw new Error(
+            errBody?.message || errBody?.detail || errBody?.error || falhaAoGerar,
+          );
+        }
         const data = await res.json();
         if (!vivo) return;
         setSessaoData(data);
@@ -184,6 +200,11 @@ export function AguardandoPacienteModal({
     return () => {
       vivo = false;
       sessaoMonitoradaRef.current = null;
+      if (concluidoTimerRef.current) {
+        clearTimeout(concluidoTimerRef.current);
+        concluidoTimerRef.current = null;
+      }
+      setCopiado(false);
     };
   }, [
     open,
@@ -193,13 +214,13 @@ export function AguardandoPacienteModal({
     telefonePaciente,
     verificarStatus,
   ]);
-  const handleCancelarClick = async () => {
-    if (!onCancelar || cancelando) return;
+  const handleAcaoCancelamento = async (acao) => {
+    if (!acao || cancelando) return;
     setCancelando(true);
     setError(null);
     setErrorFromCancel(false);
     try {
-      await onCancelar();
+      await acao();
     } catch (err) {
       setError(err?.message || "Falha ao cancelar o envio");
       setErrorFromCancel(true);
@@ -207,13 +228,24 @@ export function AguardandoPacienteModal({
       setCancelando(false);
     }
   };
+  const handleCancelarClick = () => handleAcaoCancelamento(onCancelar);
+  const handleTrocarMetodoClick = () =>
+    handleAcaoCancelamento(onTrocarMetodo || onCancelar);
 
   if (!open) return null;
 
-  const textoWhatsapp = [sessaoData?.urlPublica, sessaoData?.otpCode]
-    .filter(Boolean)
-    .join(" ");
+  const textoWhatsapp = montarMensagemWhatsapp(sessaoData?.urlPublica, sessaoData?.otpCode);
   const hrefWhatsapp = hrefWhatsappComTelefone(telefonePaciente, textoWhatsapp);
+  const handleCopiarMensagem = async () => {
+    if (!textoWhatsapp || !navigator.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(textoWhatsapp);
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
 
   return (
     <div
@@ -275,14 +307,26 @@ export function AguardandoPacienteModal({
           {isWhatsApp && sessaoData.urlPublica ? (
             <>
               <p className="text-sm font-semibold text-emerald-700">Link gerado com sucesso!</p>
-              <a
-                href={hrefWhatsapp}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-10 items-center justify-center rounded-xl bg-[#25D366] px-4 text-sm font-bold text-white hover:bg-[#1ebe5d]"
-              >
-                Enviar via WhatsApp
-              </a>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <a
+                  href={hrefWhatsapp}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-10 items-center justify-center rounded-xl bg-[#25D366] px-4 text-sm font-bold text-white hover:bg-[#1ebe5d]"
+                >
+                  Enviar via WhatsApp
+                </a>
+                {navigator.clipboard?.writeText ? (
+                  <button
+                    type="button"
+                    onClick={handleCopiarMensagem}
+                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    {copiado ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+                    {copiado ? "Copiado!" : "Copiar mensagem"}
+                  </button>
+                ) : null}
+              </div>
               {sessaoData.otpCode ? (
                 <p className="text-sm text-slate-600">
                   Código de verificação:{" "}
@@ -306,10 +350,10 @@ export function AguardandoPacienteModal({
                   ? "Tentar novamente"
                   : "Cancelar e usar o Tablet"}
             </button>
-          ) : onCancelar ? (
+          ) : (onTrocarMetodo || onCancelar) ? (
             <button
               type="button"
-              onClick={handleCancelarClick}
+              onClick={handleTrocarMetodoClick}
               disabled={cancelando}
               className="mt-2 text-sm font-semibold text-slate-500 underline disabled:opacity-50"
             >
