@@ -113,6 +113,48 @@ describe('agenda ao vivo pelo canal de avisos', () => {
     expect(state.buscarFaixa).toHaveBeenCalledTimes(1);
   });
 
+  it('aviso AGENDA.DISPONIBILIDADE_ALTERADA com registroId troca o expediente daquele profissional', async () => {
+    let manha = true;
+    const envelope = (inicio, fim) => ({
+      seguirHorarioClinica: false,
+      turnos: [{ diaSemana: 1, ativo: true, horaInicio: inicio, horaFim: fim }],
+      gradeClinica: [],
+    });
+    state.apiResult.mockImplementation((arg) => {
+      if (arg === 'ru-1') {
+        return Promise.resolve(manha ? envelope('08:00', '12:00') : envelope('14:00', '18:00'));
+      }
+      return Promise.resolve([]);
+    });
+    state.buscarFaixa.mockResolvedValue([
+      mapAgendaDtoToDashboardRow({
+        id: 'ag-1',
+        dataAgendamento: '2026-10-25',
+        horaInicio: '09:00:00',
+        horaFim: '09:30:00',
+        statusCodigo: 'pendente',
+        profissionalRoleUserId: 'ru-1',
+        pacienteNome: 'Paciente',
+      }),
+    ]);
+
+    const { result, canal } = await montarEstavel();
+    expect(result.current.disponibilidades['ru-1']?.[0]).toMatchObject({
+      horaInicio: '08:00',
+      horaFim: '12:00',
+    });
+
+    manha = false;
+    state.apiResult.mockClear();
+    canal.emitirAviso(AVISO.AGENDA.DISPONIBILIDADE_ALTERADA, 'ru-1');
+    await passar(400);
+    expect(result.current.disponibilidades['ru-1']?.[0]).toMatchObject({
+      horaInicio: '14:00',
+      horaFim: '18:00',
+    });
+    expect(state.apiResult.mock.calls.filter((c) => c[0] === 'ru-1')).toHaveLength(1);
+  });
+
   describe('recarga silenciosa', () => {
     /** Mês fora de hoje (contagem de hoje vem da busca própria) e grade semanal aberta, tudo com dados. */
     async function montarComDados() {

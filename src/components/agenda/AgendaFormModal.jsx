@@ -253,6 +253,7 @@ export function AgendaFormModal({ agenda }) {
   const papelPresente = Boolean(String(agenda.roleUserIdAgenda || '').trim());
   const roleUserIdFiltro = String(agenda.roleUserIdAgenda || '').trim();
   const profissionalFixado = isReagendar || lockPlanejamento || (agenda.canSeeAgendaMulti === false && papelPresente);
+  const horarioComProfissionalDoTopo = profissionalFixado || Boolean(roleUserIdFiltro);
   const rangePhase = deriveRangePhase(agenda.form.horaInicio, agenda.form.horaFimSlot);
   const duracaoTotalMin =
     rangePhase === 'complete'
@@ -1127,7 +1128,7 @@ export function AgendaFormModal({ agenda }) {
                       horaInicio={agenda.form.horaInicio}
                       horaFimSlot={agenda.form.horaFimSlot}
                       rangePhase={rangePhase}
-                      profissionalFixado={profissionalFixado}
+                      profissionalFixado={horarioComProfissionalDoTopo}
                       onRangeSlotClick={handleSelecionarSlotDireto}
                       onClearRange={agenda.clearRangeSelection}
                       colunas={2}
@@ -1248,7 +1249,7 @@ export function AgendaFormModal({ agenda }) {
           horaInicio={agenda.form.horaInicio}
           horaFimSlot={agenda.form.horaFimSlot}
           rangePhase={rangePhase}
-          profissionalFixado={profissionalFixado}
+          profissionalFixado={horarioComProfissionalDoTopo}
           heatmap={agenda.dispCalendarioHeatmap}
           loading={Boolean(roleUserIdFiltro) && agenda.dispMonthLoading}
           error={roleUserIdFiltro ? agenda.dispMonthError : ''}

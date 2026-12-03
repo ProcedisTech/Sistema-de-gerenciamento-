@@ -227,7 +227,11 @@ export function PainelA_SlotsHorario({
 
   function handleToggleExpandir(hora, apiSlot) {
     if (profissionalFixado) {
-      const profissional = apiSlot?.profissionais?.[0] || null;
+      const lista = Array.isArray(apiSlot?.profissionais) ? apiSlot.profissionais : [];
+      const filtro = String(roleUserIdFiltro || '').trim();
+      const profissional = filtro
+        ? (lista.find((p) => String(p?.roleUserId || '') === filtro) || { roleUserId: filtro })
+        : (lista[0] || null);
       onRangeSlotClick?.({ hora, profissional });
       return;
     }
