@@ -138,7 +138,27 @@ function indiceSemEspaco(valores) {
   return indice;
 }
 
-function trocarColchetes(html, valores) {
+function escaparHtml(texto) {
+  return String(texto)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+const MARCA_PREENCHIDO =
+  '<span class="rounded-[3px] border-b-[1.5px] border-dashed border-[#5eead4] bg-[#f0fdfa] px-[3px] font-semibold text-[#0f172a]" title="Preenchido com o cadastro">';
+
+function inserirValor(valor, original, emBranco, opcoes) {
+  if (emBranco) return LINHA_VAZIA_PROCEDIMENTO;
+  if (!valor) return original;
+  if (!opcoes?.marcar && !opcoes?.escapar) return valor;
+  const seguro = escaparHtml(valor);
+  if (!opcoes.marcar) return seguro;
+  return `${MARCA_PREENCHIDO}${seguro}</span>`;
+}
+
+function trocarColchetes(html, valores, opcoes) {
   const indice = indiceSemEspaco(valores);
   let cursor = 0;
   let saida = "";
@@ -160,7 +180,7 @@ function trocarColchetes(html, valores) {
         !valor && indice.has(chave) && PROCEDIMENTO_SEM_ESPACO.has(chave);
       // Sem valor (ou variável desconhecida), o trecho original fica como estava.
       const original = html.slice(abre, lido.fim);
-      saida += emBranco ? LINHA_VAZIA_PROCEDIMENTO : valor || original;
+      saida += inserirValor(valor, original, emBranco, opcoes);
       cursor = lido.fim;
     }
   }
@@ -262,10 +282,12 @@ export function normalizeTermHtml(inputHtml) {
   const juntas = juntarLinhas(linhasDeHtml(inputHtml)).map(marcadorSolto);
   return negritoCaixaAlta(juntas.join("\n"));
 }
-export function replaceTermVariables(html, ctx) {
+export function replaceTermVariables(html, ctx, opcoes) {
   if (html == null || html === "") return "";
   const valores = montarValores(ctx);
   let trabalho = String(html);
   if (!valores["RG DO PACIENTE"]) trabalho = omitirRgAusente(trabalho);
-  return normalizeTermHtml(trocarColchetes(trabalho, valores));
+  const trocado = trocarColchetes(trabalho, valores, opcoes);
+  if (opcoes?.preservarHtml) return trocado;
+  return normalizeTermHtml(trocado);
 }

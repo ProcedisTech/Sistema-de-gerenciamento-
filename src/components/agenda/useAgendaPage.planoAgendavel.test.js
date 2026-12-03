@@ -5,6 +5,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAgendaPage } from './useAgendaPage';
 import { criarAvisosFalsos } from '../../test/avisosFalsos.jsx';
+import { fetchDashboardAppointmentsForRange } from '../../utils/agendaDashboardMapping';
 
 const mockState = vi.hoisted(() => ({
   org: {
@@ -94,6 +95,7 @@ describe('useAgendaPage — Regras de Vínculo entre Agenda e Plano de Tratament
     }));
     mockState.planejamentosListar.mockResolvedValue([]);
     mockState.planejamentosCriar.mockResolvedValue({ id: 'plano-novo' });
+    fetchDashboardAppointmentsForRange.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -493,5 +495,190 @@ describe('useAgendaPage — Regras de Vínculo entre Agenda e Plano de Tratament
     expect(saveSuccess).toBe(true);
     expect(mockState.agendasCreate).toHaveBeenCalledTimes(1);
     expect(mockState.agendasCreate.mock.calls[0][0].planejamentoItemId).toBe('plan-item-1');
+  });
+
+  function linhaOcupada(extra) {
+    return {
+      id: 'ag-ocupada',
+      agendaId: 'ag-ocupada',
+      data: '2029-10-25',
+      dataAgendamento: '2029-10-25',
+      horaInicio: '09:00',
+      horaFim: '09:30',
+      status: 'pendente',
+      profissionalRoleUserId: 'prof-role-1',
+      roleUserId: 'prof-role-1',
+      ...extra,
+    };
+  }
+
+  async function flushEfeitos() {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  }
+
+  async function abrirCriacao(result, { catalogs, inicio, fim, pacienteId = 'pac-lote' }) {
+    act(() => {
+      result.current.openCreateModal('2029-10-25');
+    });
+    await act(async () => {
+      result.current.selectPaciente(pacienteId, { id: pacienteId, nome: 'Paciente Lote' });
+    });
+    act(() => {
+      result.current.setTipoAtendimento('procedimento');
+      result.current.updateForm('horaInicio', inicio);
+      result.current.updateForm('horaFimSlot', fim);
+      result.current.updateForm('catalogoProcedimentoSaudeIds', catalogs);
+    });
+    await flushEfeitos();
+  }
+
+  it('Confirmar de novo não reenvia o procedimento que já gravou', async () => {
+    mockState.agendasCreate.mockImplementation(async (body) => {
+      if (body.catalogoProcedimentoSaudeId === 'cat-preenchimento') {
+        throw Object.assign(new Error('conflito de agenda'), {
+          status: 500,
+          body: { detail: 'conflito de agenda' },
+        });
+      }
+      return { id: 'agenda-1', ...body };
+    });
+    const canal = criarAvisosFalsos();
+    const { result } = renderHook(() => useAgendaPage({ authEnabled: true }), {
+      wrapper: canal.Wrapper,
+    });
+    await abrirCriacao(result, {
+      catalogs: ['cat-toxina', 'cat-preenchimento'],
+      inicio: '09:00',
+      fim: '10:00',
+    });
+
+    let primeiro = true;
+    await act(async () => {
+      primeiro = await result.current.saveAppointment();
+    });
+    expect(primeiro).toBe(false);
+    expect(mockState.agendasCreate).toHaveBeenCalledTimes(2);
+
+    mockState.agendasCreate.mockClear();
+    let segundo = true;
+    await act(async () => {
+      segundo = await result.current.saveAppointment();
+    });
+    expect(segundo).toBe(false);
+    expect(mockState.agendasCreate).toHaveBeenCalledTimes(1);
+    expect(mockState.agendasCreate.mock.calls[0][0].catalogoProcedimentoSaudeId).toBe('cat-preenchimento');
+    expect(mockState.agendasCreate.mock.calls[0][0].horaInicio).toBe('09:30:00');
+  });
+
+  it('confirmado das 09:30 às 10:00 segura só a segunda fatia', async () => {
+    fetchDashboardAppointmentsForRange.mockResolvedValue([
+      linhaOcupada({
+        horaInicio: '09:30',
+        horaFim: '10:00',
+        status: 'confirmado',
+      }),
+    ]);
+    const canal = criarAvisosFalsos();
+    const { result } = renderHook(() => useAgendaPage({ authEnabled: true }), {
+      wrapper: canal.Wrapper,
+    });
+    await abrirCriacao(result, {
+      catalogs: ['cat-toxina', 'cat-preenchimento'],
+      inicio: '09:00',
+      fim: '10:00',
+    });
+    expect(fetchDashboardAppointmentsForRange).toHaveBeenCalled();
+
+    let ok = true;
+    await act(async () => {
+      ok = await result.current.saveAppointment();
+    });
+    expect(ok).toBe(false);
+    expect(mockState.agendasCreate).toHaveBeenCalledTimes(1);
+    expect(mockState.agendasCreate.mock.calls[0][0].catalogoProcedimentoSaudeId).toBe('cat-toxina');
+    expect(mockState.agendasCreate.mock.calls[0][0].horaInicio).toBe('09:00:00');
+  });
+
+  async function postoSegue(linha) {
+    fetchDashboardAppointmentsForRange.mockResolvedValue([linha]);
+    const canal = criarAvisosFalsos();
+    const { result } = renderHook(() => useAgendaPage({ authEnabled: true }), {
+      wrapper: canal.Wrapper,
+    });
+    await abrirCriacao(result, {
+      catalogs: ['cat-toxina'],
+      inicio: '09:00',
+      fim: '09:30',
+    });
+    expect(fetchDashboardAppointmentsForRange).toHaveBeenCalled();
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.saveAppointment();
+    });
+    expect(ok).toBe(true);
+    expect(mockState.agendasCreate).toHaveBeenCalledTimes(1);
+  }
+
+  it('cancelado no mesmo horário e profissional não segura o POST', async () => {
+    await postoSegue(linhaOcupada({ status: 'cancelado' }));
+  });
+
+  it('realizado no mesmo horário e profissional não segura o POST', async () => {
+    await postoSegue(linhaOcupada({ status: 'realizado' }));
+  });
+
+  it('pendente de outro profissional não segura o POST', async () => {
+    await postoSegue(linhaOcupada({
+      status: 'pendente',
+      profissionalRoleUserId: 'prof-outro',
+      roleUserId: 'prof-outro',
+    }));
+  });
+
+  it('reagendar por cima do próprio horário antigo segue para o POST', async () => {
+    fetchDashboardAppointmentsForRange.mockResolvedValue([
+      linhaOcupada({
+        id: 'ag-eu',
+        agendaId: 'ag-eu',
+        status: 'pendente',
+        horaInicio: '09:00',
+        horaFim: '09:30',
+      }),
+    ]);
+    const canal = criarAvisosFalsos();
+    const { result } = renderHook(() => useAgendaPage({ authEnabled: true }), {
+      wrapper: canal.Wrapper,
+    });
+    await flushEfeitos();
+    act(() => {
+      result.current.openReagendarModal({
+        agendaId: 'ag-eu',
+        id: 'ag-eu',
+        catalogoProcedimentoSaudeId: 'cat-toxina',
+        profissionalRoleUserId: 'prof-role-1',
+        pacienteId: 'pac-lote',
+        pacienteNome: 'Paciente Lote',
+        data: '2029-10-25',
+      });
+    });
+    act(() => {
+      result.current.updateForm('data', '2029-10-25');
+      result.current.updateForm('horaInicio', '09:00');
+      result.current.updateForm('horaFimSlot', '09:30');
+    });
+    await flushEfeitos();
+    expect(fetchDashboardAppointmentsForRange).toHaveBeenCalled();
+
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.saveAppointment();
+    });
+    expect(ok).toBe(true);
+    expect(mockState.agendasCreate).toHaveBeenCalledTimes(1);
   });
 });

@@ -3,7 +3,7 @@ import { useOrg } from '../../contexts/OrgContext';
 import { useDisponibilidadeRevision } from '../../contexts/useDisponibilidadeRevision.js';
 import { useToast } from '../../contexts/useToast.js';
 import { useAviso } from '../../contexts/useAviso.js';
-import { PREFIXO_AVISO } from '../../services/avisos/tiposAviso.js';
+import { AVISO, PREFIXO_AVISO } from '../../services/avisos/tiposAviso.js';
 import {
   agendasApi,
   anamneseApi,
@@ -178,6 +178,44 @@ export function formatWeekRangeLabel(startIso, endIso) {
   return `${left} – ${right} de ${y2}`;
 }
 
+const SITUACOES_QUE_OCUPAM = new Set(['pendente', 'confirmado', 'aguardando_confirmacao']);
+
+function minutosDeRelogio(valor) {
+  const texto = String(valor ?? '').trim();
+  if (!texto) return null;
+  const partes = texto.slice(0, 5).split(':');
+  if (partes.length < 2) return null;
+  const hora = Number(partes[0]);
+  const minuto = Number(partes[1]);
+  if (!Number.isInteger(hora) || !Number.isInteger(minuto)) return null;
+  if (hora < 0 || hora > 23 || minuto < 0 || minuto > 59) return null;
+  return hora * 60 + minuto;
+}
+
+function situacaoDaLinha(row) {
+  const temStatus = row?.status != null && String(row.status).trim() !== '';
+  const bruto = temStatus ? row.status : row?.statusCodigo;
+  return String(bruto ?? '').trim().toLowerCase();
+}
+
+function linhaOcupaHorario(row, { dia, profissional, excluirId }) {
+  if (!SITUACOES_QUE_OCUPAM.has(situacaoDaLinha(row))) return null;
+  const prof = String(row?.profissionalRoleUserId || row?.roleUserId || '').trim();
+  if (!prof || prof !== profissional) return null;
+  const diaLinha = String(row?.data || row?.dataAgendamento || '').slice(0, 10);
+  if (!dia || diaLinha !== dia) return null;
+  const ids = [row?.agendaId, row?.id].map((v) => String(v || '').trim()).filter(Boolean);
+  if (excluirId && ids.includes(excluirId)) return null;
+  const inicio = minutosDeRelogio(row?.horaInicio);
+  const fim = minutosDeRelogio(row?.horaFim);
+  if (inicio == null || fim == null || fim <= inicio) return null;
+  return { startMin: inicio, endMin: fim };
+}
+
+function cruzaHorario(inicio, fim, ocupados) {
+  return ocupados.some((ocupado) => inicio < ocupado.endMin && fim > ocupado.startMin);
+}
+
 export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPatientSync } = {}) {
   const { orgId, roleUserId } = useOrg();
   const orgIdStr = String(orgId || '');
@@ -278,6 +316,8 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
   const planejamentoItemIdVinculoRef = useRef(null);
   /** Itens de planejamento selecionados em lote para agendamento conjunto: [{ catalogoProcedimentoSaudeId, planejamentoItemId, agendaIdOrigem }] */
   const planejamentoItensLoteRef = useRef([]);
+  /** Já gravados neste lote: chave paciente|profissional|catálogo → { agendaId, horaInicio, horaFim, data, planejamentoItemId, profissionalRoleUserId } */
+  const agendasGravadasNoLoteRef = useRef({});
   const disponibilidadesRef = useRef(disponibilidades);
   disponibilidadesRef.current = disponibilidades;
 
@@ -983,6 +1023,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
 
   const selectPaciente = useCallback(
     (pacienteId, paciente) => {
+      agendasGravadasNoLoteRef.current = {};
       const id = String(pacienteId || '').trim();
       const nome = paciente?.nome || paciente?.nomeCompleto || paciente?.name || '';
       const telefone =
@@ -1578,7 +1619,15 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     await refreshHojeIfOffCurrentMonth(silenciosa);
   }, [loadMonth, refreshWeekGrid, refreshHojeIfOffCurrentMonth]);
 
-  const recarregarPorAviso = useCallback(() => refreshDashboard({ silencioso: true }), [refreshDashboard]);
+  const recarregarPorAviso = useCallback((msg) => {
+    const aviso = msg?.aviso;
+    const registroId = String(aviso?.registroId || '').trim();
+    const recarregar = refreshDashboard({ silencioso: true });
+    if (aviso?.tipo === AVISO.AGENDA.DISPONIBILIDADE_ALTERADA && registroId) {
+      return recarregar.then(() => invalidateDisponibilidade({ scope: 'role', roleUserId: registroId }));
+    }
+    return recarregar;
+  }, [refreshDashboard, invalidateDisponibilidade]);
   useAviso(PREFIXO_AVISO.AGENDA, recarregarPorAviso, { debounceMs: 400 });
 
   const handleCancelar = useCallback(
@@ -2286,6 +2335,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     planoLoadTokenRef.current += 1;
     planejamentoItemIdVinculoRef.current = null;
     planejamentoItensLoteRef.current = [];
+    agendasGravadasNoLoteRef.current = {};
     setSelectedDay(date);
     setForm(defaultForm(date, patientOptions, null));
     setFormErrors({});
@@ -2518,6 +2568,7 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
     setPlanejamentoItemIdPorCatalogo({});
     planejamentoItemIdVinculoRef.current = null;
     planejamentoItensLoteRef.current = [];
+    agendasGravadasNoLoteRef.current = {};
     setPlanoAgendavel([]);
     setPlanoAgendavelLoading(false);
     setPlanoItemEscolhidoPorCatalogo({});
@@ -2769,6 +2820,28 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
           ? [...planejamentoItensLoteRef.current]
           : [];
 
+        const linhasJaCarregadasNoLote = () => {
+          const linhas = [];
+          const cache = dispMonthCacheRef.current || {};
+          for (const hit of Object.values(cache)) {
+            if (Array.isArray(hit?.dtos)) linhas.push(...hit.dtos);
+          }
+          for (const gravado of Object.values(agendasGravadasNoLoteRef.current || {})) {
+            if (!gravado?.agendaId) continue;
+            linhas.push({
+              id: gravado.agendaId,
+              agendaId: gravado.agendaId,
+              data: gravado.data,
+              dataAgendamento: gravado.data,
+              horaInicio: gravado.horaInicio,
+              horaFim: gravado.horaFim,
+              status: 'pendente',
+              profissionalRoleUserId: gravado.profissionalRoleUserId,
+            });
+          }
+          return linhas;
+        };
+
         for (let i = 0; i < procIds.length; i += 1) {
           const catalogoProcedimentoSaudeId = procIds[i];
           const dMin = divisao[i] ?? 30;
@@ -2799,13 +2872,48 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
                 (procIds.length === 1 ? (editingAppointment?.agendaId || editingAppointment?.id) : undefined))
               : (loteItemCorrespondente?.agendaIdOrigem || undefined);
 
+          const pacienteDoLote = String(form.pacienteId || patient?.id || '').trim();
+          const chaveGravado = `${pacienteDoLote}|${agendaRole}|${catalogoProcedimentoSaudeId}`;
+          const jaGravado = agendasGravadasNoLoteRef.current[chaveGravado];
+          if (jaGravado?.agendaId) {
+            resultados.push({
+              id: catalogoProcedimentoSaudeId,
+              status: 'ok',
+              agendaId: jaGravado.agendaId,
+              planejamentoItemId: jaGravado.planejamentoItemId ?? planejamentoItemId,
+              horaInicio: jaGravado.horaInicio,
+              horaFim: jaGravado.horaFim,
+            });
+            startHh = addMinutesToTime(startHh, dMin);
+            continue;
+          }
+
+          const inicioMin = minutosDeRelogio(startHh);
+          const fimMin = minutosDeRelogio(addMinutesToTime(startHh, dMin));
+          const excluirId = agendaOrigemResolvida ? String(agendaOrigemResolvida).trim() : '';
+          const ocupados = linhasJaCarregadasNoLote()
+            .map((row) => linhaOcupaHorario(row, {
+              dia: String(form.data || '').slice(0, 10),
+              profissional: agendaRole,
+              excluirId,
+            }))
+            .filter(Boolean);
+          if (inicioMin != null && fimMin != null && fimMin > inicioMin && cruzaHorario(inicioMin, fimMin, ocupados)) {
+            resultados.push({
+              id: catalogoProcedimentoSaudeId,
+              status: 'conflito',
+              mensagem: 'Conflito de agenda',
+            });
+            continue;
+          }
+
           const createBody = buildAgendaCreateBody({
             dataAgendamento: form.data,
             horaInicio: startHh,
             duracaoMin: dMin,
             profissionalRoleUserId: agendaRole,
             observacao: String(form.observacao || '').trim(),
-            pacienteId: String(form.pacienteId || patient?.id || '').trim(),
+            pacienteId: pacienteDoLote,
             catalogoProcedimentoSaudeId,
             // Resolve pelo ID do procedimento — com fallback seguro para reagendamento individual
             ...(agendaOrigemResolvida ? { agendaIdOrigem: agendaOrigemResolvida } : {}),
@@ -2826,13 +2934,22 @@ export function useAgendaPage({ patients = [], authEnabled = false, onAgendaPati
             if (created?.id == null) throw new Error('Resposta da API sem id da agenda.');
             createdDtos.push(created);
             const horaInicioSlot = startHh;
+            const horaFimSlot = addMinutesToTime(horaInicioSlot, dMin);
+            agendasGravadasNoLoteRef.current[chaveGravado] = {
+              agendaId: String(created.id),
+              planejamentoItemId: planejamentoItemId ?? null,
+              horaInicio: horaInicioSlot,
+              horaFim: horaFimSlot,
+              data: form.data,
+              profissionalRoleUserId: agendaRole,
+            };
             resultados.push({
               id: catalogoProcedimentoSaudeId,
               status: 'ok',
               agendaId: created?.id,
               planejamentoItemId,
               horaInicio: horaInicioSlot,
-              horaFim: addMinutesToTime(horaInicioSlot, dMin),
+              horaFim: horaFimSlot,
             });
             startHh = addMinutesToTime(startHh, dMin);
           } catch (err) {
