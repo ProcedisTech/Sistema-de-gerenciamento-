@@ -18,13 +18,15 @@ vi.mock("./termos/TermoIntegridadeSelo.jsx", () => ({
 
 const AVISO = "O conteúdo deste documento não está disponível para download.";
 
-async function baixar(extra) {
+async function montar(extra) {
   vi.stubGlobal("fetch", async () => ({
     ok: true,
-    json: async () => [{ id: 1, titulo: "T", ...extra }],
+    json: async () => [
+      { id: 1, titulo: "T", statusCodigo: "ASSINADO", ...extra },
+    ],
   }));
   render(<DocumentosAssinadosTab pacienteId="p" />);
-  await userEvent.click(await screen.findByText("Baixar PDF"));
+  await screen.findByText("T");
 }
 
 describe("rede 9T-16 - download do documento assinado", () => {
@@ -36,8 +38,9 @@ describe("rede 9T-16 - download do documento assinado", () => {
     ["vazio", { conteudoSnapshot: "" }],
     ["zero", { conteudoSnapshot: 0 }],
   ])("conteudo %s: avisa e nao gera PDF", async (_nome, extra) => {
-    await baixar(extra);
+    await montar(extra);
     expect(screen.getByText(AVISO)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Baixar PDF" })).toBeDisabled();
     expect(gerar).not.toHaveBeenCalled();
   });
 
@@ -45,7 +48,8 @@ describe("rede 9T-16 - download do documento assinado", () => {
     ["so espacos", { conteudoSnapshot: "   " }],
     ["recusado", { conteudoSnapshot: "x", statusCodigo: "RECUSADO" }],
   ])("conteudo %s: gera PDF sem aviso", async (_nome, extra) => {
-    await baixar(extra);
+    await montar(extra);
+    await userEvent.click(screen.getByRole("button", { name: "Baixar PDF" }));
     expect(gerar).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(AVISO)).toBeNull();
   });
