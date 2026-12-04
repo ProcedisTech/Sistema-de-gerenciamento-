@@ -16,12 +16,13 @@ function montarFila(resolucao) {
 
 export function useTermosPendentes(
   pacienteId,
-  { catalogoIds = [], exigirFilaVinculo = true, chaveRebusca = 0, atendimentoId = null } = {}
+  { catalogoIds = [], planejamentoItemIds = [], exigirFilaVinculo = true, chaveRebusca = 0, atendimentoId = null } = {}
 ) {
   const [isLoading, setIsLoading] = useState(true);
   const [pendentes, setPendentes] = useState([]);
   const [resolucao, setResolucao] = useState(null);
   const catalogoKey = (catalogoIds || []).map(String).join(',');
+  const itemKey = (planejamentoItemIds || []).map(String).join(',');
 
 
   useEffect(() => {
@@ -38,6 +39,7 @@ export function useTermosPendentes(
         const bruto = await termosApi.resolver({
           pacienteId,
           catalogoIds,
+          ...(planejamentoItemIds?.length ? { planejamentoItemIds } : {}),
           ...(atendimentoId ? { atendimentoId } : {}),
         });
         if (cancelled) return;
@@ -56,9 +58,9 @@ export function useTermosPendentes(
     return () => {
       cancelled = true;
     };
-    // catalogoKey representa o conteúdo de catalogoIds (a lista nova a cada render não refaz o pedido)
+    // catalogoKey/itemKey representam o conteúdo das listas (a lista nova a cada render não refaz o pedido)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pacienteId, catalogoKey, exigirFilaVinculo, chaveRebusca, atendimentoId]);
+  }, [pacienteId, catalogoKey, itemKey, exigirFilaVinculo, chaveRebusca, atendimentoId]);
 
   return { pendentes, count: pendentes.length, isLoading, resolucao };
 }

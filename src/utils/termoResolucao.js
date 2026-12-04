@@ -58,6 +58,23 @@ export function pfIdNestaSessaoParaCatalogo(catalogoId, procedimentosSessao) {
 }
 
 /**
+ * planejamentoItemId de cada catálogo da sessão, alinhado por posição com catalogoIds ('' = avulso);
+ * [] quando nenhum vem de plano.
+ */
+export function planejamentoItemIdsDaSessao(catalogoIds, procedimentosSessao) {
+  const itens = Array.isArray(procedimentosSessao) ? procedimentosSessao : [];
+  // Os campos além dos de catalogoIdDoItemSessao são os que o gate de termos do AppRefactored também aceita.
+  const catalogoDe = (item) =>
+    catalogoIdDoItemSessao(item) || String(item.catalogoProcedimentoId || item.catalogoId || item.id || '').trim();
+  const ids = (Array.isArray(catalogoIds) ? catalogoIds : []).map((catalogoId) => {
+    const cat = String(catalogoId ?? '').trim();
+    const doPlano = cat && itens.find((i) => i && !i.isAvulso && i.planejamentoItemId && catalogoDe(i) === cat);
+    return doPlano ? String(doPlano.planejamentoItemId) : '';
+  });
+  return ids.some(Boolean) ? ids : [];
+}
+
+/**
  * F3: faltantes de UM item. Parte dos faltantes da resolução do catálogo do item (piso do servidor) e tira os
  * termos que já constam em `termosDaConsulta` com statusAssinatura ASSINADO (releitura da consulta). Sem a
  * resolução (rede falhou) -> [] (não bloqueia). Sem termos da consulta (`[]`, p.ex. sem HUB_TERMOS_VER) a resolução

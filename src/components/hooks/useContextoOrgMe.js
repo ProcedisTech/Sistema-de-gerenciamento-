@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useOrg } from '../../contexts/OrgContext';
 import { resolveApiUrl } from '../../config/apiEnv.js';
-import { authHeadersForFetch } from '../../services/api.js';
+import { attemptTokenRefresh, authHeadersForFetch } from '../../services/api.js';
 import { resolverPapel } from '../../utils/authPayload';
 import { FUSO_PADRAO } from '../../utils/datasClinica';
 
@@ -45,14 +45,37 @@ export function useContextoOrgMe({ authReady, isLoggedIn }) {
     const recargaSilenciosa = ultimoOrgCarregadoRef.current === orgId && statusRef.current === 'ready';
     if (!recargaSilenciosa) setContextStatus('loading');
     setMeEmAndamento(true);
+    const buscarMe = async (token) => {
+      const headers = await authHeadersForFetch({ needsOrg: true, token });
+      const response = await fetch(resolveApiUrl('/api/auth/me'), {
+        credentials: 'include',
+        headers,
+        signal: controller.signal,
+      });
+      return { headers, response };
+    };
     (async () => {
       try {
-        const response = await fetch(resolveApiUrl('/api/auth/me'), {
-          credentials: 'include',
-          headers: await authHeadersForFetch({ needsOrg: true }),
-          signal: controller.signal,
-        });
+        let { headers, response } = await buscarMe();
         if (cancelled) return;
+        if (response.status === 401) {
+          // A renovação não aceita signal: sem a corrida, uma renovação pendurada furaria o TIMEOUT_ME_MS.
+          const renovacao = await Promise.race([
+            attemptTokenRefresh(headers.Authorization?.replace('Bearer ', '')),
+            new Promise((_, reject) => controller.signal.addEventListener('abort', reject)),
+          ]);
+          if (cancelled) return;
+          if (renovacao.tipo === 'ok') {
+            ({ response } = await buscarMe(renovacao.token));
+            if (cancelled) return;
+            // Recusado mesmo com o acesso renovado: a sessão acabou (o 'definitiva' o api.js já avisa).
+            if (response.status === 401) {
+              window.dispatchEvent(
+                new CustomEvent('auth:expired', { detail: { scope: 'local', motivo: 'renovacao' } }),
+              );
+            }
+          }
+        }
         if (!response.ok) throw new Error('Falha ao atualizar permissões da clínica');
         const me = await response.json();
         if (cancelled) return;

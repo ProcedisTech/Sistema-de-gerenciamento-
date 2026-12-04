@@ -113,7 +113,7 @@ import { DisponibilidadeRevisionProvider } from '../contexts/DisponibilidadeRevi
 import { AvisosProvider } from '../contexts/AvisosProvider.jsx';
 import { ConfirmacaoPublicaPage } from './agenda/ConfirmacaoPublicaPage';
 import { TermoBloqueioModal } from './termos/TermoBloqueioModal.jsx';
-import { abortarEncerrarPorTermos, bloqueioExecucaoTermos, catalogoIdsDoAtendimento, consentimentosAguardandoExecucao, faltantesDoItem, idsFilaExigida, parseTermosBloqueioError, pfIdNestaSessaoParaCatalogo, sessaoComPfDoCatalogo, titulosFaltantes } from '../utils/termoResolucao.js';
+import { abortarEncerrarPorTermos, bloqueioExecucaoTermos, catalogoIdsDoAtendimento, consentimentosAguardandoExecucao, faltantesDoItem, idsFilaExigida, parseTermosBloqueioError, pfIdNestaSessaoParaCatalogo, planejamentoItemIdsDaSessao, sessaoComPfDoCatalogo, titulosFaltantes } from '../utils/termoResolucao.js';
 import { criarItemProcedimentoSessao, criarLoteProcedimentosSessao } from '../utils/procedimentoSessaoFactory.js';
 // Componentes da Jornada (paciente na aba Pacientes; etapas 1–5)
 import {
@@ -3463,6 +3463,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
           const resolucao = await termosApi.resolver({
             pacienteId: pacienteAtual.id,
             catalogoIds: aindaSemPf,
+            planejamentoItemIds: planejamentoItemIdsDaSessao(aindaSemPf, journeyState.procedimentosSessao),
             atendimentoId: atendimentoIdConsultaRef.current || undefined,
           });
           const faltantesAindaSemPf = faltantesDoItem(resolucao, termosDaConsultaRef.current);
@@ -5190,6 +5191,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
             recarregarContextoOrg();
           }
         }}
+        onSair={sairManual}
       />
     );
   }
@@ -5754,6 +5756,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
                     onEncerrarConsulta={requestEncerrarConsulta}
                     getPatientInitials={getPatientInitials}
                     catalogoIds={catalogoIdsConsulta}
+                    planejamentoItemIds={planejamentoItemIdsDaSessao(catalogoIdsConsulta, journeyState.procedimentosSessao)}
                     exigirFilaVinculo={exigirFilaTermos}
                     nomeProcedimento={journeyState.nomeProcedimento}
                     atoJaIniciado={Boolean(pfIdCatalogoAtivo)}

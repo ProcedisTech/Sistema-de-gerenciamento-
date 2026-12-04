@@ -21,24 +21,29 @@ import { usePapel } from "../../hooks/usePapel.js";
 import { useChaveDeAviso } from "../../hooks/useChaveDeAviso.js";
 import { PREFIXO_AVISO } from "../../services/avisos/tiposAviso.js";
 
+// `exige` = capacidade do usePapel que a rota do cartão cobra no servidor. Sem `exige`, nada foi provado
+// (ler a resolução de termos só pede login) e o cartão fica sempre visível.
 const MODULE_CARDS = [
   {
     id: "anamnese",
     label: "Anamnese",
     description: "Ficha e histórico clínico",
     icon: FileText,
+    exige: "canRealizarAtendimento",
   },
   {
     id: "avaliacao",
     label: "Avaliação",
     description: "Fotos e desenho sobre as imagens",
     icon: Eye,
+    exige: "canSeeAtendimentoAvaliacao",
   },
   {
     id: "planejamento",
     label: "Plano de Tratamento",
     description: "Planos de tratamento e procedimentos",
     icon: BookOpen,
+    exige: "canSeeAtendimentoPlanejamento",
   },
   {
     id: "termos",
@@ -51,6 +56,7 @@ const MODULE_CARDS = [
     label: "Procedimento",
     description: "Registro, fotos e finalização",
     icon: Syringe,
+    exige: "canManageAtendimentoProcedimento",
   },
   {
     id: "retorno-avulso",
@@ -131,13 +137,18 @@ const RETORNO_MODULE_CARD = {
   label: "Retorno / Retoque",
   description: "Foto do resultado, avaliação pós, mapa de retoque e conclusão",
   icon: RotateCcw,
+  exige: "canRealizarAtendimento",
 };
 
-function buildModuleCards(isRetorno) {
-  if (!isRetorno) return MODULE_CARDS;
-  return MODULE_CARDS.filter(
-    (c) => c.id !== "retorno-avulso" && c.id !== "procedimento",
-  ).concat([RETORNO_MODULE_CARD]);
+function buildModuleCards(isRetorno, papel) {
+  const cards = isRetorno
+    ? MODULE_CARDS.filter(
+        (c) => c.id !== "retorno-avulso" && c.id !== "procedimento",
+      ).concat([RETORNO_MODULE_CARD])
+    : MODULE_CARDS;
+  // Sem papel e sem permissões o contexto é desconhecido: não esconde nada (mesma regra de capacidadesPapel).
+  if (!papel?.papel && !papel?.permissoes?.length) return cards;
+  return cards.filter((c) => !c.exige || papel[c.exige]);
 }
 
 export function ConsultaHub({
@@ -148,6 +159,8 @@ export function ConsultaHub({
   onEncerrarConsulta,
   getPatientInitials,
   catalogoIds = [],
+  /** Item do plano de cada catálogo, por posição em `catalogoIds` ('' = avulso). */
+  planejamentoItemIds = [],
   exigirFilaVinculo = true,
   _nomeProcedimento,
   _atoJaIniciado = false,
@@ -157,10 +170,10 @@ export function ConsultaHub({
   /** Id da consulta atual: a resolução só aceita assinatura feita nesta consulta. */
   atendimentoId = null,
 }) {
-  usePapel();
+  const papel = usePapel();
   const initialsFn = getPatientInitials ?? defaultGetPatientInitials;
   const iniciais = paciente ? initialsFn(paciente.nome || "") || "—" : "—";
-  const cards = buildModuleCards(isRetorno);
+  const cards = buildModuleCards(isRetorno, papel);
   const chaveTermos = useChaveDeAviso(PREFIXO_AVISO.TERMOS);
   const chavePlanosAtendimento = useChaveDeAviso(PREFIXO_AVISO.ATENDIMENTO);
   const chavePlanosPaciente = useChaveDeAviso(PREFIXO_AVISO.PACIENTE);
@@ -168,6 +181,7 @@ export function ConsultaHub({
   const chaveAnamnese = useChaveDeAviso(PREFIXO_AVISO.ANAMNESE);
   const termosPendentes = useTermosPendentes(paciente?.id, {
     catalogoIds,
+    planejamentoItemIds,
     exigirFilaVinculo,
     chaveRebusca: chaveTermos,
     atendimentoId,

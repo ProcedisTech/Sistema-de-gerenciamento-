@@ -1,7 +1,7 @@
 import React from 'react';
 
 /** Tela exibida no lugar do shell enquanto o contexto da clínica não está pronto. */
-export function ContextoClinicaTela({ estado, onTentarDeNovo }) {
+export function ContextoClinicaTela({ estado, onTentarDeNovo, onSair }) {
   if (estado === 'carregando') {
     return (
       <div className="flex h-screen items-center justify-center bg-gradient-to-br from-[#f0fdfa] to-[#f8fbfb]">
@@ -20,13 +20,22 @@ export function ContextoClinicaTela({ estado, onTentarDeNovo }) {
             ? 'Nenhuma clínica selecionada.'
             : 'Não foi possível carregar os dados da clínica.'}
         </p>
-        <button
-          type="button"
-          onClick={onTentarDeNovo}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#00a88e] py-3 text-[15px] font-bold text-white transition-colors hover:bg-[#00967f] disabled:opacity-60"
-        >
-          Tentar de novo
-        </button>
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={onTentarDeNovo}
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#00a88e] py-3 text-[15px] font-bold text-white transition-colors hover:bg-[#00967f] disabled:opacity-60"
+          >
+            Tentar de novo
+          </button>
+          <button
+            type="button"
+            onClick={() => onSair()}
+            className="rounded-xl border border-gray-300 bg-white px-6 py-3 text-[15px] font-bold text-gray-600 transition-colors hover:bg-gray-50"
+          >
+            Sair
+          </button>
+        </div>
       </div>
     </div>
   );

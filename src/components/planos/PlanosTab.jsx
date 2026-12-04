@@ -1534,10 +1534,13 @@ export const PlanosTab = React.forwardRef(function PlanosTab({
     const checarTermos = async () => {
       const pid = String(pacienteId ?? '').trim();
       const planoAtivo = displayPlanosRef.current[0];
-      const itens = planoAtivo?.itens || [];
-      const catIds = itens
-        .map((it) => it.catalogoProcedimentoSaudeId || it.catalogoId)
-        .filter(Boolean);
+      const itens = (planoAtivo?.itens || []).filter((it) => it.catalogoProcedimentoSaudeId || it.catalogoId);
+      const catIds = itens.map((it) => it.catalogoProcedimentoSaudeId || it.catalogoId);
+      // Na lista normalizada o id do item do plano vem em `id`; o servidor pareia por posição com catIds.
+      const itemIds = itens.map((it) => {
+        const id = it.planejamentoItemId || it.id;
+        return isRealUuid(id) ? String(id) : '';
+      });
 
       if (!pid || catIds.length === 0) {
         if (!cancel) setTermosFaltantes([]);
@@ -1548,6 +1551,7 @@ export const PlanosTab = React.forwardRef(function PlanosTab({
         const resolucao = await termosApi.resolver({
           pacienteId: pid,
           catalogoIds: catIds,
+          planejamentoItemIds: itemIds.some(Boolean) ? itemIds : [],
         });
         if (!cancel) {
           setTermosFaltantes(resolucao?.termosFaltantes || resolucao?.faltantes || []);
@@ -1580,12 +1584,19 @@ export const PlanosTab = React.forwardRef(function PlanosTab({
     const pid = String(pacienteId ?? '').trim();
     if (!pid) return;
 
+    // Só confere o número do Salvar/relerRascunho, sem tomar um: tomar descartaria o relerRascunho disparado junto.
+    // shortcut: as outras escritas não tomam número; incrementar nelas se item recém-gravado ainda sumir.
+    const pedidosAntes = { ...pedidoDetalheRef.current };
     const updatedPlanos = await refresh({ silent: true });
     if (Array.isArray(updatedPlanos)) {
       for (const plano of updatedPlanos) {
         const planId = String(plano?.id ?? '').trim();
-        if (!planId) continue;
-        applyDetalhe(planId, plano, catalogoOptions);
+        // número mudou durante a leitura: saiu um detalhe mais novo e esta lista é velha para o plano
+        if (!planId || pedidoDetalheRef.current[planId] !== pedidosAntes[planId]) continue;
+        applyDetalhe(planId, plano, catalogoOptions, {
+          preservarLocais: true,
+          idsEmVoo: idsEmVooRef.current[planId],
+        });
         hydratedPlanIdsRef.current.add(planId);
       }
     }
@@ -1602,7 +1613,8 @@ export const PlanosTab = React.forwardRef(function PlanosTab({
 
   useAviso(PREFIXO_AVISO.PACIENTE, handleAvisoPaciente, {
     registroId: pacienteId ? String(pacienteId) : null,
-    debounceMs: 300,
+    // Acima dos 300 ms do relerRascunho: no "recarregar" a foto já inclui o número dele e a lista cobre o detalhe que falhar.
+    debounceMs: 350,
   });
 
   const toggleExpandido = useCallback(
@@ -2093,6 +2105,7 @@ export const PlanosTab = React.forwardRef(function PlanosTab({
           const resolucao = await termosApi.resolver({
             pacienteId,
             catalogoIds: [catId],
+            planejamentoItemIds: [itemId],
           });
           if (procedimentoBloqueadoPorTermos(resolucao)) {
             const faltantes = titulosFaltantes(resolucao);

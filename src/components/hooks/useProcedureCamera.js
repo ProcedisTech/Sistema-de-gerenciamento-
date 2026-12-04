@@ -57,6 +57,7 @@ export function useProcedureCamera({ // camera do procedimento
   const [videoReady, setVideoReady] = useState(Boolean(0));
   const videoRef = useRef(void 0);
   const streamRef = useRef(void 0);
+  const sessaoCameraRef = useRef(0);
   const [preferredFacing, setPreferredFacing] = useState('environment');
   const [procedureCapturedPhotos, setProcedureCapturedPhotos] = useState([]);
   /** 'antes' | 'pos_imediato' | 'produto_etiqueta' | 'mapa' — alinhado ao seletor do Step 4 e à câmera flutuante. */
@@ -123,10 +124,12 @@ export function useProcedureCamera({ // camera do procedimento
 
 
   const stopCamera = () => {
+    sessaoCameraRef.current += 1;
     streamRef.current?.getTracks().forEach((trilha) => trilha.stop());
     streamRef.current = undefined;
     if (videoRef.current) videoRef.current.srcObject = undefined;
     setVideoReady(false);
+    setIsCameraStarting(false);
   };
 
   const startCamera = async () => {
@@ -139,16 +142,29 @@ export function useProcedureCamera({ // camera do procedimento
     setCameraError('');
     const pedir = async (facing) => midia.getUserMedia({ video: { facingMode: { ideal: facing } } });
     const outro = preferredFacing === 'environment' ? 'user' : 'environment';
+    // Todo stopCamera (fechar, trocar de câmera, desmontar) encerra a sessão deste pedido.
+    const sessao = sessaoCameraRef.current;
+    const encerrada = () => sessao !== sessaoCameraRef.current;
     try {
-      const stream = await pedir(preferredFacing).catch(() => pedir(outro));
+      const stream = await pedir(preferredFacing).catch((falha) => {
+        if (encerrada()) throw falha;
+        return pedir(outro);
+      });
+      if (encerrada()) {
+        // Chegou tarde: ninguém mais pararia estas trilhas e a câmera ficaria ligada.
+        stream.getTracks().forEach((trilha) => trilha.stop());
+        return undefined;
+      }
       Object.assign(streamRef, { current: stream });
       const video = videoRef.current;
       if (video) {
         video.srcObject = stream;
         await video.play().catch(() => {});
       }
+      if (encerrada()) return undefined;
       setVideoReady(true);
     } catch (falha) {
+      if (encerrada()) return undefined;
       setCameraError(falha && falha.name === 'NotAllowedError' ? MSG_NEGADA : MSG_FALHA);
     }
     setIsCameraStarting(false);
