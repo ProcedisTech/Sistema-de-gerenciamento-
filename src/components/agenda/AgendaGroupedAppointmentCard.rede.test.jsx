@@ -201,46 +201,46 @@ const PAPEIS = {
 };
 
 const ESPERADO = {
-  "base/total": "433ce1181547",
-  "base/semPermissoes": "5695d3cf9710",
-  "semCancelarCallback/total": "5695d3cf9710",
-  "semCancelarCallback/semPermissoes": "5695d3cf9710",
-  "destacado/total": "6060d8954991",
-  "destacado/semPermissoes": "6060d8954991",
-  "compacto/total": "36989daa5fd7",
-  "compacto/semPermissoes": "b551da2d8328",
-  "comProfissional/total": "ebf493c5bf43",
-  "comProfissional/semPermissoes": "623e1e3cf7c2",
-  "profissionalSemNome/total": "cdaa6fab9bc1",
-  "profissionalSemNome/semPermissoes": "5335675fa0d7",
-  "substituido/total": "216dbc465350",
-  "substituido/semPermissoes": "c217287af573",
+  "base/total": "5d9b1520fe7a",
+  "base/semPermissoes": "3b30e87a5fe7",
+  "semCancelarCallback/total": "3b30e87a5fe7",
+  "semCancelarCallback/semPermissoes": "3b30e87a5fe7",
+  "destacado/total": "85c39ac1aaea",
+  "destacado/semPermissoes": "85c39ac1aaea",
+  "compacto/total": "7adbfb4fd452",
+  "compacto/semPermissoes": "d497f1f2f4a9",
+  "comProfissional/total": "7adbfb4fd452",
+  "comProfissional/semPermissoes": "d497f1f2f4a9",
+  "profissionalSemNome/total": "19a14402f8a6",
+  "profissionalSemNome/semPermissoes": "0cfa80bfd9e2",
+  "substituido/total": "475bdb1ff837",
+  "substituido/semPermissoes": "fb51b0705855",
   "nivel1/total": "377f3fdcf87f",
   "nivel1/semPermissoes": "377f3fdcf87f",
   "nivel1Profissional/total": "11fc2da58b56",
   "nivel1Profissional/semPermissoes": "11fc2da58b56",
   "nivel1EmAndamento/total": "6c8775ba2ce2",
   "nivel1EmAndamento/semPermissoes": "6c8775ba2ce2",
-  "emAndamentoMinha/total": "3a240ab0282c",
-  "emAndamentoMinha/semPermissoes": "3a240ab0282c",
-  "emAndamentoOutra/total": "0b2cbc7c571c",
-  "emAndamentoOutra/semPermissoes": "0b2cbc7c571c",
-  "adiantar/total": "fa2894702251",
-  "adiantar/semPermissoes": "e30cfd223272",
-  "adiantarSemCallback/total": "be3b5689989e",
-  "adiantarSemCallback/semPermissoes": "5335675fa0d7",
+  "emAndamentoMinha/total": "6f260b3eb2c7",
+  "emAndamentoMinha/semPermissoes": "6f260b3eb2c7",
+  "emAndamentoOutra/total": "5ddb1968a05b",
+  "emAndamentoOutra/semPermissoes": "5ddb1968a05b",
+  "adiantar/total": "6be931aa1a40",
+  "adiantar/semPermissoes": "78a3dbb5b3f9",
+  "adiantarSemCallback/total": "687548f431ff",
+  "adiantarSemCallback/semPermissoes": "0cfa80bfd9e2",
   "adiantarNivel1/total": "62a95401d018",
   "adiantarNivel1/semPermissoes": "62a95401d018",
-  "adiantarInvalido/total": "cdaa6fab9bc1",
-  "adiantarInvalido/semPermissoes": "5335675fa0d7",
-  "cancelado/total": "e0aecd2f74b2",
-  "cancelado/semPermissoes": "e0aecd2f74b2",
-  "statusDesconhecido/total": "c91ae3cae008",
-  "statusDesconhecido/semPermissoes": "c91ae3cae008",
-  "semNomeDoPaciente/total": "e5c510b5bbb4",
-  "semNomeDoPaciente/semPermissoes": "9fa691cf72c9",
-  "semAgendaId/total": "fb5a90760d44",
-  "semAgendaId/semPermissoes": "0e77dc447429",
+  "adiantarInvalido/total": "19a14402f8a6",
+  "adiantarInvalido/semPermissoes": "0cfa80bfd9e2",
+  "cancelado/total": "26085afc17fc",
+  "cancelado/semPermissoes": "26085afc17fc",
+  "statusDesconhecido/total": "448d6ee26e87",
+  "statusDesconhecido/semPermissoes": "448d6ee26e87",
+  "semNomeDoPaciente/total": "25c293d934a8",
+  "semNomeDoPaciente/semPermissoes": "f9291b1aab91",
+  "semAgendaId/total": "2391fe8288fb",
+  "semAgendaId/semPermissoes": "d1d88eb2a895",
 };
 
 describe("rede - AgendaGroupedAppointmentCard: DOM por cenario e papel", () => {
@@ -293,10 +293,10 @@ describe("rede - AgendaGroupedAppointmentCard: texto, aria e botoes", () => {
     expect(botoes(container)).not.toContain("Cancelar agendamento");
   });
 
-  it("compacto esconde os rotulos mas mantem o aria", () => {
+  it("compacto do painel do dia mostra os rotulos e o aria", () => {
     const { container } = desenhar(CENARIOS.compacto());
-    expect(screen.queryByText("WhatsApp")).toBeNull();
-    expect(screen.queryByText("Reagendar")).toBeNull();
+    expect(screen.getByText("WhatsApp")).toBeTruthy();
+    expect(screen.getByText("Reagendar")).toBeTruthy();
     expect(screen.getByLabelText("Reagendar")).toBeTruthy();
     expect(container.querySelectorAll("button").length).toBe(5);
   });

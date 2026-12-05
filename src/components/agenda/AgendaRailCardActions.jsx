@@ -1,11 +1,11 @@
-import { Calendar, Check, MessageCircle, Play, XCircle } from 'lucide-react';
+import { Calendar, Check, ClipboardList, MessageCircle, Play, XCircle } from 'lucide-react';
 import { getRailPrimaryLabel } from '../../utils/agendaCardActions.js';
 
 const BTN_FOCUS =
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-vivid-teal-500/40 focus-visible:ring-offset-2';
 
 const BTN_SECONDARY =
-  `inline-flex h-7 flex-1 items-center justify-center gap-1 rounded-md border border-ink-200 bg-white px-2 text-xs font-medium text-ink-700 hover:bg-ink-50 ${BTN_FOCUS}`;
+  `inline-flex h-10 toque:h-11 min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-md border border-ink-200 bg-white px-1 text-[10.5px] font-medium text-ink-700 hover:bg-ink-50 ${BTN_FOCUS}`;
 
 const BTN_SECONDARY_COMPACT =
   `inline-flex h-7 min-w-0 flex-1 items-center justify-center rounded-md border border-ink-200 bg-white p-0 text-ink-700 hover:bg-ink-50 ${BTN_FOCUS}`;
@@ -76,6 +76,7 @@ export function AgendaRailCardActions({
 }) {
   const { primary, secondary } = actions;
   const primaryLabel = getRailPrimaryLabel(primary);
+  const iconeSecundario = compact ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0';
 
   function handlePrimary() {
     if (primary === 'voltar' && typeof onVoltarConsulta === 'function') {
@@ -112,7 +113,7 @@ export function AgendaRailCardActions({
           {secondary.includes('anamnese') ? (
             <button
               type="button"
-              className={compact === true ? BTN_SECONDARY_COMPACT : BTN_SECONDARY}
+              className={compact ? BTN_SECONDARY_COMPACT : BTN_SECONDARY}
               onClick={function enviarAnamneseDoTrilho() {
                 if (typeof onEnviarAnamnese === 'function') {
                   onEnviarAnamnese(appointment);
@@ -121,8 +122,8 @@ export function AgendaRailCardActions({
               title="Anamnese"
               aria-label="Enviar Anamnese"
             >
-              <MessageCircle className="h-3 w-3 shrink-0" aria-hidden />
-              {compact === true ? null : ['Anamnese'].join('')}
+              <ClipboardList className={iconeSecundario} aria-hidden />
+              {compact ? null : 'Anamnese'}
             </button>
           ) : null}
           {secondary.includes('whatsapp') ? (
@@ -133,7 +134,7 @@ export function AgendaRailCardActions({
               title="WhatsApp"
               aria-label="Enviar confirmação via WhatsApp"
             >
-              <MessageCircle className="h-3 w-3 shrink-0" aria-hidden />
+              <MessageCircle className={iconeSecundario} aria-hidden />
               {compact ? null : 'WhatsApp'}
             </button>
           ) : null}
@@ -145,7 +146,7 @@ export function AgendaRailCardActions({
               title="Reagendar"
               aria-label="Reagendar"
             >
-              <Calendar className="h-3 w-3 shrink-0" aria-hidden />
+              <Calendar className={iconeSecundario} aria-hidden />
               {compact ? null : 'Reagendar'}
             </button>
           ) : null}
@@ -157,7 +158,7 @@ export function AgendaRailCardActions({
               title="Cancelar agendamento"
               aria-label="Cancelar agendamento"
             >
-              <XCircle className="h-3 w-3 shrink-0" aria-hidden />
+              <XCircle className={iconeSecundario} aria-hidden />
               {compact ? null : 'Cancelar'}
             </button>
           ) : null}

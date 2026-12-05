@@ -60,6 +60,20 @@ describe("rede - AgendaRailCardActions", () => {
     ).toBeInTheDocument();
   });
 
+  it("sem compact: Anamnese e WhatsApp com palavra visível e ícones diferentes", () => {
+    render(
+      <AgendaRailCardActions
+        appointment={appt}
+        actions={{ primary: null, secondary: ["anamnese", "whatsapp"] }}
+      />,
+    );
+    expect(screen.getByText("Anamnese")).toBeVisible();
+    expect(screen.getByText("WhatsApp")).toBeVisible();
+    const [ana, zap] = screen.getAllByRole("button");
+    expect(ana.querySelector("svg")).toHaveClass("lucide-clipboard-list");
+    expect(zap.querySelector("svg")).not.toHaveClass("lucide-clipboard-list");
+  });
+
   it("cancelar só aparece com onCancelar", () => {
     const { rerender } = render(
       <AgendaRailCardActions

@@ -74,7 +74,7 @@ describe("rede 9T-04 · trilho", () => {
       r.unmount();
       return s;
     });
-    expect(digital(html.join("\n"))).toBe("e5d81dba25e22e43");
+    expect(digital(html.join("\n"))).toBe("2ab9ec97e599dcd1");
     semAvisoDeChave();
   });
 

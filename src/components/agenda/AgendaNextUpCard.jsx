@@ -18,7 +18,6 @@ export function AgendaNextUpCard({
   nowMinutes,
   showProfissional,
   isNivel1,
-  compact = false,
   onCheckIn,
   onVoltarConsulta,
   onWhatsApp,
@@ -97,7 +96,6 @@ export function AgendaNextUpCard({
           <AgendaRailCardActions
             appointment={appointment}
             actions={actions}
-            compact={compact}
             className="flex flex-col gap-1.5"
             secondaryRowClassName="mt-2 flex gap-1.5"
             primaryHeightClass="h-9"

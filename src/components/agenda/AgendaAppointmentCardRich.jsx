@@ -34,7 +34,6 @@ export function AgendaAppointmentCardRich({
   highlighted = false,
   showProfissional = false,
   isNivel1 = false,
-  compact = false,
   advanceOffer,
   onAdvanceClick,
   onConfirmar,
@@ -195,20 +194,7 @@ export function AgendaAppointmentCardRich({
             )}
           </div>
         ) : null}
-        {!isNivel1 ? (
-          <AgendaRailCardActions
-            appointment={appointment}
-            actions={actions}
-            compact={compact}
-            onConfirmar={onConfirmar}
-            onIniciarAtendimento={onIniciarAtendimento}
-            onVoltarConsulta={onVoltarConsulta}
-            onWhatsApp={onWhatsApp}
-            onReagendar={onReagendar}
-            onEnviarAnamnese={typeof onEnviarAnamnese === 'function' ? onEnviarAnamnese : undefined}
-            onCancelar={canCancelar === true ? onCancelar : null}
-          />
-        ) : andamento.emAndamento ? (
+        {isNivel1 && andamento.emAndamento ? (
           <div className="mt-2">
             <ConsultaEmAndamentoChip />
           </div>
@@ -235,6 +221,21 @@ export function AgendaAppointmentCardRich({
           {formatAgendaShortId(appointment.agendaId || appointment.id)}
         </span>
       </div>
+
+      {!isNivel1 ? (
+        <AgendaRailCardActions
+          appointment={appointment}
+          actions={actions}
+          className="col-span-full flex flex-col gap-1.5"
+          onConfirmar={onConfirmar}
+          onIniciarAtendimento={onIniciarAtendimento}
+          onVoltarConsulta={onVoltarConsulta}
+          onWhatsApp={onWhatsApp}
+          onReagendar={onReagendar}
+          onEnviarAnamnese={typeof onEnviarAnamnese === 'function' ? onEnviarAnamnese : undefined}
+          onCancelar={canCancelar === true ? onCancelar : null}
+        />
+      ) : null}
 
       {(isRealizado || execSummary?.hasExecution) ? (
         <div className="col-span-full mt-2.5 border-t border-ink-200 pt-2.5 flex items-center justify-between gap-2 text-[11.5px] text-ink-700">

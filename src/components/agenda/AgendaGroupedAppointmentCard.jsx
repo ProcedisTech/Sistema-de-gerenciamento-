@@ -96,7 +96,6 @@ export function AgendaGroupedAppointmentCard({
   highlighted = false,
   showProfissional = false,
   isNivel1 = false,
-  compact = false,
   advanceOffer,
   onAdvanceClick,
   onConfirmar,
@@ -158,26 +157,11 @@ export function AgendaGroupedAppointmentCard({
 
         {showProfissional && primary.profissionalNome ? <LinhaDoProfissional primary={primary} /> : null}
 
-        {isNivel1 ? (
-          andamento.emAndamento ? (
-            <div className="mt-2">
-              <ConsultaEmAndamentoChip />
-            </div>
-          ) : null
-        ) : (
-          <AgendaRailCardActions
-            appointment={primary}
-            actions={actions}
-            compact={compact}
-            onConfirmar={() => onConfirmar?.(group)}
-            onIniciarAtendimento={() => onIniciarAtendimento?.(group)}
-            onVoltarConsulta={onVoltarConsulta}
-            onWhatsApp={() => onWhatsApp?.(group)}
-            onReagendar={() => onReagendar?.(group)}
-            onCancelar={typeof onCancelar === 'function' ? () => onCancelar(group) : undefined}
-            onEnviarAnamnese={() => onEnviarAnamnese?.(group)}
-          />
-        )}
+        {isNivel1 && andamento.emAndamento ? (
+          <div className="mt-2">
+            <ConsultaEmAndamentoChip />
+          </div>
+        ) : null}
 
         {ofereceAdiantar ? (
           <OfertaDeAdiantar
@@ -188,6 +172,20 @@ export function AgendaGroupedAppointmentCard({
       </div>
 
       <ColunaDoStatus badge={badge} idsLabel={idsLabel} />
+      {!isNivel1 ? (
+        <AgendaRailCardActions
+          appointment={primary}
+          actions={actions}
+          className="col-span-full flex flex-col gap-1.5"
+          onConfirmar={() => onConfirmar?.(group)}
+          onIniciarAtendimento={() => onIniciarAtendimento?.(group)}
+          onVoltarConsulta={onVoltarConsulta}
+          onWhatsApp={() => onWhatsApp?.(group)}
+          onReagendar={() => onReagendar?.(group)}
+          onCancelar={typeof onCancelar === 'function' ? () => onCancelar(group) : undefined}
+          onEnviarAnamnese={() => onEnviarAnamnese?.(group)}
+        />
+      ) : null}
     </article>
   );
 }

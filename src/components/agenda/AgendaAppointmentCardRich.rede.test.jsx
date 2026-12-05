@@ -43,7 +43,7 @@ describe("AgendaAppointmentCardRich (rede, original)", () => {
     });
     const art = container.querySelector("article");
     expect(art.textContent).toBe(
-      "09:0030 minANpacienteAnaLimpezaDr. BrunoIniciar atendimentoAnamneseWhatsAppReagendarCancelarConfirmado#AG1",
+      "09:0030 minANpacienteAnaLimpezaDr. BrunoConfirmado#AG1Iniciar atendimentoAnamneseWhatsAppReagendarCancelar",
     );
     expect(art.querySelector("article > div").className).toContain(
       "bg-status-ok",
@@ -231,7 +231,7 @@ describe("AgendaAppointmentCardRich (rede, original)", () => {
     cleanup();
     desenhar(ag({ tipo: "bloqueio", status: "cancelado" }));
     expect(document.body.textContent).toBe(
-      "09:0030 minANpacienteAnaLimpezaDr. BrunoAnamneseWhatsAppReagendarBloqueio#AG1",
+      "09:0030 minANpacienteAnaLimpezaDr. BrunoBloqueio#AG1AnamneseWhatsAppReagendar",
     );
   });
 
