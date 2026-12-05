@@ -2004,7 +2004,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
       ((activeView === 'consulta' && consultaModule === 'procedimento') ||
         (activeView === 'jornada' && currentStep === 4))
     ) {
-      cameraState.closePhotoModal();
+      cameraState.setCameraError("Há termo pendente: a foto não será guardada. Assine o termo ou toque em Cancelar para descartar.");
       return;
     }
 

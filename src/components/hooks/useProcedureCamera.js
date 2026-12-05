@@ -22,7 +22,8 @@ function normalizeStep4FotoCategoria(categoria) {
 const MSG_SEM_CAMERA = "Seu navegador nao suporta camera.";
 const MSG_NEGADA = "Permissao da camera negada. Ajuste as permissoes do navegador.";
 const MSG_FALHA = "Nao foi possivel acessar a camera.";
-const avisoLimite = (max) => "Limite de " + max + " fotos atingido.";
+const MSG_FOTO = "Não foi possível gerar a foto. Tente de novo.";
+const avisoLimite =(max) => "Limite de " + max + " fotos atingido.";
 
 const MAX_FOTOS = CONSULTA_PHOTO_MAX;
 
@@ -207,7 +208,10 @@ export function useProcedureCamera({ // camera do procedimento
 
   const capturePhoto = () => {
     const video = videoRef.current;
-    if (!video || typeof video.videoWidth !== 'number') return undefined;
+    if (!video || typeof video.videoWidth !== 'number') {
+      setCameraError(MSG_FOTO);
+      return undefined;
+    }
     const quadro = document.createElement('canvas');
     const rawWidth = video.videoWidth || 640;
     const rawHeight = video.videoHeight || 480;
@@ -218,12 +222,19 @@ export function useProcedureCamera({ // camera do procedimento
     quadro.width = width;
     quadro.height = height;
     const contexto = quadro.getContext('2d');
-    if (!contexto) return undefined;
+    if (!contexto) {
+      setCameraError(MSG_FOTO);
+      return undefined;
+    }
     contexto.drawImage(video, 0, 0, width, height);
     const guardar = (blob) => {
       quadro.width = 0;
       quadro.height = 0;
-      if (!blob) return;
+      if (!blob) {
+        setCameraError(MSG_FOTO);
+        return;
+      }
+      setCameraError('');
       const urlNova = URL.createObjectURL(blob);
       setPhotoPreviewUrl((atual) => {
         revokePreviewUrl(atual);

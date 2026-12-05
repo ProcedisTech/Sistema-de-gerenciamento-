@@ -191,8 +191,8 @@ function JanelaDaCamera({
   blob,
 }) {
   return (
-    <div className={FUNDO_MODAL} onMouseDown={fechar}>
-      <div className="absolute inset-0 bg-black/60" />
+    <div className={FUNDO_MODAL}>
+      <div className="absolute inset-0 bg-black/60" onMouseDown={fechar} />
       <div className={CARTAO_MODAL}>
         <CabecalhoModal
           trocarCamera={trocarCamera}

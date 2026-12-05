@@ -212,7 +212,7 @@ describe("ProcedureCameraWidget · rede", () => {
     expect(screen.getByRole("button", { name: "Repetir" })).toBeInTheDocument();
   });
 
-  it("Fechar/Cancelar/fundo chamam closePhotoModal; mouseDown dentro do cartão também sobe (sem stopPropagation)", () => {
+  it("Fechar, Cancelar e o véu fecham; mouseDown no cartão e em 'Foto ao vivo' não fecham", () => {
     const fechar = vi.fn();
     const { container } = render(
       <ProcedureCameraWidget
@@ -223,10 +223,28 @@ describe("ProcedureCameraWidget · rede", () => {
     expect(fechar).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(fechar).toHaveBeenCalledTimes(2);
-    fireEvent.mouseDown(container.querySelector('[class*="z-[60]"]'));
+    fireEvent.mouseDown(container.querySelector('[class*="bg-black/60"]'));
     expect(fechar).toHaveBeenCalledTimes(3);
     fireEvent.mouseDown(screen.getByText("Foto ao vivo"));
-    expect(fechar).toHaveBeenCalledTimes(4);
+    fireEvent.mouseDown(screen.getByText("Foto ao vivo").closest('[class*="z-[60]"] > div:not([class*="bg-black/60"])'));
+    expect(fechar).toHaveBeenCalledTimes(3);
+  });
+
+  it("mouseDown, mouseUp e clique em Capturar capturam 1x e não fecham a janela", () => {
+    const fechar = vi.fn();
+    const capturar = vi.fn();
+    render(
+      <ProcedureCameraWidget
+        {...modal({ closePhotoModal: fechar, capturePhoto: capturar, videoReady: true })}
+      />,
+    );
+    const b = screen.getByRole("button", { name: "Capturar" });
+    fireEvent.mouseDown(b);
+    fireEvent.mouseUp(b);
+    fireEvent.click(b);
+    expect(capturar).toHaveBeenCalledTimes(1);
+    expect(fechar).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Capturar" })).toBeInTheDocument();
   });
 
   it("StrictMode: Capturar e Cancelar contam 1", () => {

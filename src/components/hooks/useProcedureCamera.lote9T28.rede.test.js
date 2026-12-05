@@ -67,4 +67,44 @@ describe("useProcedureCamera — confirmar foto de avaliação", () => {
     expect(result.current.videoReady).toBe(false);
     expect(setPatients).not.toHaveBeenCalled();
   });
+
+  describe("capturePhoto · falhas", () => {
+    const MSG_FOTO = "Não foi possível gerar a foto. Tente de novo.";
+    const montar = (canvas, video = { videoWidth: 5, videoHeight: 5 }) => {
+      vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:u");
+      vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+      const criar = document.createElement.bind(document);
+      vi.spyOn(document, "createElement").mockImplementation((tag) =>
+        tag === "canvas" ? canvas : criar(tag),
+      );
+      const hook = renderHook(() => useProcedureCamera({ setPatients: vi.fn() }));
+      hook.result.current.videoRef.current = video;
+      return hook.result;
+    };
+
+    it("sem vídeo avisa", () => {
+      const result = montar({}, null);
+      act(() => result.current.capturePhoto());
+      expect(result.current.cameraError).toBe(MSG_FOTO);
+    });
+
+    it("sem contexto 2d avisa", () => {
+      const result = montar({ getContext: () => null });
+      act(() => result.current.capturePhoto());
+      expect(result.current.cameraError).toBe(MSG_FOTO);
+    });
+
+    it("blob nulo avisa e sucesso seguinte limpa o aviso", () => {
+      let blob = null;
+      const result = montar({
+        getContext: () => ({ drawImage() {} }),
+        toBlob: (cb) => cb(blob),
+      });
+      act(() => result.current.capturePhoto());
+      expect(result.current.cameraError).toBe(MSG_FOTO);
+      blob = new Blob(["x"]);
+      act(() => result.current.capturePhoto());
+      expect(result.current.cameraError).toBe("");
+    });
+  });
 });
