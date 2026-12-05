@@ -325,6 +325,12 @@ function FaixaHub({ resumo, isLoading, onSolicitarAnamnese }) {
   const detalheAberto = allOpen || openIndex >= 0;
   const dataCurta = formatDiaMes(r.vigenteEm, fuso);
   const statusQuando = r.vigenteAssinada ? "assinada" : "finalizada";
+  const linhaPendente = r.pendenteAssinaturaId ? (
+    <p className="border-t border-[#e2e8f0] px-[17px] py-1.5 text-[10.5px] font-medium leading-normal text-slate-400">
+      Há anamnese respondida e ainda não assinada. Não vale como ficha até a
+      assinatura.
+    </p>
+  ) : null;
 
   if (isLoading) {
     return (
@@ -369,6 +375,7 @@ function FaixaHub({ resumo, isLoading, onSolicitarAnamnese }) {
             </button>
           ) : null}
         </div>
+        {linhaPendente}
       </div>
     );
   }
@@ -465,6 +472,7 @@ function FaixaHub({ resumo, isLoading, onSolicitarAnamnese }) {
           ) : null}
         </div>
       </div>
+      {linhaPendente}
       {detalheAberto ? (
         <div className="border-t border-[#e2e8f0] bg-[#fcfdfe] px-[17px] py-4 motion-safe:animate-[in_200ms_cubic-bezier(.4,0,.2,1)]">
           {allOpen ? (

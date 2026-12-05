@@ -14,10 +14,13 @@ import { aplicarMudancaResposta, collectPerguntaIdsVisiveis, perguntaFilhaVisive
 import { searchCatalogoPublico } from '../../components/anamnese/anamneseCatalogoSearch.js';
 import { FUSO_PADRAO, formatarDataCalendario, formatarInstante } from '../../utils/datasClinica';
 import { resolveApiUrl } from '../../config/apiEnv';
+import { QuadroDaAssinatura } from '../PublicSignature/assinaturaPublicaCaptura.jsx';
+import { possuiTracoValido } from '../PublicSignature/assinaturaPublicaHelpers.js';
 
 const MSG_HIDRATACAO_FALHOU = 'Não foi possível carregar as respostas da entrevista. Recarregue a página ou peça ajuda à recepção.';
 const MSG_ERRO_ENVIO = 'Erro ao enviar respostas. Tente novamente.';
 const MSG_CPF_INVALIDO = 'CPF inválido. Digite 11 números.';
+const MSG_CODIGO_INCORRETO = 'Código incorreto. Confira os 6 dígitos e tente novamente.';
 const CABECALHOS_JSON = {
   'Content-Type': 'application/json',
   'X-Requested-With': 'XMLHttpRequest',
@@ -171,6 +174,35 @@ function EntradaDoCpf({ cpf, aoMudar, erro, bloqueado, aoContinuar }) {
   );
 }
 
+function EntradaDoCodigo({ codigo, aoMudar, erro, bloqueado, aoContinuar }) {
+  return (
+    <div className={`${ESTILO.cartao} ${ESTILO.cartaoAnimado}`}>
+      <h1 className="mb-2 text-center text-2xl font-bold text-slate-800">Código de confirmação</h1>
+      <p className="mb-8 text-center text-sm text-slate-500">Digite o código de 6 dígitos que a clínica informou.</p>
+      <label className="mb-1.5 block text-sm font-semibold text-slate-700" htmlFor="codigo-anamnese">Código</label>
+      <input
+        id="codigo-anamnese"
+        value={codigo}
+        placeholder="000000"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        maxLength={6}
+        onChange={(evento) => aoMudar(somenteDigitos(evento.target.value).slice(0, 6))}
+        className="h-12 w-full rounded-xl border border-slate-300 bg-slate-50 px-4 text-base outline-none transition-all focus:border-teal-500 focus:bg-white focus:ring-2 focus:ring-teal-500"
+      />
+      {erro ? <p className="text-center text-sm font-medium text-red-600">{erro}</p> : null}
+      <button
+        type="button"
+        onClick={aoContinuar}
+        disabled={bloqueado}
+        className={`${ESTILO.principal} disabled:opacity-70`}
+      >
+        Continuar
+      </button>
+    </div>
+  );
+}
+
 function PerguntaCartao({ raw, pergunta, resposta, aoResponder, buscar, grupos, vinculos, aoVincular }) {
   const ehReacao = pergunta.tipoResposta === 'catalogo_reacao';
   const props = {
@@ -192,18 +224,59 @@ function PerguntaCartao({ raw, pergunta, resposta, aoResponder, buscar, grupos, 
   );
 }
 
+const PREFIXO_RASCUNHO = 'anamnese-respostas:';
+
+// sessionStorage pode lançar (modo privado, cota): tudo aqui ignora o erro. Só respostas e vínculos; nunca aceite, assinatura, código ou CPF.
+function lerRascunho(preenchimentoId) {
+  try {
+    const bruto = JSON.parse(sessionStorage.getItem(`${PREFIXO_RASCUNHO}${preenchimentoId}`));
+    return bruto && typeof bruto === 'object' ? bruto : null;
+  } catch {
+    return null;
+  }
+}
+
+function guardarRascunho(preenchimentoId, respostas, vinculosReacao) {
+  try {
+    sessionStorage.setItem(`${PREFIXO_RASCUNHO}${preenchimentoId}`, JSON.stringify({ respostas, vinculosReacao }));
+  } catch {
+    /* sem armazenamento: segue sem guardar */
+  }
+}
+
+function apagarRascunho(preenchimentoId) {
+  try {
+    sessionStorage.removeItem(`${PREFIXO_RASCUNHO}${preenchimentoId}`);
+  } catch {
+    /* ignora */
+  }
+}
+
+// Tablet compartilhado: o que outro paciente largou na aba não fica.
+function apagarRascunhosDeOutros(preenchimentoIdAtual) {
+  try {
+    const atual = preenchimentoIdAtual ? `${PREFIXO_RASCUNHO}${preenchimentoIdAtual}` : null;
+    Object.keys(sessionStorage)
+      .filter((chave) => chave.startsWith(PREFIXO_RASCUNHO) && chave !== atual)
+      .forEach((chave) => sessionStorage.removeItem(chave));
+  } catch {
+    /* ignora */
+  }
+}
+
 export function AnamnesePage() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const clinicSlug = params.get('clinic');
   const montado = useRef(true);
-  const [cpf, setCpf] = useState(() => formatCPF(params.get('cpf') || ''));
+  const [cpf, setCpf] = useState('');
+  const [codigo, setCodigo] = useState('');
   const [lookupData, setLookupData] = useState(undefined);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [respostas, setRespostas] = useState({});
   const [aceiteTermo, setAceiteTermo] = useState(false);
-  const [assinatura, setAssinatura] = useState('');
-  const [estado, setEstado] = useState('ENTRADA_CPF'); // ENTRADA_CPF | VALIDA | SEM_SOLICITACAO | FORMULARIO | ASSINATURA | SUCESSO
+  const quadroRef = useRef(null);
+  const [estado, setEstado] = useState('ENTRADA_CPF'); // ENTRADA_CPF | ENTRADA_CODIGO | VALIDA | SEM_SOLICITACAO | FORMULARIO | ASSINATURA | SUCESSO
   const fusoPublico = lookupData?.fusoHorario ?? FUSO_PADRAO;
   const [hydrationToken, setHydrationToken] = useState(null);
   const [hydrationStatus, setHydrationStatus] = useState('none'); // none | ok | failed
@@ -216,12 +289,16 @@ export function AnamnesePage() {
     };
   }, []);
 
+  // Link antigo com cpf= : o CPF sai do endereço e o campo não é preenchido.
   useEffect(() => {
-    const cpfParam = params.get('cpf');
-    if (cpfParam) setCpf(formatCPF(cpfParam));
+    if (!params.has('cpf')) return;
+    const limpo = new URLSearchParams(window.location.search);
+    limpo.delete('cpf');
+    const busca = limpo.toString();
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${busca ? `?${busca}` : ''}${window.location.hash}`);
   }, [params]);
 
-  const continuar = async () => {
+  const continuar = async (codigoDigitado) => {
     const cleanCpf = somenteDigitos(cpf);
     if (!clinicSlug) return;
     if (cleanCpf.length !== 11) {
@@ -231,7 +308,11 @@ export function AnamnesePage() {
     setLoading(true);
     setErrorMsg('');
     try {
-      const res = await fetch(resolveApiUrl(`/api/public/anamnese/lookup?cpf=${cleanCpf}&clinic=${clinicSlug}`));
+      const res = await fetch(resolveApiUrl('/api/public/anamnese/lookup'), {
+        method: 'POST',
+        headers: CABECALHOS_JSON,
+        body: JSON.stringify({ cpf: cleanCpf, clinic: clinicSlug, ...(codigoDigitado ? { codigo: codigoDigitado } : {}) }),
+      });
       if (!res.ok) {
         const message = await lerMensagemDeErro(res);
         const naoAchou = res.status === 404 || message === 'No message available' || message === 'Not Found';
@@ -243,6 +324,12 @@ export function AnamnesePage() {
       }
       const data = await res.json();
       if (!montado.current) return;
+      if (data.status === 'CODIGO_NECESSARIO' || data.status === 'CODIGO_INCORRETO') {
+        setCodigo('');
+        setErrorMsg(data.status === 'CODIGO_INCORRETO' ? MSG_CODIGO_INCORRETO : '');
+        setEstado('ENTRADA_CODIGO');
+        return;
+      }
       setLookupData(data);
       setHydrationToken(data.hydrationToken ?? null);
       if (data.status === 'VALIDA') {
@@ -250,7 +337,11 @@ export function AnamnesePage() {
         return;
       }
       const hidratado = hydrateRespostasFromLookup(data);
-      setRespostas(hidratado.respostas);
+      const preenchimentoId = data.preenchimentoId;
+      apagarRascunhosDeOutros(preenchimentoId);
+      const local = preenchimentoId && !data.modoConfirmacao ? lerRascunho(preenchimentoId) : null;
+      setRespostas(local?.respostas ? { ...hidratado.respostas, ...local.respostas } : hidratado.respostas);
+      if (Array.isArray(local?.vinculosReacao)) setVinculosReacao(local.vinculosReacao);
       setHydrationStatus(hidratado.hydrationStatus);
       setEstado(data.status === 'INEXISTENTE' ? 'SEM_SOLICITACAO' : 'FORMULARIO');
     } catch (falha) {
@@ -273,7 +364,7 @@ export function AnamnesePage() {
       const res = await fetch(resolveApiUrl('/api/public/anamnese/recusar'), {
         method: 'POST',
         headers: CABECALHOS_JSON,
-        body: JSON.stringify({ cpf: cleanCpf, clinic: clinicSlug }),
+        body: JSON.stringify({ cpf: cleanCpf, clinic: clinicSlug, codigo }),
       });
       if (!res.ok) {
         throw new Error(
@@ -282,6 +373,7 @@ export function AnamnesePage() {
             : 'Não foi possível registrar a recusa. Tente novamente.',
         );
       }
+      if (lookupData?.preenchimentoId) apagarRascunho(lookupData.preenchimentoId);
       setEstado('SEM_SOLICITACAO');
     } catch (err) {
       setErrorMsg(err.message);
@@ -305,7 +397,13 @@ export function AnamnesePage() {
     setVinculosReacao((anteriores) => syncVinculosComGrupos(gruposReacao, anteriores));
   }, [gruposReacao]);
 
-  const handleVinculosReacaoChange = useCallback((proximos) => setVinculosReacao(proximos), []);
+  const preenchimentoId = lookupData?.preenchimentoId;
+  const guardaRascunho = estado === 'FORMULARIO' && !lookupData?.modoConfirmacao && hydrationStatus !== 'failed' && Boolean(preenchimentoId);
+  useEffect(() => {
+    if (guardaRascunho) guardarRascunho(preenchimentoId, respostas, vinculosReacao);
+  }, [guardaRascunho, preenchimentoId, respostas, vinculosReacao]);
+
+  const handleVinculosReacaoChange =useCallback((proximos) => setVinculosReacao(proximos), []);
 
   const handleRespostaChange = (resposta) => {
     setRespostas((atuais) => aplicarMudancaResposta(atuais, perguntasModelo, resposta));
@@ -346,23 +444,26 @@ export function AnamnesePage() {
   };
 
   const enviarRespostas = async () => {
-    const pendencia = !aceiteTermo
+    const { modelo } = lookupData;
+    const temTermo = Boolean(modelo?.textoDeclaracao?.trim());
+    const pendencia = temTermo && !aceiteTermo
       ? 'Você precisa aceitar o termo para continuar.'
-      : !assinatura && 'Por favor, assine antes de enviar.';
+      : !possuiTracoValido(quadroRef.current) && 'Por favor, assine antes de enviar.';
     if (pendencia) {
       setErrorMsg(pendencia);
       return;
     }
-    const { modelo } = lookupData;
     const modoConfirmacao = Boolean(lookupData.modoConfirmacao);
     const corpo = {
       cpf: somenteDigitos(cpf),
       clinic: clinicSlug,
+      codigo,
+      ...(temTermo ? { aceiteTermo: true, termoAceito: modelo.textoDeclaracao } : {}),
       anamneseId: modelo?.anamneseId,
       respostas: modoConfirmacao ? {} : montarRespostasSerializadas(modelo),
       perguntaIdsVisiveis: collectPerguntaIdsVisiveis(modelo?.categorias, respostas, toPerguntaFromPublica),
       hydrationToken,
-      assinatura,
+      assinatura: quadroRef.current.toDataURL('image/png'),
       vinculosReacao: modoConfirmacao ? [] : toVinculosReacaoPayload(vinculosReacao),
     };
     setErrorMsg('');
@@ -384,6 +485,7 @@ export function AnamnesePage() {
         }
         throw new Error(msg);
       }
+      if (lookupData.preenchimentoId) apagarRascunho(lookupData.preenchimentoId);
       setEstado('SUCESSO');
     } catch ({ message }) {
       setErrorMsg(message);
@@ -492,6 +594,7 @@ export function AnamnesePage() {
     const agoraMs = Date.now();
     const dataPreenchimento = formatarInstante(agoraMs, fusoPublico, 'data');
     const horaPreenchimento = formatarInstante(agoraMs, fusoPublico, { hour: '2-digit', minute: '2-digit' });
+    const temTermo = Boolean(modelo.textoDeclaracao?.trim());
     const rotuloConfirmar = modoConfirmacao ? 'Confirmar e assinar' : 'Confirmar e Enviar Anamnese';
     return (
       <Moldura>
@@ -501,21 +604,30 @@ export function AnamnesePage() {
           {`Data do preenchimento: ${dataPreenchimento} às ${horaPreenchimento}`}
         </p>
         <CaixaDeErro texto={errorMsg} />
-        <label className="flex items-start gap-3">
-          <input
-            type="checkbox"
-            checked={aceiteTermo}
-            onChange={(evento) => setAceiteTermo(evento.target.checked)}
-            className="mt-0.5 h-5 w-5 flex-shrink-0 cursor-pointer rounded border-slate-300 text-[#00a88e] focus:ring-[#00a88e]"
-          />
-          <span className="text-sm font-medium leading-snug text-slate-700">Aceito o termo</span>
-        </label>
+        {temTermo ? (
+          <>
+            <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">{modelo.textoDeclaracao}</p>
+            <label className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                checked={aceiteTermo}
+                onChange={(evento) => setAceiteTermo(evento.target.checked)}
+                className="mt-0.5 h-5 w-5 flex-shrink-0 cursor-pointer rounded border-slate-300 text-[#00a88e] focus:ring-[#00a88e]"
+              />
+              <span className="text-sm font-medium leading-snug text-slate-700">Aceito o termo</span>
+            </label>
+          </>
+        ) : null}
+        <p className="text-sm font-medium text-slate-700">Assine no quadro abaixo</p>
+        <div className="flex h-44">
+          <QuadroDaAssinatura sigCanvasRef={quadroRef} />
+        </div>
         <button
           type="button"
-          onClick={() => setAssinatura('assinado')}
+          onClick={() => quadroRef.current?.clear()}
           className="self-start text-[12px] font-medium text-[#64748b] hover:text-[#475569]"
         >
-          Assinar agora
+          Limpar
         </button>
         <button type="button" onClick={enviarRespostas} disabled={loading} className={`${ESTILO.principal} disabled:opacity-50`}>
           {rotuloConfirmar}
@@ -556,7 +668,15 @@ export function AnamnesePage() {
           aoMudar={setCpf}
           erro={errorMsg}
           bloqueado={loading || somenteDigitos(cpf).length !== 11}
-          aoContinuar={continuar}
+          aoContinuar={() => continuar()}
+        />
+      ) : estado === 'ENTRADA_CODIGO' ? (
+        <EntradaDoCodigo
+          codigo={codigo}
+          aoMudar={setCodigo}
+          erro={errorMsg}
+          bloqueado={loading || codigo.length !== 6}
+          aoContinuar={() => continuar(codigo)}
         />
       ) : null}
     </Moldura>

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom";
 import { AnamnesePage } from "./AnamnesePage.jsx";
+import { prepararQuadro } from "./quadroDeTeste.js";
 
 vi.mock("../../config/apiEnv", () => ({ resolveApiUrl: (p) => p }));
 vi.mock("../../components/anamnese/DynamicQuestion.jsx", () => ({
@@ -23,6 +24,7 @@ const lookup = {
   status: "PENDENTE",
   pacienteNome: "Ana",
   modelo: {
+    textoDeclaracao: "Texto do termo de teste.",
     nome: "Ficha X",
     anamneseId: "a1",
     categorias: [
@@ -41,6 +43,9 @@ async function entrar() {
       <AnamnesePage />
     </StrictMode>,
   );
+  await userEvent.type(screen.getByLabelText("CPF do Paciente"), "52998224725");
+  await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
+  await userEvent.type(await screen.findByLabelText("Código"), "123456");
   await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
 }
 
@@ -48,18 +53,24 @@ const botao = (name) => screen.getByRole("button", { name });
 
 describe("AnamnesePage: caminho ate a assinatura", () => {
   beforeEach(() => {
+    prepararQuadro();
     vi.stubGlobal(
       "fetch",
-      vi.fn((url) => {
+      vi.fn((url, opc) => {
         const recusa = String(url).includes("/recusar");
+        // contrato novo: sem codigo o servidor so diz que falta o codigo
+        const semCodigo = String(url).includes("/lookup") && !JSON.parse(opc.body).codigo;
         return Promise.resolve({
           ok: !recusa,
           status: recusa ? 409 : 200,
-          json: () => Promise.resolve(recusa ? {} : lookup),
+          json: () =>
+            Promise.resolve(
+              recusa ? {} : semCodigo ? { status: "CODIGO_NECESSARIO" } : lookup,
+            ),
         });
       }),
     );
-    window.history.pushState({}, "", "/anamnese?clinic=sol&cpf=52998224725");
+    window.history.pushState({}, "", "/anamnese?clinic=sol");
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -82,7 +93,7 @@ describe("AnamnesePage: caminho ate a assinatura", () => {
     const erro = /solicitação ativa/;
     expect(await screen.findByText(erro)).toBeInTheDocument();
     await userEvent.click(botao(/Continuar para assinatura/));
-    expect(screen.getByText("Aceito o termo")).toBeInTheDocument();
+    expect(await screen.findByText("Aceito o termo")).toBeInTheDocument();
     expect(screen.queryByText(erro)).not.toBeInTheDocument();
   });
 });

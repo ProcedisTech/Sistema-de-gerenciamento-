@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom";
 import { AnamnesePage } from "./AnamnesePage.jsx";
+import { PNG_DO_QUADRO, desenharTraco, prepararQuadro } from "./quadroDeTeste.js";
 
 const perguntasVistas = vi.hoisted(() => []);
 const docVisto = vi.hoisted(() => []);
@@ -87,6 +88,7 @@ function modeloCom(perguntas, extra = {}) {
     nome: "Ficha X",
     anamneseId: "a1",
     categorias: [{ id: 1, nome: "Geral", perguntas }],
+    textoDeclaracao: "Texto do termo de teste.\nSegunda linha.",
     ...extra,
   };
 }
@@ -107,10 +109,14 @@ function resp(corpo, ok = true, status = 200) {
 function rotear(lookup, outras = {}) {
   fetch.mockImplementation((url, opc) => {
     const u = String(url);
-    if (u.includes("/lookup"))
-      return typeof lookup === "function"
-        ? lookup(url, opc)
-        : Promise.resolve(resp(lookup));
+    if (u.includes("/lookup")) {
+      if (typeof lookup === "function") return lookup(url, opc);
+      // contrato novo: sem codigo o servidor so diz que falta o codigo
+      const semCodigo = !JSON.parse(opc.body).codigo;
+      return Promise.resolve(
+        resp(semCodigo ? { status: "CODIGO_NECESSARIO" } : lookup),
+      );
+    }
     for (const [trecho, fn] of Object.entries(outras)) {
       if (u.includes(trecho))
         return typeof fn === "function" ? fn(url, opc) : Promise.resolve(fn);
@@ -133,11 +139,19 @@ function montar(estrito = false) {
       )
     : render(<AnamnesePage />);
 }
-async function entrar(estrito = false) {
+const CPF = "52998224725";
+const CODIGO = "123456";
+const TEXTO_TERMO = "Texto do termo de teste.\nSegunda linha.";
+async function entrarSoCpf(estrito = false) {
   const r = montar(estrito);
-  await userEvent.click(
-    await screen.findByRole("button", { name: "Continuar" }),
-  );
+  await userEvent.type(screen.getByLabelText("CPF do Paciente"), CPF);
+  await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
+  return r;
+}
+async function entrar(estrito = false) {
+  const r = await entrarSoCpf(estrito);
+  await userEvent.type(await screen.findByLabelText("Código"), CODIGO);
+  await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
   return r;
 }
 async function ateFormulario(dados = payload()) {
@@ -156,7 +170,7 @@ async function ateAssinatura(dados = payload()) {
 }
 async function enviarAssinado(nomeBotao = "Confirmar e Enviar Anamnese") {
   await userEvent.click(screen.getByRole("checkbox"));
-  await userEvent.click(screen.getByRole("button", { name: "Assinar agora" }));
+  desenharTraco();
   await userEvent.click(screen.getByRole("button", { name: nomeBotao }));
 }
 
@@ -165,13 +179,14 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
     perguntasVistas.length = 0;
     docVisto.length = 0;
     buscaArgs.length = 0;
+    prepararQuadro();
     vi.stubGlobal("fetch", vi.fn());
     vi.stubGlobal("matchMedia", () => ({
       matches: false,
       addEventListener() {},
       removeEventListener() {},
     }));
-    window.history.pushState({}, "", "/anamnese?clinic=sol&cpf=52998224725");
+    window.history.pushState({}, "", "/anamnese?clinic=sol");
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -179,7 +194,7 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
   });
 
   describe("entrada do CPF", () => {
-    it("tela de entrada: textos, rotulo ligado ao campo, placeholder e CPF vindo da URL formatado", async () => {
+    it("tela de entrada: textos, rotulo ligado ao campo e placeholder", async () => {
       montar();
       expect(
         screen.getByRole("heading", { name: "Ficha de Anamnese" }),
@@ -192,12 +207,24 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
       const campo = screen.getByLabelText("CPF do Paciente");
       expect(campo).toHaveAttribute("id", "cpf-anamnese");
       expect(campo).toHaveAttribute("placeholder", "000.000.000-00");
-      expect(campo).toHaveValue("529.982.247-25");
+      expect(campo).toHaveValue("");
       expect(screen.getByRole("button", { name: "Continuar" })).toHaveAttribute(
         "type",
         "button",
       );
       expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("link antigo com cpf= : o campo NAO e preenchido e o cpf sai do endereco, mantendo clinic", async () => {
+      window.history.pushState({}, "", "/anamnese?clinic=sol&cpf=52998224725");
+      montar();
+      const campo = screen.getByLabelText("CPF do Paciente");
+      expect(campo).toHaveValue("");
+      await waitFor(() =>
+        expect(window.location.search).not.toContain("cpf"),
+      );
+      expect(window.location.search).toBe("?clinic=sol");
+      expect(screen.getByRole("button", { name: "Continuar" })).toBeDisabled();
     });
 
     it("sem cpf na URL o campo comeca vazio e o botao desabilitado; digitar formata e limita a 11", async () => {
@@ -237,21 +264,35 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
   });
 
   describe("consulta do CPF (continuar)", () => {
-    it("busca o lookup com 1 argumento (so o endereco) e usa so os digitos do CPF", async () => {
+    it("lookup e POST com corpo (sem CPF no endereco): 1o sem codigo, 2o com codigo, so digitos do CPF", async () => {
       rotear(payload());
       await entrar();
       await screen.findByRole("button", { name: /Continuar para assinatura/ });
-      expect(fetch).toHaveBeenCalledTimes(1);
-      expect(fetch.mock.calls[0]).toEqual([
-        "/api/public/anamnese/lookup?cpf=52998224725&clinic=sol",
-      ]);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      for (const [url, opc] of fetch.mock.calls) {
+        expect(url).toBe("/api/public/anamnese/lookup");
+        expect(opc.method).toBe("POST");
+        expect(opc.headers).toEqual({
+          "Content-Type": "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        });
+      }
+      expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+        cpf: CPF,
+        clinic: "sol",
+      });
+      expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
+        cpf: CPF,
+        clinic: "sol",
+        codigo: CODIGO,
+      });
     });
 
-    it("StrictMode: um clique em Continuar gera 1 busca", async () => {
+    it("StrictMode: um clique em cada Continuar (CPF e codigo) gera 1 busca cada", async () => {
       rotear(payload());
       await entrar(true);
       await screen.findByRole("button", { name: /Continuar para assinatura/ });
-      expect(chamadas("/lookup").length).toBe(1);
+      expect(chamadas("/lookup").length).toBe(2);
     });
 
     it("carregando: o botao fica desabilitado ate a resposta e volta se der erro", async () => {
@@ -263,6 +304,7 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
           }),
       );
       montar();
+      await userEvent.type(screen.getByLabelText("CPF do Paciente"), CPF);
       const botao = screen.getByRole("button", { name: "Continuar" });
       await userEvent.click(botao);
       expect(botao).toBeDisabled();
@@ -279,7 +321,7 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
 
     it("404 mostra a mensagem de paciente/clinica nao encontrados", async () => {
       rotear(() => Promise.resolve(resp({}, false, 404)));
-      await entrar();
+      await entrarSoCpf();
       expect(
         await screen.findByText(
           "Paciente ou clínica não encontrados, ou ficha padrão não configurada. Verifique com a clínica.",
@@ -291,13 +333,13 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
       rotear(() =>
         Promise.resolve(resp({ message: "No message available" }, false, 500)),
       );
-      const a = await entrar();
+      const a = await entrarSoCpf();
       expect(
         await screen.findByText(/Paciente ou clínica não encontrados/),
       ).toBeInTheDocument();
       a.unmount();
       rotear(() => Promise.resolve(resp({ message: "Not Found" }, false, 500)));
-      await entrar();
+      await entrarSoCpf();
       expect(
         await screen.findByText(/Paciente ou clínica não encontrados/),
       ).toBeInTheDocument();
@@ -307,7 +349,7 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
       rotear(() =>
         Promise.resolve(resp({ message: "outra coisa" }, false, 500)),
       );
-      const a = await entrar();
+      const a = await entrarSoCpf();
       expect(
         await screen.findByText("Erro ao buscar dados. Tente novamente."),
       ).toBeInTheDocument();
@@ -319,7 +361,7 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
           json: () => Promise.reject(new Error("x")),
         }),
       );
-      await entrar();
+      await entrarSoCpf();
       expect(
         await screen.findByText("Erro ao buscar dados. Tente novamente."),
       ).toBeInTheDocument();
@@ -327,7 +369,7 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
 
     it("rede caindo mostra a mensagem do erro", async () => {
       rotear(() => Promise.reject(new Error("sem conexao")));
-      await entrar();
+      await entrarSoCpf();
       expect(await screen.findByText("sem conexao")).toBeInTheDocument();
     });
 
@@ -340,7 +382,7 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
           }),
       );
       const erros = vi.spyOn(console, "error").mockImplementation(() => {});
-      const { unmount } = await entrar();
+      const { unmount } = await entrarSoCpf();
       unmount();
       await act(async () => {
         liberar(resp(payload()));
@@ -367,15 +409,15 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
       expect(screen.queryByRole("button")).toBeNull();
     });
 
-    it("status INEXISTENTE mostra Peça à recepção com e sem nome", async () => {
-      rotear({ status: "INEXISTENTE", pacienteNome: "Ana" });
-      const a = await entrar();
+    it("status INEXISTENTE (sem nome, por contrato) mostra Peça à recepção, tanto no CPF quanto no codigo", async () => {
+      rotear(() => Promise.resolve(resp({ status: "INEXISTENTE" })));
+      const a = await entrarSoCpf();
       expect(
         await screen.findByRole("heading", { name: "Peça à recepção" }),
       ).toBeInTheDocument();
       expect(
         screen.getByText(
-          /Olá, Ana\. Para preencher sua ficha, peça à recepção para liberar o acesso\./,
+          /Olá\. Para preencher sua ficha, peça à recepção para liberar o acesso\./,
         ),
       ).toBeInTheDocument();
       expect(
@@ -384,11 +426,56 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
         ),
       ).toBeInTheDocument();
       a.unmount();
-      rotear({ status: "INEXISTENTE" });
+      // 5a errada: o pedido foi cancelado e a chamada com codigo volta INEXISTENTE
+      rotear((url, opc) =>
+        Promise.resolve(
+          resp(
+            JSON.parse(opc.body).codigo
+              ? { status: "INEXISTENTE" }
+              : { status: "CODIGO_NECESSARIO" },
+          ),
+        ),
+      );
       await entrar();
       expect(
-        await screen.findByText(/Olá\. Para preencher sua ficha/),
+        await screen.findByRole("heading", { name: "Peça à recepção" }),
       ).toBeInTheDocument();
+    });
+
+    it("CODIGO_NECESSARIO abre o passo do codigo; CODIGO_INCORRETO mostra o erro no proprio passo", async () => {
+      rotear((url, opc) =>
+        Promise.resolve(
+          resp({
+            status: JSON.parse(opc.body).codigo
+              ? "CODIGO_INCORRETO"
+              : "CODIGO_NECESSARIO",
+          }),
+        ),
+      );
+      await entrarSoCpf();
+      const campo = await screen.findByLabelText("Código");
+      expect(
+        screen.getByRole("heading", { name: "Código de confirmação" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("Digite o código de 6 dígitos que a clínica informou."),
+      ).toBeInTheDocument();
+      expect(campo).toHaveAttribute("placeholder", "000000");
+      expect(campo).toHaveAttribute("inputmode", "numeric");
+      expect(campo).toHaveAttribute("autocomplete", "one-time-code");
+      const botao = screen.getByRole("button", { name: "Continuar" });
+      expect(botao).toBeDisabled();
+      await userEvent.type(campo, "12a34567");
+      expect(campo).toHaveValue("123456");
+      expect(botao).not.toBeDisabled();
+      await userEvent.click(botao);
+      expect(
+        await screen.findByText(
+          "Código incorreto. Confira os 6 dígitos e tente novamente.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText("Código")).toBeInTheDocument();
+      expect(window.location.search).not.toContain("123456");
     });
   });
 
@@ -672,11 +759,14 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
       expect(JSON.parse(opc.body)).toEqual({
         cpf: "52998224725",
         clinic: "sol",
+        codigo: CODIGO,
+        aceiteTermo: true,
+        termoAceito: TEXTO_TERMO,
         anamneseId: "a1",
         respostas: { 10: "abc" },
         perguntaIdsVisiveis: [10, 11],
         hydrationToken: null,
-        assinatura: "assinado",
+        assinatura: PNG_DO_QUADRO,
         vinculosReacao: [],
       });
     });
@@ -960,11 +1050,14 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
       expect(corpoDe("/responder")).toEqual({
         cpf: "52998224725",
         clinic: "sol",
+        codigo: CODIGO,
+        aceiteTermo: true,
+        termoAceito: TEXTO_TERMO,
         anamneseId: "a1",
         respostas: {},
         perguntaIdsVisiveis: [10, 11],
         hydrationToken: "tok-c",
-        assinatura: "assinado",
+        assinatura: PNG_DO_QUADRO,
         vinculosReacao: [],
       });
     });
@@ -995,6 +1088,7 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
       expect(corpoDe("/recusar")).toEqual({
         cpf: "52998224725",
         clinic: "sol",
+        codigo: CODIGO,
       });
     });
   });
@@ -1018,6 +1112,7 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
       expect(JSON.parse(opc.body)).toEqual({
         cpf: "52998224725",
         clinic: "sol",
+        codigo: CODIGO,
       });
     });
 

@@ -575,6 +575,12 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
   }, [limparPedidoPendente]);
   recarregarAposSolicitacaoRef.current = recarregarAposSolicitacao;
 
+  // documento na tela = sem formulario: nada a salvar nem a validar (estado escondido do formulario nao conta)
+  const vigente = preenchimentoAnterior || ultimaAnamnese?.ultimo || null;
+  const mostrarDocumentoUnico = Boolean(
+    pacienteId && !loadingHistoricoPaciente && vigente?.id && !forcarNovoPreenchimento
+  );
+
   useImperativeHandle(ref, () => ({
     getAnamneseData: () => {
       if (!fichaSelecionadaId || !fichaSelecionada) return null;
@@ -594,9 +600,9 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
         vinculosReacao: toVinculosReacaoPayload(vinculosReacao),
       };
     },
-    skipQueixaExpectativas: () => Boolean(modoVisualizacao || preenchimentoAnterior),
+    skipQueixaExpectativas: () => Boolean(mostrarDocumentoUnico || modoVisualizacao || preenchimentoAnterior),
     validateObrigatorias: () => {
-      if (modoVisualizacao || preenchimentoAnterior) return { ok: true, faltando: [] };
+      if (mostrarDocumentoUnico || modoVisualizacao || preenchimentoAnterior) return { ok: true, faltando: [] };
       if (!fichaSelecionada || itensOrdenados.length === 0) return { ok: true, faltando: [] };
 
       const faltando = [];
@@ -625,7 +631,7 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
     isPerfilDirty: () => perfilClinico.isDirty,
     isPerfilSaving: () => perfilClinico.isSaving,
     isDirty: () => {
-      if (modoVisualizacao) return false;
+      if (mostrarDocumentoUnico || modoVisualizacao) return false;
       const hasRespostas = Object.keys(respostas).length > 0;
       const hasFichaDropdown = Boolean(fichaDropdownNovo);
       return hasRespostas || hasFichaDropdown;
@@ -645,6 +651,7 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
     registrarEnvioSolicitacao: registrarPedidoPendente,
     recarregarAposSolicitacao,
   }), [
+    mostrarDocumentoUnico,
     registrarPedidoPendente,
     recarregarAposSolicitacao,
     fichaSelecionadaId,
@@ -854,11 +861,6 @@ export const Step2Anamnese = forwardRef(function Step2Anamnese({
   const fillGridCls = consultaMode
     ? 'grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2'
     : 'grid grid-cols-1 gap-x-6 gap-y-6 md:grid-cols-2';
-
-  const vigente = preenchimentoAnterior || ultimaAnamnese?.ultimo || null;
-  const mostrarDocumentoUnico = Boolean(
-    pacienteId && !loadingHistoricoPaciente && vigente?.id && !forcarNovoPreenchimento
-  );
 
   const mostrarSolicitarAoPaciente = Boolean(
     consultaMode

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { perfilClinicoApi } from '../services/api';
+import { useChaveDeAviso } from './useChaveDeAviso.js';
+import { PREFIXO_AVISO } from '../services/avisos/tiposAviso.js';
 
 export const EMPTY_RESUMO = Object.freeze({
   temVigente: false,
@@ -13,6 +15,7 @@ export const EMPTY_RESUMO = Object.freeze({
   declaracoesDemais: [],
   historicoFamiliar: [],
   historico: [],
+  pendenteAssinaturaId: null,
 });
 
 function asList(value) {
@@ -44,6 +47,7 @@ export function normalizeResumo(raw) {
     declaracoesDemais: asList(raw.declaracoesDemais),
     historicoFamiliar: asList(raw.historicoFamiliar),
     historico: asList(raw.historico),
+    pendenteAssinaturaId: raw.pendenteAssinaturaId ?? null,
   };
 }
 
@@ -154,6 +158,24 @@ export function useAlertasClinicos(pacienteId, { refreshKey } = {}) {
       ativo = false;
     };
   }, [pacienteId, refreshKey]);
+
+  // paciente respondeu ou assinou (aviso ao vivo): rebusca em silencio, sem piscar "carregando"
+  const chaveAviso = useChaveDeAviso(PREFIXO_AVISO.ANAMNESE);
+  useEffect(() => {
+    if (!chaveAviso || !pacienteId) return undefined;
+    let ativo = true;
+    perfilClinicoApi
+      .resumo(pacienteId)
+      .then((dto) => {
+        if (!ativo) return;
+        resumoClinicoCache.set(String(pacienteId), dto);
+        setResumoRaw(dto);
+      })
+      .catch(() => {}); // falhou: fica o que ja esta na tela
+    return () => {
+      ativo = false;
+    };
+  }, [chaveAviso, pacienteId]);
 
   const mapped = useMemo(() => mapResumoToLegacy(resumoRaw), [resumoRaw]);
 

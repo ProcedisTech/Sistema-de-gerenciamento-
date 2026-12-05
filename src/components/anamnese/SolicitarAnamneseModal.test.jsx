@@ -177,7 +177,7 @@ describe('SolicitarAnamneseModal', () => {
     expect(onCancelar).toHaveBeenCalledTimes(1);
   });
 
-  it('não inclui OTP no texto do WhatsApp', async () => {
+  it('WhatsApp: link sem CPF e mensagem com o código de confirmação', async () => {
     render(
       <SolicitarAnamneseModal
         open
@@ -189,9 +189,44 @@ describe('SolicitarAnamneseModal', () => {
     const link = await screen.findByRole('link', { name: 'Enviar via WhatsApp' });
     const href = decodeURIComponent(link.getAttribute('href') || '');
     expect(href).toContain('wa.me/');
-    expect(href).not.toContain('123456');
-    expect(href).not.toContain('código de verificação');
-    expect(screen.queryByText(/Código de verificação/)).not.toBeInTheDocument();
+    expect(href).toContain('Código de confirmação: 123456');
+    expect(href).not.toMatch(/cpf/i);
+    expect(href).not.toContain('41288790633');
+    expect(screen.getByText('Código de confirmação:')).toBeInTheDocument();
+    expect(screen.getByText('123456')).toBeInTheDocument();
+  });
+
+  it('QR: a janela mostra o código de confirmação', async () => {
+    render(
+      <SolicitarAnamneseModal
+        open
+        escolha={{ metodoCodigo: 'DISPOSITIVO_PROPRIO_REMOTO' }}
+        payload={{ pacienteId: 'pac-1', pacienteNome: 'Marina' }}
+        onClose={() => {}}
+      />,
+    );
+    expect(await screen.findByText('Código de confirmação:')).toBeInTheDocument();
+    expect(screen.getByText('123456')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['QR', undefined],
+    ['WHATSAPP', 'WHATSAPP'],
+  ])('sem otpCode a linha do código não aparece (%s)', async (_nome, canalCodigo) => {
+    anamneseEnvioApi.gerar.mockResolvedValue({
+      envioId: 'e1',
+      urlPublica: 'https://app.procedi.com/anamnese?clinic=demo',
+    });
+    render(
+      <SolicitarAnamneseModal
+        open
+        escolha={{ metodoCodigo: 'DISPOSITIVO_PROPRIO_REMOTO', canalCodigo }}
+        payload={{ pacienteId: 'pac-1', telefonePaciente: '11988887777', pacienteNome: 'Marina' }}
+        onClose={() => {}}
+      />,
+    );
+    await screen.findByText('Aguardando preenchimento...');
+    expect(screen.queryByText(/Código de confirmação/)).not.toBeInTheDocument();
   });
 
   it('busca o status ao abrir, ignora aviso de outro envio e rebusca com aviso do envio', async () => {
@@ -363,7 +398,7 @@ describe('SolicitarAnamneseModal', () => {
 });
 
 describe('montarUrlWhatsAppAnamnese', () => {
-  it('nunca inclui otpCode no texto', () => {
+  it('não põe CPF no link, mesmo se pacienteCpf for passado', () => {
     const url = montarUrlWhatsAppAnamnese({
       telefonePaciente: '11999999999',
       pacienteCpf: '41288790633',
@@ -371,7 +406,15 @@ describe('montarUrlWhatsAppAnamnese', () => {
       urlPublica: 'https://app/anamnese?clinic=x',
     });
     const decoded = decodeURIComponent(url);
-    expect(decoded).not.toMatch(/código de verificação/i);
-    expect(decoded).toContain('https://app/anamnese?clinic=x&cpf=41288790633');
+    expect(decoded).toContain('https://app/anamnese?clinic=x');
+    expect(decoded).not.toMatch(/cpf/i);
+    expect(decoded).not.toContain('41288790633');
+  });
+
+  it('leva o código na mensagem, depois do link, só quando há otpCode', () => {
+    const base = { telefonePaciente: '11999999999', pacienteNome: 'Marina', urlPublica: 'https://app/a' };
+    const com = decodeURIComponent(montarUrlWhatsAppAnamnese({ ...base, otpCode: '654321' }));
+    expect(com).toContain('https://app/a\nCódigo de confirmação: 654321\n\nPor favor');
+    expect(decodeURIComponent(montarUrlWhatsAppAnamnese(base))).not.toContain('Código de confirmação');
   });
 });

@@ -4,15 +4,21 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import '@testing-library/jest-dom';
 import { AnamnesePage } from './AnamnesePage.jsx';
+import { prepararQuadro } from './quadroDeTeste.js';
 
 vi.mock('../../config/apiEnv', () => ({
   resolveApiUrl: (path) => path,
 }));
 
 function mockLookup(payload) {
-  fetch.mockImplementation((url) => {
+  fetch.mockImplementation((url, opts) => {
     if (String(url).includes('/api/public/anamnese/lookup')) {
-      return Promise.resolve({ ok: true, json: () => Promise.resolve(payload) });
+      // contrato novo: sem codigo o servidor so diz que falta o codigo
+      const semCodigo = !JSON.parse(opts.body).codigo;
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve(semCodigo ? { status: 'CODIGO_NECESSARIO' } : payload),
+      });
     }
     return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
   });
@@ -20,14 +26,18 @@ function mockLookup(payload) {
 
 async function abrirComCpf() {
   render(<AnamnesePage />);
+  await userEvent.type(screen.getByLabelText('CPF do Paciente'), '12345678901');
   await userEvent.click(await screen.findByRole('button', { name: 'Continuar' }));
+  await userEvent.type(await screen.findByLabelText('Código'), '123456');
+  await userEvent.click(screen.getByRole('button', { name: 'Continuar' }));
 }
 
 describe('AnamnesePage — datas no fuso da clínica', () => {
   beforeEach(() => {
+    prepararQuadro();
     vi.stubGlobal('fetch', vi.fn());
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-    window.history.pushState({}, '', '/anamnese?clinic=clinica-x&cpf=12345678901');
+    window.history.pushState({}, '', '/anamnese?clinic=clinica-x');
   });
 
   afterEach(() => {

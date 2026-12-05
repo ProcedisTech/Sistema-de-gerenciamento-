@@ -233,9 +233,9 @@ export function SolicitarAnamneseModal({
 
   const urlWhatsApp = () => montarUrlWhatsAppAnamnese({
     telefonePaciente: payload.telefonePaciente,
-    pacienteCpf: payload.pacienteCpf,
     pacienteNome: payload.pacienteNome,
     urlPublica: sessaoData?.urlPublica,
+    otpCode: sessaoData?.otpCode,
   });
 
   return (
@@ -340,6 +340,13 @@ export function SolicitarAnamneseModal({
                   </a>
                 </div>
               )}
+
+              {sessaoData?.otpCode ? (
+                <p className="text-sm text-slate-600">
+                  Código de confirmação:{" "}
+                  <span className="font-mono font-bold text-slate-900">{sessaoData.otpCode}</span>
+                </p>
+              ) : null}
 
               <div className="flex items-center gap-2 text-sm text-slate-500 mt-2 bg-slate-50 py-2 px-4 rounded-full">
                 <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
