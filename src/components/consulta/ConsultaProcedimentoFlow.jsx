@@ -4,7 +4,7 @@ import { Step4Procedimento } from '../journey/Step4LGPD.jsx';
 import { Step5Finalization } from '../journey/Step5Finalization.jsx';
 import { ConfirmarExclusaoProcedimentoModal } from '../journey/mapeamento/ConfirmarExclusaoProcedimentoModal.jsx';
 import { statusTermoPorProcedimento } from '../../utils/termoResolucao.js';
-import { ehLinhaConsultaSemCatalogo } from './consultaServidor.js';
+import { ehLinhaConsultaSemCatalogo, marcarItemRemovidoPelaPessoa } from './consultaServidor.js';
 
 /** Fluxo modular: registro do procedimento → orientações → encerramento. */
 export function ConsultaProcedimentoFlow({
@@ -172,6 +172,8 @@ export function ConsultaProcedimentoFlow({
       }]
       : novaLista;
     if (typeof setProcedimentosLote === 'function') {
+      // Só quem a pessoa tirou aqui pode ser apagado no servidor.
+      atual.filter((p) => !novaLista.includes(p)).forEach((p) => marcarItemRemovidoPelaPessoa(p?.itemId));
       setProcedimentosLote(listaFinal);
     }
     const primeiroRealIdx = listaFinal.findIndex((p) => p && !ehLinhaConsultaSemCatalogo(p) && !p.nomeSoDeTela);

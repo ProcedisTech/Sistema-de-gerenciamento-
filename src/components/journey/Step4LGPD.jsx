@@ -44,6 +44,7 @@ import {
   CHAVE_OBSERVACAO_EXECUCAO,
   ehLinhaConsultaSemCatalogo,
   ehRotuloDeTela,
+  marcarItemRemovidoPelaPessoa,
 } from "../consulta/consultaServidor.js";
 import {
   CONSULTA_PHOTO_MAX,
@@ -2759,6 +2760,10 @@ export function Step4Procedimento({
               ]
             : novaLista;
         if (typeof setProcedimentosSessao === "function") {
+          // Só quem a pessoa tirou aqui pode ser apagado no servidor.
+          listaAtual
+            .filter((p) => !novaLista.includes(p))
+            .forEach((p) => marcarItemRemovidoPelaPessoa(p?.itemId));
           setProcedimentosSessao(listaFinal);
         }
         const primeiroRealIdx = listaFinal.findIndex(

@@ -351,6 +351,25 @@ export function mesclarSessao(sessao, itensServidor, pendente) {
   return { sessao: resSessao, mudou };
 }
 
+// Ids (texto) dos itens que a pessoa removeu na tela e ainda não saíram do servidor.
+const marcadosParaRemover = new Set();
+
+export function marcarItemRemovidoPelaPessoa(itemId) {
+  const id = idOuNulo(itemId);
+  if (id) marcadosParaRemover.add(id);
+}
+
+/** Cópia do registro: mexer nela não mexe no registro. */
+export function itensMarcadosParaRemover() {
+  return new Set(marcadosParaRemover);
+}
+
+/** Com id, tira só ele; sem argumento, limpa tudo. */
+export function esquecerMarcaDeRemocao(itemId) {
+  if (itemId === undefined) marcadosParaRemover.clear();
+  else marcadosParaRemover.delete(String(itemId));
+}
+
 /**
  * O que a sessão tem e o servidor (pela `base`) não. A diferença `orient` leva a lista inteira e `imediato: true`
  * quando só o `checado` mudou (caixa marcada sai sem espera; texto espera o debounce). Linha com `orient` nula não
@@ -358,7 +377,7 @@ export function mesclarSessao(sessao, itensServidor, pendente) {
  * @param {Map<string, { obs: string, cat: string | null, nome: string, orient: object[] | null }>} base
  * @returns {{ alterar: Array<{ itemId: string, campo: 'obs' | 'proc' | 'orient', campos: object, imediato?: boolean }>, criar: Array<{ indice: number, catalogoProcedimentoSaudeId: string | null, nomeLivre: string | null }> }}
  */
-export function diferencasDosItens(sessao, mapa, base) {
+export function diferencasDosItens(sessao, mapa, base, removidos = new Set()) {
   const alterar = [];
   const criar = [];
   const remover = [];
@@ -366,6 +385,8 @@ export function diferencasDosItens(sessao, mapa, base) {
     const mem = camposDaLinhaSessao(linha);
     const itemId = mapa[idx];
     if (!itemId) {
+      // Linha com itemId sem item casado é a de um item que o servidor não tem mais: não recria (mesma regra de mesclarSessao).
+      if (idOuNulo(linha?.itemId)) return;
       if (mem.cat || mem.nome) {
         const novo = { indice: idx, catalogoProcedimentoSaudeId: mem.cat, nomeLivre: mem.cat ? null : mem.nome || null };
         if (mem.planItemId) novo.planejamentoItemId = mem.planItemId;
@@ -399,7 +420,8 @@ export function diferencasDosItens(sessao, mapa, base) {
   if (Array.isArray(sessao) && sessao.length > 0 && base instanceof Map) {
     const usados = new Set((Array.isArray(mapa) ? mapa : []).filter(Boolean).map(String));
     for (const itemId of base.keys()) {
-      if (itemId != null && !usados.has(String(itemId))) {
+      // Só some do servidor o item que a pessoa removeu na tela (marca); ausência da linha sozinha não prova remoção.
+      if (itemId != null && !usados.has(String(itemId)) && removidos.has(String(itemId))) {
         remover.push(String(itemId));
       }
     }
@@ -577,7 +599,7 @@ export function consultaFechada(dto) {
 /** Opções do `handleStartAttendance` para entrar de novo numa consulta (atalho e "Voltar à consulta"). */
 export function opcoesParaEntrar(dto) {
   const itens = Array.isArray(dto?.itens) ? [...dto.itens].sort((a, b) => a.ordem - b.ordem) : [];
-  const lote = itens.filter((i) => i.agendaId).map(linhaDoItemServidor);
+  const lote = itens.map(linhaDoItemServidor);
   const principal = itens.find((i) => i.agendaId && i.agendaId === dto?.agendaPrincipalId) ?? itens[0];
   const retorno = String(dto?.tipoProcedimentoCodigo || '').toLowerCase() === 'retorno';
   return {

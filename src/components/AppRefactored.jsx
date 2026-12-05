@@ -2422,6 +2422,8 @@ function AppRefactoredInner({ onCanalAvisos }) {
         const seenAg = new Set();
         const seenCat = new Set();
         const loteValido = options.lote.filter((p) => {
+          // Item do servidor (itemId) nunca é descartado: todos os itens entram na tela.
+          if (p?.itemId != null && String(p.itemId).trim() !== '') return true;
           const nome = String(p?.procedimentoNome || p?.nomeProcedimento || p?.nome || '').trim();
           const isPlaceholder = !nome || /^Procedimento\s*\d*$/i.test(nome);
           const cid = p?.catalogoProcedimentoSaudeId || p?.catalogoId;

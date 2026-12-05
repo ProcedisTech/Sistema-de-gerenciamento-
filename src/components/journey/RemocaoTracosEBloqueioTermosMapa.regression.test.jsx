@@ -1,12 +1,12 @@
 import React, { useEffect } from 'react';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
-import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import '@testing-library/jest-dom';
 import { Step4Procedimento } from './Step4LGPD.jsx';
 import { useJourneyState } from '../hooks/useJourneyState.js';
 import { useMapaAplicacaoState } from '../hooks/useMapaAplicacaoState.js';
 import { MapeamentoFullscreenOverlay } from './mapeamento/MapeamentoFullscreenOverlay.jsx';
-import { baseDosItens, diferencasDosItens, mapearItensDaSessao } from '../consulta/consultaServidor.js';
+import { baseDosItens, diferencasDosItens, esquecerMarcaDeRemocao, itensMarcadosParaRemover, mapearItensDaSessao } from '../consulta/consultaServidor.js';
 
 const CAT_BOTOX = '11111111-1111-4111-8111-111111111111';
 const CAT_BIO = '22222222-2222-4222-8222-222222222222';
@@ -158,6 +158,8 @@ describe('Regressão — Confirmação ao excluir procedimento com traços, bloq
     vi.clearAllMocks();
   });
 
+  afterEach(() => esquecerMarcaDeRemocao());
+
   it('pede confirmação ao excluir procedimento com marcações em múltiplas vistas, preserva ao cancelar e apaga pontos + agenda DELETE ao confirmar', async () => {
     const servidorItens = [
       {
@@ -246,7 +248,7 @@ describe('Regressão — Confirmação ao excluir procedimento com traços, bloq
 
     const sessaoAtual = capturedState.journey.procedimentosSessao;
     const mapa = mapearItensDaSessao(sessaoAtual, servidorItens);
-    const diff = diferencasDosItens(sessaoAtual, mapa, base);
+    const diff = diferencasDosItens(sessaoAtual, mapa, base, itensMarcadosParaRemover());
     expect(diff.remover).toContain('srv-avulso-1');
   });
 

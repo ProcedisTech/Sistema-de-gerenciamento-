@@ -14,7 +14,8 @@ import { VistaAtivaHeader, VistaChipsBar } from '../journey/mapeamento/VistaChip
 import { ZoomableGalleryLightbox } from '../patients/ZoomableGalleryLightbox.jsx';
 import { formatarInstante } from '../../utils/datasClinica.js';
 import { useFusoClinica } from '../hooks/useFusoClinica.js';
-import { CONSULTA_PHOTO_MAX, formatarContadorFotosConsulta } from '../../constants/fotosConsulta.js';
+import { marcarItemRemovidoPelaPessoa } from './consultaServidor.js';
+import { CONSULTA_PHOTO_MAX,formatarContadorFotosConsulta } from '../../constants/fotosConsulta.js';
 
 let retornoProcSeq = 0;
 
@@ -287,13 +288,17 @@ export function ConsultaRetornoFlow({
         procedimentoIndex: idxAlvo >= 0 ? idxAlvo : null,
       });
       if (typeof setProcedimentosSessao === 'function') {
+        const saiDaLista = (p) => {
+          const cid = String(p?.catalogoProcedimentoSaudeId || p?.nomeProcedimentoCatalogoId || p?.catalogoId || '').trim();
+          const idStr = String(p?.id || '').trim();
+          return cid === pid || idStr === pid;
+        };
+        // Só quem a pessoa tirou aqui pode ser apagado no servidor.
+        // Marca na lista real (a derivada não tem itemId).
+        (Array.isArray(procedimentosSessao) ? procedimentosSessao : []).filter(saiDaLista).forEach((p) => marcarItemRemovidoPelaPessoa(p?.itemId));
         setProcedimentosSessao((prev) => {
           if (!Array.isArray(prev)) return prev;
-          return prev.filter((p) => {
-            const cid = String(p?.catalogoProcedimentoSaudeId || p?.nomeProcedimentoCatalogoId || p?.catalogoId || '').trim();
-            const idStr = String(p?.id || '').trim();
-            return cid !== pid && idStr !== pid;
-          });
+          return prev.filter((p) => !saiDaLista(p));
         });
       }
       if (String(procedimentoArmadoId || '') === pid) {
@@ -301,7 +306,7 @@ export function ConsultaRetornoFlow({
         setProcedimentoArmadoId(restante?.id || null);
       }
     },
-    [listaProcedimentosSessao, mapaRetornoState, setProcedimentosSessao, procedimentoArmadoId],
+    [listaProcedimentosSessao, procedimentosSessao, mapaRetornoState, setProcedimentosSessao, procedimentoArmadoId],
   );
 
   const handleRemoverProcedimentoRetorno = useCallback(

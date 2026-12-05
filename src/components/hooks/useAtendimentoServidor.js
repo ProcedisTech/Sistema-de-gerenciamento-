@@ -21,6 +21,8 @@ import {
   camposDaLinhaSessao,
   consultaFechada,
   diferencasDosItens,
+  esquecerMarcaDeRemocao,
+  itensMarcadosParaRemover,
   mapearItensDaSessao,
   mesmasOrientacoes,
   mesmoProcedimento,
@@ -1127,7 +1129,7 @@ export function useAtendimentoServidor({
               // O que a linha já tinha e o POST não leva (observação digitada, `orient` carregada antes do item
               // nascer) sai agora, sem espera: ainda dentro do mesmo esvaziar e antes de qualquer rebusca
               // (`pendente` protege o campo até o PATCH chegar).
-              const { alterar } = diferencasDosItens([linha], [res.id], baseItensRef.current);
+              const { alterar } = diferencasDosItens([linha], [res.id], baseItensRef.current, itensMarcadosParaRemover());
               enfileirarAlteracoes(filasRef.current.get(id), alterar.map((a) => ({ ...a, imediato: true })));
               // A linha que pediu o item guarda o id dele (a mescla e o espelho passam a ligar por `itemId`).
               // O espelho local (`valoresRef`) já vê o id antes da renderização: o encerrar que esvaziou a fila
@@ -1285,7 +1287,9 @@ export function useAtendimentoServidor({
     if (suspensoRef.current) return;
 
     const mapa = mapearItensDaSessao(procedimentosSessao, at.itens);
-    const itens = diferencasDosItens(procedimentosSessao, mapa, baseItensRef.current);
+    const itens = diferencasDosItens(procedimentosSessao, mapa, baseItensRef.current, itensMarcadosParaRemover());
+    // A marca nasce no mesmo manipulador que tira a linha, então esta passada já a consumiu; marca que não virou remoção não pode sobrar.
+    esquecerMarcaDeRemocao();
     // F2: o texto que o servidor recusou (4xx definitivo) não é reenviado em loop pelo espelho; digitar outra coisa
     // (ou voltar ao valor do servidor) tira o campo de "não salvo".
     const chavesDiff = new Set(itens.alterar.map((a) => `item:${a.itemId}:${a.campo}`));
@@ -1528,7 +1532,7 @@ export function useAtendimentoServidor({
         }
         const sessao = valoresRef.current.procedimentosSessao;
         const mapa = mapearItensDaSessao(sessao, at.itens);
-        const { alterar } = diferencasDosItens(sessao, mapa, baseItensRef.current);
+        const { alterar } = diferencasDosItens(sessao, mapa, baseItensRef.current, itensMarcadosParaRemover());
         const doCampo = alterar.filter((a) => `item:${a.itemId}:${a.campo}` === chave);
         if (doCampo.length > 0) {
           enfileirarAlteracoes(filaRef.current ?? obterFila(at.id), doCampo.map((a) => ({ ...a, imediato: true })));

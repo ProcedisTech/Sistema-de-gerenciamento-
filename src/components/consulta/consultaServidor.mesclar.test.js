@@ -5,16 +5,20 @@
  * - `orient` do servidor (nula ou lista) entra na linha (salvo `pendente('item:{id}:orient')`);
  * - `diferencasDosItens` gera `orient` com a lista inteira e `imediato` só quando mudou apenas o `checado`.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   CHAVE_OBSERVACAO_EXECUCAO,
   baseDosItens,
   diferencasDosItens,
+  esquecerMarcaDeRemocao,
+  itensMarcadosParaRemover,
   itensSemOrientacaoMarcada,
   linhaDoItemServidor,
   mapearItensDaSessao,
+  marcarItemRemovidoPelaPessoa,
   mesclarObservacaoExecucao,
   mesclarSessao,
+  opcoesParaEntrar,
   orientacoesPorItemParaPadrao,
   textoObservacaoExecucao,
 } from './consultaServidor.js';
@@ -178,6 +182,70 @@ describe('diferencasDosItens (orient)', () => {
     const carregou = [{ itemId: 'i-1', nomeProcedimento: 'Botox', observacoesExecucao: '', orient: [EVITAR_SOL] }];
     const [dif] = diferencasDosItens(carregou, ['i-1'], b).alterar;
     expect(dif).toMatchObject({ campo: 'orient', imediato: false, campos: { orientacoes: [EVITAR_SOL] } });
+  });
+});
+
+describe('diferencasDosItens (remoção só com marca, sem linha fantasma)', () => {
+  const dois = () => baseDosItens([item('i-1', { nomeLivre: 'Botox' }), item('i-2', { nomeLivre: 'Peeling' })]);
+  const linha = (id, nome) => ({ itemId: id, nomeProcedimento: nome, observacoesExecucao: '', orient: null });
+
+  it('linha ausente sem marca: nada sai', () => {
+    expect(diferencasDosItens([linha('i-1', 'Botox')], ['i-1'], dois()).remover).toEqual([]);
+  });
+
+  it('linha ausente com marca: o id sai', () => {
+    expect(diferencasDosItens([linha('i-1', 'Botox')], ['i-1'], dois(), new Set(['i-2'])).remover).toEqual(['i-2']);
+  });
+
+  it('id marcado que não está na base não sai', () => {
+    expect(diferencasDosItens([linha('i-1', 'Botox')], ['i-1'], dois(), new Set(['i-9'])).remover).toEqual([]);
+  });
+
+  it('id marcado cuja linha continua na tela não sai', () => {
+    const sessao = [linha('i-1', 'Botox'), linha('i-2', 'Peeling')];
+    expect(diferencasDosItens(sessao, ['i-1', 'i-2'], dois(), new Set(['i-2'])).remover).toEqual([]);
+  });
+
+  it('linha com itemId sem item casado não vira criar', () => {
+    const sessao = [linha('i-1', 'Botox'), linha('velho', 'Apagado')];
+    expect(diferencasDosItens(sessao, ['i-1', null], dois()).criar).toEqual([]);
+  });
+});
+
+describe('opcoesParaEntrar', () => {
+  const dto = {
+    agendaPrincipalId: 'ag-1',
+    itens: [
+      { id: 'i-3', ordem: 2, agendaId: null, nomeLivre: 'Sem agenda B' },
+      { id: 'i-1', ordem: 0, agendaId: 'ag-1', nomeLivre: 'Com agenda' },
+      { id: 'i-2', ordem: 1, agendaId: null, nomeLivre: 'Sem agenda A' },
+    ],
+  };
+
+  it('opcoesParaEntrar traz o item sem agenda no lote, com itemId', () => {
+    const lote = opcoesParaEntrar(dto).lote;
+    expect(lote.map((l) => l.itemId)).toEqual(['i-1', 'i-2', 'i-3']);
+  });
+
+});
+
+describe('registro da marca de remoção', () => {
+  afterEach(() => esquecerMarcaDeRemocao());
+
+  it('marca, lê cópia, esquece um e esquece todos', () => {
+    marcarItemRemovidoPelaPessoa('a');
+    marcarItemRemovidoPelaPessoa(7);
+    marcarItemRemovidoPelaPessoa(null);
+    marcarItemRemovidoPelaPessoa('');
+    expect([...itensMarcadosParaRemover()]).toEqual(['a', '7']);
+
+    itensMarcadosParaRemover().add('zzz');
+    expect(itensMarcadosParaRemover().has('zzz')).toBe(false);
+
+    esquecerMarcaDeRemocao('a');
+    expect([...itensMarcadosParaRemover()]).toEqual(['7']);
+    esquecerMarcaDeRemocao();
+    expect(itensMarcadosParaRemover().size).toBe(0);
   });
 });
 

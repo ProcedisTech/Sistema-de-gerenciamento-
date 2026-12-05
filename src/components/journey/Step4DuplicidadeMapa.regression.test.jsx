@@ -7,7 +7,7 @@ import { useJourneyState } from '../hooks/useJourneyState.js';
 import { useMapaAplicacaoState } from '../hooks/useMapaAplicacaoState.js';
 import { MapeamentoFullscreenOverlay } from './mapeamento/MapeamentoFullscreenOverlay.jsx';
 import { ConsultaProcedimentoFlow } from '../consulta/ConsultaProcedimentoFlow.jsx';
-import { baseDosItens, diferencasDosItens, mapearItensDaSessao } from '../consulta/consultaServidor.js';
+import { baseDosItens, diferencasDosItens, esquecerMarcaDeRemocao, itensMarcadosParaRemover, mapearItensDaSessao } from '../consulta/consultaServidor.js';
 
 const CAT_BIOPSIA = 'ae05fd5a-3362-46ff-9c0f-2846190ccb87';
 const CAT_BOTOX = '11111111-1111-4111-8111-111111111111';
@@ -139,6 +139,7 @@ describe('Regressão — Duplicidade 1:1, CONSULTA no slot 0, Overlay Sync e Rem
 
   afterEach(() => {
     errorSpy.mockRestore();
+    esquecerMarcaDeRemocao();
   });
 
   it('preserva CONSULTA no slot 0, não duplica Biópsia no mapa nem emite warning de same key mesmo chamando setProcedimentoDoCatalogo', async () => {
@@ -407,7 +408,7 @@ describe('Regressão — Duplicidade 1:1, CONSULTA no slot 0, Overlay Sync e Rem
     expect(loteAtual[0].itemId).toBe('srv-consulta');
 
     const mapa = mapearItensDaSessao(loteAtual, servidorItens);
-    const diff = diferencasDosItens(loteAtual, mapa, base);
+    const diff = diferencasDosItens(loteAtual, mapa, base, itensMarcadosParaRemover());
     expect(diff.remover).toContain('srv-biopsia');
 
     // Caso sem CONSULTA (apenas srv-biopsia na sessão): restaura placeholder nomeSoDeTela mantendo itemId
