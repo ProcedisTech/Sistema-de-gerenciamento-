@@ -28111,8 +28111,8 @@
   },
   "lat|clinicos": {
     "lat": {
-      "n": 7544,
-      "h": "9d61ef496163"
+      "n": 7990,
+      "h": "b1bedcc62f60"
     },
     "modal": {
       "n": 3226,
@@ -30913,8 +30913,8 @@
   },
   "lat|clinicos carregando": {
     "html": {
-      "n": 5860,
-      "h": "e1c9793d9e23"
+      "n": 6306,
+      "h": "cc4fe3def8a0"
     }
   },
   "lat|so alergia": {
@@ -30925,12 +30925,12 @@
   },
   "lat|perfil e anamnese": {
     "perfil": {
-      "n": 4985,
-      "h": "e70f782d23a7"
+      "n": 5431,
+      "h": "db6a79015e7f"
     },
     "anamnese": {
-      "n": 4910,
-      "h": "8796358cbd57"
+      "n": 5356,
+      "h": "4a496aafddc0"
     }
   },
   "lat|mescla alertas": [

@@ -72,7 +72,8 @@ function CartaoDoGrupo({ group }) {
   const borda = CARD_BORDER_CLASSES[group.color];
   const rotulo = CARD_LABEL_CLASSES[group.color];
   const ponto = CARD_DOT_CLASSES[group.color];
-  return (<div
+  return (
+    <div
       className={`rounded-lg border-t-[3px] bg-white p-2.5 shadow-sm ${borda}`}
     >
       <div
@@ -550,6 +551,18 @@ function CartaoPerfilSidebar({
     );
   }
 
+  // sem anamnese vigente, o pedido aparece mesmo que ainda haja itens na lista
+  const botaoSolicitar =
+    !temAnamneseVigente && typeof onSolicitarAnamnese === "function" ? (
+      <button
+        type="button"
+        onClick={onSolicitarAnamnese}
+        className={`min-h-[38px] w-full whitespace-nowrap rounded-lg border border-teal-600 bg-teal-600 px-3.5 text-xs font-semibold text-white hover:border-teal-700 hover:bg-teal-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 ${FAIXA_TRANSITION}`}
+      >
+        Solicitar anamnese
+      </button>
+    ) : null;
+
   if (!temAnamneseVigente && grupos.length === 0) {
     return (
       <div className="space-y-2">
@@ -567,15 +580,7 @@ function CartaoPerfilSidebar({
           </span>
         </div>
         {pendenteAssinatura ? <AvisoPendente /> : null}
-        {typeof onSolicitarAnamnese === "function" ? (
-          <button
-            type="button"
-            onClick={onSolicitarAnamnese}
-            className={`min-h-[38px] w-full whitespace-nowrap rounded-lg border border-teal-600 bg-teal-600 px-3.5 text-xs font-semibold text-white hover:border-teal-700 hover:bg-teal-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 ${FAIXA_TRANSITION}`}
-          >
-            Solicitar anamnese
-          </button>
-        ) : null}
+        {botaoSolicitar}
       </div>
     );
   }
@@ -639,8 +644,13 @@ function CartaoPerfilSidebar({
           </p>
         )
       ) : null}
+      {botaoSolicitar ? <div className="mt-2">{botaoSolicitar}</div> : null}
       {typeof onVerTodos === "function" ? (
-        <button type="button" onClick={onVerTodos} className={`mt-2 ${BOTAO_SECUNDARIO}`}>
+        <button
+          type="button"
+          onClick={onVerTodos}
+          className={`mt-2 ${BOTAO_SECUNDARIO}`}
+        >
           Ver todos
         </button>
       ) : null}
@@ -709,7 +719,8 @@ export function AlertasClinicosPanel({
         historico: historico ?? [],
       };
 
-  return (<FaixaHub
+  return (
+    <FaixaHub
       resumo={hubResumo}
       isLoading={isLoading}
       onSolicitarAnamnese={onSolicitarAnamnese}
