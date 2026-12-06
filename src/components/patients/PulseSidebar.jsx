@@ -216,7 +216,7 @@ function AgendaRow({
           <AgendaRailCardActions
             appointment={slot}
             actions={actions}
-            compact={true}
+            compact={false}
             onConfirmar={() => {
               void confirmar();
             }}

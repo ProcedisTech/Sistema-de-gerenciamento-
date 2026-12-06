@@ -2122,7 +2122,17 @@ describe("lateral: avisos, notas e alertas", () => {
   });
 
   it("modal de alertas sem nenhum alerta", async () => {
-    await abrirLateral();
+    // sem anamnese vigente o cartão mostra "Solicitar anamnese" e não tem "Ver todos"; com vigente vazia, tem
+    await abrirLateral({
+      clinicos: {
+        alertasPerfil: [],
+        alertasAnamnese: [],
+        alertasAlergia: [],
+        resumo: null,
+        temAnamneseVigente: true,
+        isLoading: false,
+      },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Ver todos" }));
     await espera(40);
     confere("lat|modal vazio", {

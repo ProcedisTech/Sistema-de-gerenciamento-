@@ -181,4 +181,23 @@ describe('AlertasClinicosPanel (hub)', () => {
     await user.click(screen.getByRole('button', { name: 'Solicitar anamnese' }));
     expect(onSolicitar).toHaveBeenCalledTimes(1);
   });
+  it('Esc fecha o "Ver tudo" aberto', async () => {
+    const user = userEvent.setup();
+    renderHub({ resumo: resumoCritico });
+    const verTudo = screen.getByRole('button', { name: /Ver tudo/i });
+    await user.click(verTudo);
+    expect(verTudo).toHaveAttribute('aria-expanded', 'true');
+    await user.keyboard('{Escape}');
+    expect(verTudo).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Alergia alimentar')).not.toBeInTheDocument();
+  });
+
+  it('trocar a key (módulo da consulta) zera o "Ver tudo"', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<AlertasClinicosPanel key="hub" variant="hub" resumo={resumoCritico} />);
+    await user.click(screen.getByRole('button', { name: /Ver tudo/i }));
+    expect(screen.getByRole('button', { name: /Ver tudo/i })).toHaveAttribute('aria-expanded', 'true');
+    rerender(<AlertasClinicosPanel key="fotos" variant="hub" resumo={resumoCritico} />);
+    expect(screen.getByRole('button', { name: /Ver tudo/i })).toHaveAttribute('aria-expanded', 'false');
+  });
 });

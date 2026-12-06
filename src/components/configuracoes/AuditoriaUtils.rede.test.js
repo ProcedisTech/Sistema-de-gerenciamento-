@@ -28,8 +28,8 @@ describe("rede - AuditoriaUtils: exports e mapas", () => {
 
   it("ACOES_MAP: contagem, impressao digital e forma de cada entrada", () => {
     const entradas = Object.entries(U.ACOES_MAP);
-    expect(entradas).toHaveLength(91);
-    expect(digital(U.ACOES_MAP)).toBe("8f523ce26237");
+    expect(entradas).toHaveLength(136);
+    expect(digital(U.ACOES_MAP)).toBe("131295be067d");
     entradas.forEach(([, v]) => {
       expect(Object.keys(v).sort()).toEqual(["cor", "label"]);
       expect(Object.keys(U.BADGE_CORES)).toContain(v.cor);

@@ -31,10 +31,10 @@ describe("rede2 - agrupamento de alertas", () => {
       "anamnese",
     ]);
     expect(r.map((g) => g[1])).toEqual([
-      "Alimentar",
-      "Princípio ativo",
-      "Antecedente",
-      "Anamnese",
+      "Alergia alimentar",
+      "Alergia a princípio ativo",
+      "Condição de saúde",
+      "Declarado na anamnese",
     ]);
     expect(r.map((g) => g[2])).toEqual(["amber", "purple", "red", "red"]);
     expect(r[0][3]).toEqual([
@@ -63,7 +63,7 @@ describe("rede2 - agrupamento de alertas", () => {
 
   it("so anamnese: unico grupo", () => {
     expect(resumo([], [{ key: "k", titulo: "T", valor: "V" }])).toEqual([
-      ["anamnese", "Anamnese", "red", [{ key: "k", label: "T" }]],
+      ["anamnese", "Declarado na anamnese", "red", [{ key: "k", label: "T" }]],
     ]);
   });
 
@@ -71,7 +71,7 @@ describe("rede2 - agrupamento de alertas", () => {
     expect(
       resumo([{ key: "m", secao: "medicamentos", valor: "", titulo: "" }], []),
     ).toEqual([
-      ["medicamentos", "Medicamento", "blue", [{ key: "m", label: "" }]],
+      ["medicamentos", "Medicamento em uso", "blue", [{ key: "m", label: "" }]],
     ]);
   });
 

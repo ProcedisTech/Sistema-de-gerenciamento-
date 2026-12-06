@@ -426,7 +426,8 @@ describe("PulseSidebar · AgendaRow", () => {
         "onWhatsApp",
       ].sort(),
     );
-    expect(r.compact).toBe(true);
+    // Prévia mostra a palavra embaixo do ícone, igual ao cartão da agenda.
+    expect(r.compact).toBe(false);
     expect(r.appointment).toBe(
       entradas([ini1])[0].appointment ?? r.appointment,
     );

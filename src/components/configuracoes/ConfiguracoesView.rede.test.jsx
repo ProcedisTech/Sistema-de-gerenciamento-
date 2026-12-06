@@ -101,7 +101,7 @@ describe("ConfiguracoesView rede: hub", () => {
       canSeeTermos: true,
       irParaSecao,
     });
-    cap.hub.onSelectCategory("clinica-group");
+    cap.hub.onSelectCategory("termos-assinatura");
     expect(irParaSecao).toHaveBeenCalledWith("termos");
   });
 
@@ -184,7 +184,7 @@ describe("ConfiguracoesView rede: detalhe", () => {
     expect(cap.det.categoryKey).toBe("anamnese");
     expect(screen.getByText("Fichas e acesso público")).toBeInTheDocument();
     v.rerender(tela("clinica"));
-    expect(cap.det.categoryKey).toBe("organizacao");
+    expect(cap.det.categoryKey).toBe("dados-clinica");
     expect(
       screen.getByText("Logo, endereço e CNPJ da clínica"),
     ).toBeInTheDocument();
@@ -192,7 +192,26 @@ describe("ConfiguracoesView rede: detalhe", () => {
     expect(screen.getByTestId("hub")).toBeInTheDocument();
     expect(screen.queryByTestId("det")).toBeNull();
     v.rerender(tela("termos"));
-    expect(cap.det.categoryKey).toBe("clinica-group");
+    expect(cap.det.categoryKey).toBe("termos-assinatura");
+    expect(
+      screen.getByText("Termos de consentimento e métodos de assinatura"),
+    ).toBeInTheDocument();
+  });
+
+  it("pular de um card para outro pelo menu nao remonta o detalhe (key estavel)", () => {
+    const tela = (s) => (
+      <ConfiguracoesView {...TODAS} irParaSecao={vi.fn()} configSection={s} />
+    );
+    const v = render(tela("fichas"));
+    const antes = v.container.querySelector(".animate-config-fade-in");
+    expect(antes).not.toBeNull();
+    v.rerender(tela("agenda-feriados"));
+    expect(cap.det.categoryKey).toBe("agenda");
+    expect(screen.getByText("Horários, feriados e mensagens")).toBeInTheDocument();
+    expect(v.container.querySelector(".animate-config-fade-in")).toBe(antes);
+    v.rerender(tela("procedimentos"));
+    expect(cap.det.categoryKey).toBe("procedimentos");
+    expect(v.container.querySelector(".animate-config-fade-in")).toBe(antes);
   });
 });
 
@@ -207,36 +226,28 @@ describe("ConfiguracoesView rede: dropdown mobile", () => {
     expect(b.querySelectorAll("svg[aria-hidden='true']").length).toBe(2);
   });
 
-  it("abrir lista so as categorias visiveis com rotulos de grupo e opcao marcada", () => {
+  it("abrir lista mostra os tres grupos (Minhas, Clinica, Atendimento) com opcao marcada", () => {
     montar({ configSection: "agenda-feriados", ...TODAS });
     fireEvent.click(seletor());
     const lista = screen.getByRole("listbox", {
       name: "Seções de configuração",
     });
     expect(screen.getByRole("button", { expanded: true })).toBeInTheDocument();
-    for (const g of [
-      "Clínica",
-      "Anamnese",
-      "Meu Perfil",
-      "Organização",
-      "Agenda",
-      "Pacientes",
-    ]) {
-      expect(within(lista).getAllByText(g).length).toBeGreaterThan(0);
-    }
+    const titulos = [...lista.querySelectorAll("p")].map((p) => p.textContent);
+    expect(titulos).toEqual(["Minhas", "Clínica", "Atendimento"]);
     const opcoes = within(lista).getAllByRole("option");
     expect(opcoes.map((o) => o.textContent)).toEqual([
-      "Procedimentos",
-      "Termos de Consentimento",
-      "Métodos de Assinatura",
-      "Fichas",
-      "Acesso Público",
       "Meus Dados",
       "Dados da Clínica",
       "Horário de atendimento",
       "Feriados",
       "Templates de mensagem",
       "Pacientes Inativados",
+      "Procedimentos",
+      "Fichas",
+      "Acesso Público",
+      "Termos de Consentimento",
+      "Métodos de Assinatura",
     ]);
     const marcadas = opcoes.filter(
       (o) => o.getAttribute("aria-selected") === "true",
@@ -252,6 +263,10 @@ describe("ConfiguracoesView rede: dropdown mobile", () => {
     const b = seletor();
     expect(within(b).getByText("Selecionar seção")).toBeInTheDocument();
     fireEvent.click(b);
+    const lista = screen.getByRole("listbox");
+    expect([...lista.querySelectorAll("p")].map((p) => p.textContent)).toEqual([
+      "Minhas",
+    ]);
     const opcoes = screen.getAllByRole("option");
     expect(opcoes.map((o) => o.textContent)).toEqual(["Meus Dados"]);
     expect(opcoes[0].getAttribute("aria-selected")).toBe("false");

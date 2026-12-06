@@ -255,18 +255,18 @@ describe("Gestão de equipe (servidor falso)", { timeout: 60000 }, () => {
     expect(linhas).toHaveLength(registrosAuditoria.length);
 
     await clicar(linhas[0]);
-    await screen.findByRole("dialog", { name: "Detalhes do registro" });
-    await clicar(screen.getByRole("button", { name: "Fechar detalhes" }));
+    await screen.findByRole("complementary", { name: "Detalhe da ação" });
+    await clicar(screen.getByRole("button", { name: "Fechar detalhe" }));
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "Detalhes do registro" }),
+        screen.queryByRole("complementary", { name: "Detalhe da ação" }),
       ).toBeNull(),
     );
 
-    const exportar = screen.getByRole("button", { name: "Exportar / PDF" });
+    const exportar = screen.getByRole("button", { name: "Exportar" });
     await waitFor(() => expect(exportar).toBeEnabled());
     await clicar(exportar);
-    await screen.findByRole("dialog", { name: "Relatório de auditoria" });
+    await screen.findByRole("dialog", { name: "Exportar o que o filtro trouxe" });
     expect(servidor.leituras.length).toBeGreaterThan(0);
   });
 });

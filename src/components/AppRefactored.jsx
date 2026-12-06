@@ -5766,7 +5766,9 @@ function AppRefactoredInner({ onCanalAvisos }) {
               />
               {/* Sempre visível: ausência de dado ≠ ausência de risco — o painel decide
                   o estado (crítico / vigente sem críticos / nenhuma anamnese preenchida). */}
+              {/* key: trocar de módulo zera o detalhe aberto ("Ver tudo" não fica preso). */}
               <AlertasClinicosPanel
+                key={consultaModule}
                 variant="hub"
                 resumo={alertasClinicosConsulta.resumo}
                 isLoading={alertasClinicosConsulta.isLoading}
