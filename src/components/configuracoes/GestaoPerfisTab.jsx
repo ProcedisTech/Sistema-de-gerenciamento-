@@ -18,6 +18,7 @@ import { useEditorPerfil } from "./perfis/useEditorPerfil";
 import { MatrizModulosPerfil } from "./perfis/MatrizModulosPerfil";
 import { ModalSalvarPerfil } from "./perfis/ModalSalvarPerfil";
 import { ResumoPerfilLateral } from "./perfis/ResumoPerfilLateral";
+import { BarraSalvarFixa } from "./BarraSalvarFixa.jsx";
 
 const LIMITE_NOMES = 4;
 const resumirNomes = (nomes) => {
@@ -383,10 +384,7 @@ function BarraSalvar({ editor, podeEditar, voltar }) {
   const gravando = editor.salvando;
   const { forte, resto, membros } = editor.textoBarra;
   return (
-    <div
-      data-testid="perfil-barra-salvar"
-      className="fixed bottom-0 left-0 right-0 z-40 flex items-center gap-2.5 border-t border-slate-200 bg-white px-6 py-3 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] min-[1024px]:left-[220px] min-[1024px]:px-8 max-[767px]:bottom-16 max-[767px]:flex-wrap max-[767px]:gap-2 max-[767px]:px-4 max-[767px]:py-2.5"
-    >
+    <BarraSalvarFixa testId="perfil-barra-salvar">
       <span
         data-testid="perfil-barra-texto"
         className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-[14px] max-[767px]:basis-full max-[767px]:overflow-visible max-[767px]:whitespace-normal"
@@ -448,7 +446,7 @@ function BarraSalvar({ editor, podeEditar, voltar }) {
           {gravando ? "Salvando..." : "Salvar perfil"}
         </button>
       ) : null}
-    </div>
+    </BarraSalvarFixa>
   );
 }
 

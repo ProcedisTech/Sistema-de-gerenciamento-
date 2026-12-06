@@ -278,7 +278,7 @@ describe("AnamneseConfigPublicaPanel", () => {
     it("sem permissao o envio do formulario nao chama a API", async () => {
       papel();
       await montar();
-      fireEvent.submit(salvarBtn().form);
+      fireEvent.submit(document.querySelector("form"));
       expect(acessoPublicoApi.atualizar).not.toHaveBeenCalled();
     });
 

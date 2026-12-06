@@ -201,11 +201,9 @@ export function TemplatesMensagemPanel() {
         onChange={setTextoLembrete}
       />
       <BarraSalvarConfig
-        titulo="Modelos de mensagem"
         sujo={mudados.length > 0}
         salvando={salvando}
         podeSalvar={!algumVazio}
-        alteracoes={mudados.length}
         tituloBloqueio={algumVazio ? 'O texto do modelo não pode ficar vazio' : undefined}
         onSalvar={handleSalvar}
         onCancelar={handleCancelar}

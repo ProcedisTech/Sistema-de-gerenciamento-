@@ -103,10 +103,10 @@ describe("lote 9T-08", () => {
       cleanup();
     }
     expect(saida).toEqual({
-      "dom true": "f4bffe640c435926", // 06/12: barra fixa de salvar
+      "dom true": "295dda80c7335195", // 06/12: barra fixa de salvar
       "limpo true": "1 0 0 e3b0c44298fc1c14",
       "duas vezes": "2 0 0 e3b0c44298fc1c14",
-      "dom false": "af33f6037b9d5501",
+      "dom false": "1c2f3c3ac84b9e1f",
       "limpo false": "0 0 1 368a744cb0adecb9",
     });
   });

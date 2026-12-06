@@ -180,7 +180,8 @@ describe("HorarioClinicaPanel: rede de caracterizacao", () => {
       target: { value: "18:30" },
     });
     await waitFor(() => expect(salvar()).toBeEnabled());
-    expect(screen.getByText("Alterações não salvas")).toBeTruthy();
+    // barra fixa (06/12): só Cancelar e Salvar, sem texto de estado
+    expect(screen.queryByText("Alterações não salvas")).toBeNull();
     expect(salvar().className).toContain("bg-app-accent");
     fireEvent.click(salvar());
     await waitFor(() => expect(api.atualizar).toHaveBeenCalledTimes(1));

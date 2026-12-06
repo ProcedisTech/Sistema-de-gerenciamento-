@@ -263,7 +263,6 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
 
       {!loading && (
         <BarraSalvarConfig
-          titulo="Horário da clínica"
           sujo={isDirty}
           salvando={saving}
           podeSalvar={podeGravar}

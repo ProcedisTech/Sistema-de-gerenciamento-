@@ -133,7 +133,7 @@ describe('painel de horários da clínica', () => {
     await waitFor(() => expect(dubles.toast.error).toHaveBeenCalledWith('servidor ocupado'));
     await waitFor(() => expect(botaoSalvar()).toBeEnabled());
     expect(chave('Terça-feira ativo')).toBeInTheDocument();
-    expect(screen.getByText(PENDENTE)).toBeInTheDocument();
+    expect(screen.queryByText(PENDENTE)).toBeNull(); // barra fixa (06/12): sem texto de estado
     expect(dubles.toast.success).not.toHaveBeenCalled();
     expect(sujo).toHaveBeenLastCalledWith(true);
 

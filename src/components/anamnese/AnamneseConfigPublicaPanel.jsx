@@ -465,12 +465,11 @@ export function AnamneseConfigPublicaPanel() {
       </div>
 
       <BarraSalvarConfig
-          titulo="Acesso público"
           sujo={sujo}
           salvando={salvando}
           podeSalvar={!carregando && podeEditar}
           rotuloSalvar="Salvar alterações"
-          tipoSalvar="submit"
+          onSalvar={() => salvar({ preventDefault() {} })}
           onCancelar={podeEditar ? descartar : undefined}
         />
     </form>

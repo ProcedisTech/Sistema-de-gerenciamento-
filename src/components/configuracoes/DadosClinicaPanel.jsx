@@ -928,12 +928,11 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
           </div>
           {isAdmin ? (
             <BarraSalvarConfig
-              titulo="Dados da clínica"
               sujo={sujo}
               salvando={saving}
               rotuloSalvar="Salvar alterações"
               rotuloSalvando="Salvando…"
-              tipoSalvar="submit"
+              onSalvar={() => handleSubmit({ preventDefault() {} })}
               onCancelar={handleCancel}
             />
           ) : null}

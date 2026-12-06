@@ -516,7 +516,6 @@ export function TermosManager() {
           onChange={setProcedimentosVinculados}
         />
         <BarraSalvarConfig
-          titulo={editingId != null ? "Editar termo" : "Novo termo"}
           salvando={saving}
           semComparacao
           onSalvar={handleSave}

@@ -208,7 +208,6 @@ export function MetodosAssinaturaPanel() {
           )}
           {canSeeConfigClinica && (
             <BarraSalvarConfig
-              titulo="Métodos de assinatura"
               sujo={sujo}
               salvando={salvando}
               podeSalvar={algumLigado}
