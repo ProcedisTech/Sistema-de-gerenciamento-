@@ -28036,14 +28036,14 @@
   },
   "lat|vazia": {
     "html": {
-      "n": 3938,
-      "h": "1daa90856f51"
+      "n": 4718,
+      "h": "6f13a238e246"
     }
   },
   "lat|notas": {
     "html": {
-      "n": 7392,
-      "h": "19f051043b85"
+      "n": 8172,
+      "h": "436ffc560046"
     }
   },
   "lat|nota rapida": {
@@ -28061,8 +28061,8 @@
     ],
     "campo": "",
     "html": {
-      "n": 3938,
-      "h": "62207c3b1f17"
+      "n": 4718,
+      "h": "219df4d74415"
     }
   },
   "lat|nota espacos": {
@@ -28079,44 +28079,44 @@
   },
   "lat|sem nota": {
     "html": {
-      "n": 2821,
-      "h": "b6ab4abd9f35"
+      "n": 3601,
+      "h": "dbe0357a2a1b"
     }
   },
   "lat|manuais": {
     "html": {
-      "n": 7386,
-      "h": "70a02a874e75"
+      "n": 8166,
+      "h": "3558e80c12df"
     }
   },
   "lat|manuais carregando": {
     "html": {
-      "n": 4295,
-      "h": "5dea3fdb9f16"
+      "n": 5075,
+      "h": "ccfc76dcf67f"
     }
   },
   "lat|manuais 404": {
     "toasts": 0,
     "html": {
-      "n": 3938,
-      "h": "1daa90856f51"
+      "n": 4718,
+      "h": "6f13a238e246"
     }
   },
   "lat|manuais 500": {
     "toasts": [["quebrou"]],
     "html": {
-      "n": 3938,
-      "h": "1daa90856f51"
+      "n": 4718,
+      "h": "6f13a238e246"
     }
   },
   "lat|clinicos": {
     "lat": {
-      "n": 7392,
-      "h": "110745f09eff"
+      "n": 7544,
+      "h": "9d61ef496163"
     },
     "modal": {
-      "n": 3187,
-      "h": "8a5a48f9dfe6"
+      "n": 3226,
+      "h": "7a0b50c6a568"
     },
     "mesclagem": 2
   },
@@ -28124,24 +28124,24 @@
     {
       "como": "x",
       "antes": {
-        "n": 3187,
-        "h": "8a5a48f9dfe6"
+        "n": 3226,
+        "h": "7a0b50c6a568"
       },
       "aberto": false
     },
     {
       "como": "fundo",
       "antes": {
-        "n": 3187,
-        "h": "8a5a48f9dfe6"
+        "n": 3226,
+        "h": "7a0b50c6a568"
       },
       "aberto": true
     },
     {
       "como": "botao",
       "antes": {
-        "n": 3187,
-        "h": "8a5a48f9dfe6"
+        "n": 3226,
+        "h": "7a0b50c6a568"
       },
       "aberto": false
     }
@@ -28158,8 +28158,8 @@
   },
   "lat|aniversario hoje": {
     "html": {
-      "n": 4382,
-      "h": "49e8c7b3df7d"
+      "n": 5162,
+      "h": "ca6385ad15cf"
     }
   },
   "pront|vazio": {
@@ -28220,10 +28220,7 @@
       "n": 41852,
       "h": "e3e3cb7f1691"
     },
-    "botoes": [
-      "Carregar mais procedimentos (+15) · Exibindo 15 de 40",
-      "Ver todos"
-    ],
+    "botoes": ["Carregar mais procedimentos (+15) · Exibindo 15 de 40"],
     "apos1": {
       "n": 81532,
       "h": "99b5567f1052"
@@ -28258,8 +28255,8 @@
   },
   "lat|manuais sem id": {
     "html": {
-      "n": 3977,
-      "h": "1f3ff87c010d"
+      "n": 4757,
+      "h": "bbad1eac8292"
     }
   },
   "lat|aniversarios": {
@@ -30916,24 +30913,24 @@
   },
   "lat|clinicos carregando": {
     "html": {
-      "n": 5708,
-      "h": "fd1f6b51f88d"
+      "n": 5860,
+      "h": "e1c9793d9e23"
     }
   },
   "lat|so alergia": {
     "html": {
-      "n": 3938,
-      "h": "1daa90856f51"
+      "n": 4718,
+      "h": "6f13a238e246"
     }
   },
   "lat|perfil e anamnese": {
     "perfil": {
-      "n": 4856,
-      "h": "81cd7da97c77"
+      "n": 4985,
+      "h": "e70f782d23a7"
     },
     "anamnese": {
-      "n": 4774,
-      "h": "e9c2b30ba382"
+      "n": 4910,
+      "h": "8796358cbd57"
     }
   },
   "lat|mescla alertas": [
@@ -31021,14 +31018,14 @@
   ],
   "lat|manuais sem edicao": {
     "html": {
-      "n": 5622,
-      "h": "5284d9b5d4be"
+      "n": 6402,
+      "h": "7632c9ae29ad"
     }
   },
   "lat|papel minimo": {
     "html": {
-      "n": 4165,
-      "h": "ee875ad5ed79"
+      "n": 4945,
+      "h": "0df9e6020eda"
     },
     "caminho": "/pacientes/p1"
   }
