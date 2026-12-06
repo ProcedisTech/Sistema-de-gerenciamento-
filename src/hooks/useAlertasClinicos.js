@@ -128,7 +128,8 @@ export function clearResumoClinicoCache(pacienteId) {
  */
 export function useAlertasClinicos(pacienteId, { refreshKey } = {}) {
   const cached = pacienteId ? resumoClinicoCache.get(String(pacienteId)) : null;
-  const [resumoRaw, setResumoRaw] = useState(cached ?? null);
+  // o estado guarda de quem e o resumo: trocar de paciente nao herda o do anterior
+  const [estado, setEstado] = useState({ chave: String(pacienteId ?? ''), dto: cached ?? null });
   const [isLoading, setIsLoading] = useState(Boolean(pacienteId && !cached));
   useEffect(() => {
     const chave = pacienteId ? String(pacienteId) : '';
@@ -136,7 +137,7 @@ export function useAlertasClinicos(pacienteId, { refreshKey } = {}) {
     const reaproveita = Boolean(guardado) && !refreshKey;
     // cache e fim de carga valem ja nesta passada, sem esperar a rede
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (reaproveita) setResumoRaw(guardado);
+    if (reaproveita) setEstado({ chave, dto: guardado });
     setIsLoading(Boolean(chave) && !reaproveita);
     if (!chave) return undefined;
 
@@ -146,10 +147,10 @@ export function useAlertasClinicos(pacienteId, { refreshKey } = {}) {
       .then((dto) => {
         if (!ativo) return;
         resumoClinicoCache.set(chave, dto);
-        setResumoRaw(dto);
+        setEstado({ chave, dto });
       })
       .catch(() => {
-        if (ativo && !guardado) setResumoRaw(null);
+        if (ativo && !guardado) setEstado({ chave, dto: null });
       })
       .finally(() => {
         if (ativo) setIsLoading(false);
@@ -169,7 +170,7 @@ export function useAlertasClinicos(pacienteId, { refreshKey } = {}) {
       .then((dto) => {
         if (!ativo) return;
         resumoClinicoCache.set(String(pacienteId), dto);
-        setResumoRaw(dto);
+        setEstado({ chave: String(pacienteId), dto });
       })
       .catch(() => {}); // falhou: fica o que ja esta na tela
     return () => {
@@ -177,6 +178,7 @@ export function useAlertasClinicos(pacienteId, { refreshKey } = {}) {
     };
   }, [chaveAviso, pacienteId]);
 
+  const resumoRaw = estado?.chave === (pacienteId ? String(pacienteId) : '') ? estado.dto : null;
   const mapped = useMemo(() => mapResumoToLegacy(resumoRaw), [resumoRaw]);
 
   return { ...mapped, isLoading };
