@@ -46,17 +46,17 @@ describe("casca de configurações", () => {
     const casos = [
       [
         "procedimentos",
-        "clinica-group",
+        "procedimentos",
         { canSeeProcedimentos: true },
         "painel-procedimentos",
       ],
       [
         "metodos-assinatura",
-        "clinica-group",
+        "termos-assinatura",
         { canSeeTermos: true },
         "painel-metodos",
       ],
-      ["clinica", "organizacao", { canSeeClinica: true }, "painel-clinica"],
+      ["clinica", "dados-clinica", { canSeeClinica: true }, "painel-clinica"],
       [
         "horarios-funcionamento",
         "agenda",
@@ -65,7 +65,7 @@ describe("casca de configurações", () => {
       ],
       [
         "pacientes-inativados",
-        "equipe",
+        "pacientes",
         { canSeeEquipe: true },
         "painel-inativados",
       ],
@@ -94,7 +94,7 @@ describe("casca de configurações", () => {
 
   it("seção sem permissão deixa a moldura sem painel", () => {
     abrirDetalhe({
-      categoryKey: "clinica-group",
+      categoryKey: "procedimentos",
       configSection: "procedimentos",
       canSeeProcedimentos: false,
     });
