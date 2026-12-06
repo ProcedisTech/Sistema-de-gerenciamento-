@@ -14,38 +14,27 @@ import {
 } from 'lucide-react';
 
 /**
- * Definição canônica de todas as categorias do Settings Hub.
- * Cada categoria contém seus itens com a flag canSee que precisa ser verdadeira.
+ * Os três grupos do hub, na ordem em que aparecem.
+ * `shortLabel` é o título curto usado no menu lateral e no seletor do celular.
+ */
+export const CONFIG_GROUPS = [
+  { key: 'minhas', label: 'Minhas configurações', shortLabel: 'Minhas', description: 'Valem só para você' },
+  { key: 'clinica', label: 'Configurações da clínica', shortLabel: 'Clínica', description: 'Valem para toda a equipe' },
+  { key: 'atend', label: 'Configurações de atendimento', shortLabel: 'Atendimento', description: 'Usadas durante o atendimento' },
+];
+
+/**
+ * Definição canônica de todas as categorias (cards) do Settings Hub.
+ * Cada categoria pertence a um grupo (`group`) e contém seus itens com a flag canSee necessária.
  *
  * `requireFlag` — chave da prop canSee* que o item precisa para aparecer.
- * Categoria some do hub se nenhum item for visível ao usuário.
+ * Categoria some do hub se nenhum item for visível ao usuário; grupo some se nenhuma categoria for.
+ * A URL usa o id do ITEM (seção), nunca a key do card.
  */
 export const CATEGORY_DEFS = [
   {
-    key: 'clinica-group',
-    label: 'Clínica',
-    description: 'Procedimentos, termos e assinaturas',
-    icon: Stethoscope,
-    color: '#00A88E',
-    items: [
-      { id: 'procedimentos', label: 'Procedimentos', subtitle: 'Catálogo de serviços', icon: Stethoscope, requireFlag: 'canSeeProcedimentos' },
-      { id: 'termos', label: 'Termos de Consentimento', subtitle: 'Documentos legais', icon: FileText, requireFlag: 'canSeeTermos' },
-      { id: 'metodos-assinatura', label: 'Métodos de Assinatura', subtitle: 'QR Code, Tablet, Link', icon: PenLine, requireFlag: 'canSeeTermos' },
-    ],
-  },
-  {
-    key: 'anamnese',
-    label: 'Anamnese',
-    description: 'Fichas e acesso público',
-    icon: ClipboardList,
-    color: '#7C3AED',
-    items: [
-      { id: 'fichas', label: 'Fichas', subtitle: 'Editor de anamnese', icon: ClipboardList, requireFlag: 'canSeeAnamnese' },
-      { id: 'anamnese-publica', label: 'Acesso Público', subtitle: 'Configurações de acesso', icon: Globe, requireFlag: 'canSeeAnamnese' },
-    ],
-  },
-  {
     key: 'meu-perfil',
+    group: 'minhas',
     label: 'Meu Perfil',
     description: 'Seus dados e assinatura profissional',
     icon: User,
@@ -55,8 +44,9 @@ export const CATEGORY_DEFS = [
     ],
   },
   {
-    key: 'organizacao',
-    label: 'Organização',
+    key: 'dados-clinica',
+    group: 'clinica',
+    label: 'Dados da Clínica',
     description: 'Logo, endereço e CNPJ da clínica',
     icon: Building2,
     color: '#14B8A6',
@@ -66,6 +56,7 @@ export const CATEGORY_DEFS = [
   },
   {
     key: 'agenda',
+    group: 'clinica',
     label: 'Agenda',
     description: 'Horários, feriados e mensagens',
     icon: CalendarDays,
@@ -77,7 +68,8 @@ export const CATEGORY_DEFS = [
     ],
   },
   {
-    key: 'equipe',
+    key: 'pacientes',
+    group: 'clinica',
     label: 'Pacientes',
     description: 'Pacientes inativados',
     icon: Users,
@@ -86,7 +78,46 @@ export const CATEGORY_DEFS = [
       { id: 'pacientes-inativados', label: 'Pacientes Inativados', icon: UserX, requireFlag: 'canSeeEquipe' },
     ],
   },
+  {
+    key: 'procedimentos',
+    group: 'atend',
+    label: 'Procedimentos',
+    description: 'Catálogo de serviços',
+    icon: Stethoscope,
+    color: '#00A88E',
+    items: [
+      { id: 'procedimentos', label: 'Procedimentos', subtitle: 'Catálogo de serviços', icon: Stethoscope, requireFlag: 'canSeeProcedimentos' },
+    ],
+  },
+  {
+    key: 'anamnese',
+    group: 'atend',
+    label: 'Anamnese',
+    description: 'Fichas e acesso público',
+    icon: ClipboardList,
+    color: '#7C3AED',
+    items: [
+      { id: 'fichas', label: 'Fichas', subtitle: 'Editor de anamnese', icon: ClipboardList, requireFlag: 'canSeeAnamnese' },
+      { id: 'anamnese-publica', label: 'Acesso Público', subtitle: 'Configurações de acesso', icon: Globe, requireFlag: 'canSeeAnamnese' },
+    ],
+  },
+  {
+    key: 'termos-assinatura',
+    group: 'atend',
+    label: 'Termos e assinatura',
+    description: 'Termos de consentimento e métodos de assinatura',
+    icon: FileText,
+    color: '#6366F1',
+    items: [
+      { id: 'termos', label: 'Termos de Consentimento', subtitle: 'Documentos legais', icon: FileText, requireFlag: 'canSeeTermos' },
+      { id: 'metodos-assinatura', label: 'Métodos de Assinatura', subtitle: 'QR Code, Tablet, Link', icon: PenLine, requireFlag: 'canSeeTermos' },
+    ],
+  },
 ];
+
+/** Categoria (card) que contém a seção `secao`, ou undefined. */
+export const categoriaDaSecao = (secao) =>
+  CATEGORY_DEFS.find((cat) => cat.items.some((item) => item.id === secao));
 
 /**
  * Filtra os itens de uma categoria pelo conjunto de flags de permissão.
@@ -107,6 +138,21 @@ export function getVisibleCategories(flags) {
     const visibleItems = filterCategoryItems(cat, flags);
     if (visibleItems.length > 0) {
       acc.push({ ...cat, visibleItems });
+    }
+    return acc;
+  }, []);
+}
+
+/**
+ * Retorna os grupos com ao menos uma categoria visível, na ordem de CONFIG_GROUPS.
+ * Cada grupo tem `categories` (com `visibleItems`) e `items` (todos os itens visíveis do grupo, em ordem).
+ */
+export function getVisibleGroups(flags) {
+  const categorias = getVisibleCategories(flags);
+  return CONFIG_GROUPS.reduce((acc, grupo) => {
+    const categories = categorias.filter((cat) => cat.group === grupo.key);
+    if (categories.length > 0) {
+      acc.push({ ...grupo, categories, items: categories.flatMap((cat) => cat.visibleItems) });
     }
     return acc;
   }, []);

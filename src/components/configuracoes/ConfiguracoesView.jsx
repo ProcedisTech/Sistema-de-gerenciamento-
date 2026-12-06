@@ -4,12 +4,10 @@ import { ConfigDetailView } from "./ConfigDetailView";
 import { ConfigHub } from "./ConfigHub";
 import {
   CATEGORY_DEFS,
+  categoriaDaSecao,
   filterCategoryItems,
-  getVisibleCategories,
+  getVisibleGroups,
 } from "./configHubDefs";
-
-const categoriaDaSecao = (secao) =>
-  CATEGORY_DEFS.find((cat) => cat.items.some((item) => item.id === secao));
 
 /**
  * Flags de acesso por seção (vindas de usePapel via AppRefactored):
@@ -65,10 +63,11 @@ export function ConfiguracoesView({
 
   const mobileGroups = useMemo(
     () =>
-      getVisibleCategories(flags).map(({ key, label, visibleItems }) => ({
+      // Mesmo agrupamento do menu lateral: Minhas / Clínica / Atendimento.
+      getVisibleGroups(flags).map(({ key, shortLabel, items }) => ({
         key,
-        label,
-        items: visibleItems,
+        label: shortLabel,
+        items,
       })),
     // flags é recriado a cada render; as sete flags resumem o que importa.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -97,9 +96,12 @@ export function ConfiguracoesView({
     else irParaSecao(id);
   };
 
+  // Subtítulo acompanha o card da seção aberta (o menu permite pular entre cards).
   const subtitulo = displayCategory
-    ? (CATEGORY_DEFS.find((c) => c.key === displayCategory)?.description ??
-      "Configurações")
+    ? ((
+        categoriaDaSecao(configSection) ??
+        CATEGORY_DEFS.find((c) => c.key === displayCategory)
+      )?.description ?? "Configurações")
     : "Selecione uma área para configurar";
 
   const classeDoConteudo = [
@@ -119,7 +121,11 @@ export function ConfiguracoesView({
         />
       )}
 
-      <div key={displayCategory ?? "hub"} className={classeDoConteudo}>
+      {/* key estável: só remonta na ida/volta do hub; pular de card pelo menu não pisca nem perde a rolagem */}
+      <div
+        key={displayCategory === null ? "hub" : "detalhe"}
+        className={classeDoConteudo}
+      >
         {displayCategory === null ? (
           <ConfigHub {...flags} onSelectCategory={handleSelectCategory} />
         ) : (

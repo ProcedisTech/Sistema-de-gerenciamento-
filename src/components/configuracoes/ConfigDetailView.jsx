@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ConfigSidebarFlat } from './ConfigSidebarFlat';
 import { ConfigBreadcrumb } from './ConfigBreadcrumb';
-import { CATEGORY_DEFS, filterCategoryItems } from './configHubDefs';
+import { CATEGORY_DEFS, categoriaDaSecao, filterCategoryItems, getVisibleGroups } from './configHubDefs';
 
 // Painéis de conteúdo
 import { AnamneseConfigPublicaPanel, AnamneseFichasHome } from '../anamnese';
@@ -18,11 +18,11 @@ import { authHeadersForFetch } from '../../services/api';
 
 /**
  * Visão de detalhe do Settings Hub.
- * Mostra sidebar flat (itens filtrados) + painel do item ativo + breadcrumb.
+ * Mostra sidebar flat (todos os itens visíveis, por grupo) + painel do item ativo + breadcrumb.
  * A troca de painel é animada com fade; a sidebar permanece imóvel.
  *
  * @param {object} props
- * @param {string}  props.categoryKey
+ * @param {string}  props.categoryKey — card de entrada; só serve de fallback quando a seção não é visível
  * @param {string}  props.configSection
  * @param {(s: string | null) => void} props.irParaSecao
  * @param {() => void} props.onBackToHub
@@ -75,13 +75,17 @@ export function ConfigDetailView({
     onEquipeInvalidate,
   };
 
-  const categoryDef = CATEGORY_DEFS.find((c) => c.key === categoryKey);
-  const visibleItems = categoryDef ? filterCategoryItems(categoryDef, flags) : [];
+  const visibleGroups = getVisibleGroups(flags);
+  const todosVisiveis = visibleGroups.flatMap((grupo) => grupo.items);
 
-  const effectiveSection =
-    visibleItems.find((i) => i.id === configSection)
-      ? configSection
-      : visibleItems[0]?.id ?? configSection;
+  // Seção efetiva: vale qualquer seção visível, de qualquer card (o menu lista todas).
+  // Só cai no 1º item do card de entrada (ou no 1º visível) quando a seção pedida não é visível.
+  const cardDeEntrada = CATEGORY_DEFS.find((c) => c.key === categoryKey);
+  const primeiroDoCard = cardDeEntrada ? filterCategoryItems(cardDeEntrada, flags)[0]?.id : undefined;
+  const effectiveSection = todosVisiveis.some((i) => i.id === configSection)
+    ? configSection
+    : primeiroDoCard ?? todosVisiveis[0]?.id ?? configSection;
+  const categoryDef = categoriaDaSecao(effectiveSection) ?? cardDeEntrada;
 
   // O aviso de alteração não salva é o do App (useBlocker); aqui só repassamos o "sujo".
   const [fichaDetailLabel, setFichaDetailLabel] = useState(null);
@@ -119,7 +123,7 @@ export function ConfigDetailView({
       <div className="flex min-h-[min(70dvh,720px)] min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#e2e8f0] bg-white md:flex-row">
         {!ehPerfil && (
           <ConfigSidebarFlat
-            items={visibleItems}
+            groups={visibleGroups}
             activeSection={effectiveSection}
             onSelect={handleSetConfigSection}
           />
