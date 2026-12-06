@@ -130,7 +130,7 @@ describe("AnamnesePage recusa e envio", () => {
     );
     await screen.findByText("Declaração do Paciente");
     expect(screen.getByText(TEXTO_TERMO)).toBeInTheDocument();
-    await userEvent.click(screen.getByText("Aceito o termo"));
+    await userEvent.click(screen.getByRole("checkbox"));
     desenharTraco();
     await userEvent.click(
       screen.getByRole("button", { name: "Confirmar e Enviar Anamnese" }),
