@@ -1,11 +1,12 @@
 // Regras da tela de entrar e do cadastre-se (protótipo aprovado em 03/12/2026).
 
-export const SENHA_MINIMA = 8;
+export const SENHA_MINIMA = 6;
 export const TENTATIVAS_PARA_SUGERIR = 3;
 export const TENTATIVAS_PARA_ESPERAR = 5;
 export const ESPERA_MS = 30000;
 
 const SENHAS_COMUNS = [
+  '123456', '654321', '111111', '000000', '123123', 'abc123', 'senha1', 'qwerty', 'senha12',
   '12345678', '123456789', '1234567890', 'senha123', 'senha1234', 'procedi123', 'abc12345',
   'qwerty123', '11111111', '00000000', 'password', '12341234', 'mudar123',
 ];
@@ -17,7 +18,7 @@ export function regrasDaSenha(senha, email) {
   const usuario = String(email || '').split('@')[0].toLowerCase();
   return [
     { ok: s.length >= SENHA_MINIMA, texto: `Pelo menos ${SENHA_MINIMA} caracteres` },
-    { ok: s.length > 0 && !SENHAS_COMUNS.includes(s.toLowerCase()), texto: 'Não é uma senha muito usada (como 12345678 ou senha123)' },
+    { ok: s.length > 0 && !SENHAS_COMUNS.includes(s.toLowerCase()), texto: 'Não é uma senha muito usada (como 123456 ou senha123)' },
     { ok: s.length > 0 && !(usuario.length > 2 && s.toLowerCase().includes(usuario)), texto: 'Não repete o seu e-mail' },
   ];
 }

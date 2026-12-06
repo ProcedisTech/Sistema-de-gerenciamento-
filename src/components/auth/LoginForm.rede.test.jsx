@@ -133,11 +133,20 @@ describe("LoginForm rede - modo cadastro", () => {
       "autocomplete",
       "new-password",
     );
-    expect(screen.getByText("Pelo menos 8 caracteres")).toBeInTheDocument();
+    expect(screen.getByText("Pelo menos 6 caracteres")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Voltar para entrar" }));
     expect(
       screen.getByRole("heading", { level: 1, name: "Entrar" }),
     ).toBeInTheDocument();
+  });
+
+  it("senha de 6 caracteres que cumpre as regras é aceita", async () => {
+    fake.signUp.mockResolvedValueOnce({ error: null });
+    const { container } = desenhar({ username: "ana@b.test", password: "Rosa27" });
+    irParaCadastro();
+    preencherNome();
+    fireEvent.submit(formDaTela(container));
+    await waitFor(() => expect(fake.signUp).toHaveBeenCalledTimes(1));
   });
 
   it("validações na ordem e sem chamar o servidor", () => {
@@ -154,7 +163,7 @@ describe("LoginForm rede - modo cadastro", () => {
     expect(screen.getByText(/^Confira o e-mail/)).toBeInTheDocument();
     b.unmount();
 
-    for (const senha of ["curta1", "12345678", "anaclara2026"]) {
+    for (const senha of ["curta", "123456", "anaclara2026"]) {
       const c = desenhar({ username: "anaclara@b.test", password: senha });
       irParaCadastro();
       preencherNome();
