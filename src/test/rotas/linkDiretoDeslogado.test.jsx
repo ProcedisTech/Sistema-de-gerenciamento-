@@ -25,17 +25,17 @@ describe('link direto deslogado', () => {
     const visitados = [r.state.location.pathname];
     r.subscribe((s) => visitados.push(s.location.pathname));
 
-    expect(screen.getByText('Entrar no Sistema')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy();
     expect(r.state.location.pathname).toBe(caminhos.agenda());
     expect(sessionStorage.getItem('procedi_saida_manual')).toBeNull();
 
-    fireEvent.change(screen.getByPlaceholderText('E-mail ou nome cadastrado'), { target: { value: 'usr-1@teste.com' } });
-    fireEvent.change(screen.getByPlaceholderText('Sua senha'), { target: { value: 'segredo' } });
-    fireEvent.click(screen.getByText('Entrar no Sistema'));
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'usr-1@teste.com' } });
+    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'segredo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
     await assentarMuito(8);
 
     await waitFor(() => expect(r.state.location.pathname).toBe(caminhos.agenda()));
-    await waitFor(() => expect(screen.queryByText('Entrar no Sistema')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Entrar' })).toBeNull());
     await waitFor(() => expect(visitados).not.toContain('/entrar'));
     expect(screen.getAllByText('Agenda').length).toBeGreaterThan(0);
   }, TIMEOUT);
@@ -48,16 +48,16 @@ describe('link direto deslogado', () => {
     const visitados = [r.state.location.pathname];
     r.subscribe((s) => visitados.push(s.location.pathname));
 
-    expect(screen.getByText('Entrar no Sistema')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy();
     expect(r.state.location.pathname).toBe(alvo);
 
-    fireEvent.change(screen.getByPlaceholderText('E-mail ou nome cadastrado'), { target: { value: 'usr-1@teste.com' } });
-    fireEvent.change(screen.getByPlaceholderText('Sua senha'), { target: { value: 'segredo' } });
-    fireEvent.click(screen.getByText('Entrar no Sistema'));
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'usr-1@teste.com' } });
+    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'segredo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
     await assentarMuito(8);
 
     await waitFor(() => expect(r.state.location.pathname).toBe(alvo));
-    await waitFor(() => expect(screen.queryByText('Entrar no Sistema')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Entrar' })).toBeNull());
     await waitFor(() => expect(r.state.location.pathname).not.toContain(pacienteDto.cpf));
     await waitFor(() => expect(visitados).not.toContain('/entrar'));
     expect(screen.getAllByText(pacienteDto.nomeCompleto).length).toBeGreaterThan(0);

@@ -3,6 +3,23 @@ import { Building2, Loader2 } from 'lucide-react';
 import { resolveApiUrl } from '../../config/apiEnv';
 import { authHeadersForFetch } from '../../services/api';
 
+// Mesma chave que o OrgContext grava (OrgContext.jsx); o AppRefactored já entra direto nela quando existe.
+const ultimaUsada = () => {
+  try {
+    return localStorage.getItem('procedi_org_id') || '';
+  } catch {
+    return '';
+  }
+};
+
+const ordenarPelaUltima = (lista) => {
+  const alvo = ultimaUsada();
+  return [...lista].sort(
+    (a, b) =>
+      (String(b.id ?? b.organizacaoSaudeId) === alvo) - (String(a.id ?? a.organizacaoSaudeId) === alvo),
+  );
+};
+
 /**
  * Lista organizações do usuário e persiste a escolha em OrgContext via setOrgId.
  */
@@ -28,7 +45,7 @@ export function SelecionarClinica({ setOrgId, onComplete }) {
         });
         const raw = await res.json().catch(() => ({}));
         if (!res.ok) {
-          if (!cancelled) setError(raw.message || raw.detail || `Erro ${res.status}`);
+          if (!cancelled) setError(raw.message || raw.detail || 'Não foi possível carregar as clínicas. Tente de novo.');
           return;
         }
         const list = Array.isArray(raw) ? raw : raw?.content ?? raw?.organizacoes ?? raw?.data ?? [];
@@ -103,15 +120,16 @@ export function SelecionarClinica({ setOrgId, onComplete }) {
             <Building2 className="h-8 w-8" strokeWidth={2} aria-hidden />
           </div>
         </div>
-        <h1 className="mb-1 text-center text-[22px] font-bold text-[#0f172a]">Selecione a clínica</h1>
-        <p className="mb-6 text-center text-[13px] font-medium text-[#64748b]">
-          Escolha o contexto de trabalho (organização).
+        <h1 className="mb-1 text-center text-[22px] font-bold text-[#0f172a]">Em qual clínica você vai trabalhar agora?</h1>
+        <p className="mb-6 text-center text-[14px] font-medium text-[#475569]">
+          Você pode trocar depois, pelo nome da clínica no topo da tela.
         </p>
         <ul className="space-y-2">
-          {orgs.map((org) => {
+          {ordenarPelaUltima(orgs).map((org) => {
             const id = String(org.id ?? org.organizacaoSaudeId ?? '');
             const nome = org.nome ?? org.nomeFantasia ?? org.razaoSocial ?? 'Clínica';
-            const cnpj = org.cnpj ?? org.cnpjFormatado ?? '—';
+            const local = [org.enderecoCidade, org.enderecoEstado].filter(Boolean).join(' · ');
+            const ultima = id && id === ultimaUsada();
             return (
               <li key={id}>
                 <button
@@ -121,8 +139,13 @@ export function SelecionarClinica({ setOrgId, onComplete }) {
                   className="flex w-full items-start gap-3 rounded-xl border-2 border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 text-left transition-colors hover:border-[#00a88e]/50 hover:bg-[#f0fdf9]"
                 >
                   <div className="min-w-0 flex-1">
+                    {ultima ? (
+                      <span className="mb-1 inline-block rounded-full bg-[#e6f7f5] px-2 py-0.5 text-[11px] font-bold text-[#0f766e]">
+                        Última usada
+                      </span>
+                    ) : null}
                     <p className="text-[15px] font-bold text-[#0f172a]">{nome}</p>
-                    <p className="mt-0.5 text-[12px] font-medium text-[#64748b]">CNPJ: {cnpj}</p>
+                    {local ? <p className="mt-0.5 text-[13px] font-medium text-[#475569]">{local}</p> : null}
                   </div>
                   {selecting === id ? <Loader2 className="h-5 w-5 shrink-0 animate-spin text-[#00a88e]" /> : null}
                 </button>

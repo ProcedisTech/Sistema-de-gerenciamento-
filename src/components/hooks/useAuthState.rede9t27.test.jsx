@@ -47,6 +47,8 @@ describe("useAuthState (rede 9T-27)", () => {
       "authUser",
       "loginSubmitting",
       "loginError",
+      "loginTentativas",
+      "loginBloqueadoAte",
       "username",
       "setUsername",
       "password",
@@ -74,7 +76,11 @@ describe("useAuthState (rede 9T-27)", () => {
     let soltar;
     auth.signInWithPassword.mockReturnValue(new Promise((r) => (soltar = r)));
     const { result } = await montar();
-    act(() => result.current.setLoginError("velho"));
+    act(() => {
+      result.current.setUsername("ana@clinica.test");
+      result.current.setPassword("senha-falsa");
+      result.current.setLoginError("velho");
+    });
     const evento = { preventDefault: vi.fn() };
     let envio;
     act(() => {
@@ -88,7 +94,9 @@ describe("useAuthState (rede 9T-27)", () => {
       expect(await envio).toBe(false);
     });
     expect(result.current.loginSubmitting).toBe(false);
-    expect(result.current.loginError).toBe("ruim");
+    expect(result.current.loginError).toBe(
+      "E-mail ou senha incorretos. Confira e tente de novo.",
+    );
   });
 
   it("saída global com getSession e signOut falhando ainda limpa tudo; a segunda não repete", async () => {

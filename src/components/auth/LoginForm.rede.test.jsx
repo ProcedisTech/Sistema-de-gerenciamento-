@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const fake = vi.hoisted(() => ({ signUp: vi.fn(), resolver: null }));
+const fake = vi.hoisted(() => ({ signUp: vi.fn() }));
 
 vi.mock("../../lib/supabaseClient.js", () => ({
   supabase: { auth: { signUp: fake.signUp } },
@@ -10,7 +10,7 @@ vi.mock("../../lib/supabaseClient.js", () => ({
 
 import { LoginForm } from "./LoginForm";
 
-const SENHA_FALSA = "senha-falsa-1";
+const SENHA_BOA = "Rosa-azul-27";
 
 function props(extra = {}) {
   return {
@@ -38,98 +38,78 @@ function desenhar(extra) {
 }
 
 const irParaCadastro = () =>
-  fireEvent.click(
-    screen.getByRole("button", { name: "Não tem conta? Cadastre-se" }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Cadastre-se" }));
 const formDaTela = (container) => container.querySelector("form");
-
-describe("LoginForm rede - modo entrar", () => {
-  it("textos fixos, campos e atributos", () => {
-    desenhar();
-    expect(
-      screen.getByText("Sistema de Gerenciamento Premium"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Servidor da API conectado — você pode entrar\./),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Acesse com seu e-mail e senha"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("E-mail ou nome completo")).toBeInTheDocument();
-    expect(screen.getByText("Senha")).toBeInTheDocument();
-    const usuario = screen.getByPlaceholderText("E-mail ou nome cadastrado");
-    expect(usuario).toHaveAttribute("type", "text");
-    expect(usuario).toHaveAttribute("autocomplete", "username");
-    expect(usuario).toBeRequired();
-    const senha = screen.getByPlaceholderText("Sua senha");
-    expect(senha).toHaveAttribute("type", "password");
-    expect(senha).toHaveAttribute("autocomplete", "current-password");
-    expect(senha).toBeRequired();
+const preencherNome = (nome = "Ana Souza") =>
+  fireEvent.change(screen.getByLabelText("Nome completo"), {
+    target: { value: nome },
   });
 
-  it("digitar chama os setters com o texto e o submit chama handleLogin com o evento", () => {
-    const { p, container } = desenhar({
-      username: "ana",
-      password: SENHA_FALSA,
-    });
-    fireEvent.change(screen.getByPlaceholderText("E-mail ou nome cadastrado"), {
-      target: { value: "bia" },
-    });
-    fireEvent.change(screen.getByPlaceholderText("Sua senha"), {
-      target: { value: "outra-falsa" },
-    });
-    expect(p.setUsername).toHaveBeenCalledWith("bia");
-    expect(p.setPassword).toHaveBeenCalledWith("outra-falsa");
+describe("LoginForm rede - modo entrar", () => {
+  it("só e-mail, sem recado técnico, rótulos ligados aos campos", () => {
+    desenhar();
     expect(
-      screen.getByPlaceholderText("E-mail ou nome cadastrado"),
-    ).toHaveValue("ana");
+      screen.getByRole("heading", { level: 1, name: "Entrar" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Servidor da API/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/nome completo/i)).not.toBeInTheDocument();
+    const email = screen.getByLabelText("E-mail");
+    expect(email).toHaveAttribute("type", "email");
+    expect(email).toHaveAttribute("autocomplete", "username");
+    expect(email).toHaveClass("text-[16px]");
+    const senha = screen.getByLabelText("Senha");
+    expect(senha).toHaveAttribute("type", "password");
+    expect(senha).toHaveAttribute("autocomplete", "current-password");
+  });
+
+  it("digitar chama os setters e o submit chama handleLogin com o evento", () => {
+    const { p, container } = desenhar({ username: "ana@b.test" });
+    fireEvent.change(screen.getByLabelText("E-mail"), {
+      target: { value: "bia@b.test" },
+    });
+    fireEvent.change(screen.getByLabelText("Senha"), {
+      target: { value: "outra" },
+    });
+    expect(p.setUsername).toHaveBeenCalledWith("bia@b.test");
+    expect(p.setPassword).toHaveBeenCalledWith("outra");
     fireEvent.submit(formDaTela(container));
     expect(p.handleLogin).toHaveBeenCalledTimes(1);
     expect(p.handleLogin.mock.calls[0][0].type).toBe("submit");
   });
 
-  it("o olho alterna a senha pedindo o inverso ao pai e mostra o texto quando showPassword", () => {
+  it("o olho tem nome acessível e pede o inverso ao pai", () => {
     const { p } = desenhar();
-    const botaoOlho = screen
-      .getByPlaceholderText("Sua senha")
-      .parentElement.querySelector("button[type=button]");
-    fireEvent.click(botaoOlho);
-    expect(p.setShowPassword).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar senha" }));
     const arg = p.setShowPassword.mock.calls[0][0];
-    expect(typeof arg).toBe("function");
     expect(arg(false)).toBe(true);
     expect(arg(true)).toBe(false);
   });
 
-  it("showPassword mostra o campo como texto", () => {
+  it("showPassword mostra o campo como texto e o olho vira Ocultar", () => {
     desenhar({ showPassword: true });
-    expect(screen.getByPlaceholderText("Sua senha")).toHaveAttribute(
-      "type",
-      "text",
-    );
+    expect(screen.getByLabelText("Senha")).toHaveAttribute("type", "text");
+    expect(
+      screen.getByRole("button", { name: "Ocultar senha" }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("enviando desabilita campos, olho e troca de modo", () => {
+  it("enviando desabilita campos, olho e Cadastre-se", () => {
     desenhar({ loginSubmitting: true });
-    expect(
-      screen.getByPlaceholderText("E-mail ou nome cadastrado"),
-    ).toBeDisabled();
-    expect(screen.getByPlaceholderText("Sua senha")).toBeDisabled();
-    expect(
-      screen
-        .getByPlaceholderText("Sua senha")
-        .parentElement.querySelector("button[type=button]"),
-    ).toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: "Não tem conta? Cadastre-se" }),
-    ).toBeDisabled();
+    expect(screen.getByLabelText("E-mail")).toBeDisabled();
+    expect(screen.getByLabelText("Senha")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Mostrar senha" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cadastre-se" })).toBeDisabled();
   });
 
-  it("o erro de entrada aparece no banner e some do cadastro", () => {
-    desenhar({ loginError: "Erro falso de entrada" });
-    expect(screen.getByText("Erro falso de entrada")).toBeInTheDocument();
+  it("o erro de entrada aparece como alerta e some no cadastro", () => {
+    desenhar({ loginError: "E-mail ou senha incorretos." });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "E-mail ou senha incorretos.",
+    );
     irParaCadastro();
-    expect(screen.queryByText("Erro falso de entrada")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("E-mail ou senha incorretos."),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -138,169 +118,132 @@ describe("LoginForm rede - modo cadastro", () => {
     fake.signUp.mockReset();
   });
 
-  it("alterna e volta, com os textos de cada modo e campos de cadastro", () => {
+  it("pede nome, e-mail e senha e volta para entrar", () => {
     desenhar();
     irParaCadastro();
-    expect(screen.getByText("Crie sua conta")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cadastrar" })).toBeEnabled();
-    const email = screen.getByPlaceholderText("seu@email.com");
-    expect(email).toHaveAttribute("type", "email");
-    expect(email).toHaveAttribute("autocomplete", "email");
-    const senha = screen.getByPlaceholderText("Mínimo 6 caracteres");
-    expect(senha).toHaveAttribute("autocomplete", "new-password");
-    expect(senha).toHaveAttribute("minlength", "6");
-    expect(screen.getByPlaceholderText("Repita a senha")).toHaveAttribute(
-      "type",
-      "password",
-    );
-    expect(screen.getByText("(mín. 6 caracteres)")).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Já tem conta? Entrar" }),
-    );
     expect(
-      screen.getByText("Acesse com seu e-mail e senha"),
+      screen.getByRole("heading", { level: 1, name: "Crie sua conta" }),
     ).toBeInTheDocument();
+    expect(screen.getByLabelText("Nome completo")).toHaveAttribute(
+      "autocomplete",
+      "name",
+    );
+    expect(screen.getByLabelText("E-mail")).toHaveAttribute("type", "email");
+    expect(screen.getByLabelText("Senha")).toHaveAttribute(
+      "autocomplete",
+      "new-password",
+    );
+    expect(screen.getByText("Pelo menos 8 caracteres")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Voltar para entrar" }));
     expect(
-      screen.getByRole("button", { name: "Entrar no Sistema" }),
+      screen.getByRole("heading", { level: 1, name: "Entrar" }),
     ).toBeInTheDocument();
   });
 
   it("validações na ordem e sem chamar o servidor", () => {
-    const a = desenhar({ username: "   ", password: "" });
+    const a = desenhar({ username: "a@b.test", password: SENHA_BOA });
     irParaCadastro();
     fireEvent.submit(formDaTela(a.container));
-    expect(screen.getByText("Informe o e-mail.")).toBeInTheDocument();
+    expect(screen.getByText("Digite seu nome completo.")).toBeInTheDocument();
     a.unmount();
 
-    const b = desenhar({ username: "a@b.test", password: "12345" });
+    const b = desenhar({ username: "sem-arroba", password: SENHA_BOA });
     irParaCadastro();
+    preencherNome();
     fireEvent.submit(formDaTela(b.container));
-    expect(
-      screen.getByText("A senha deve ter no mínimo 6 caracteres."),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/^Confira o e-mail/)).toBeInTheDocument();
     b.unmount();
 
-    const c = desenhar({ username: "a@b.test", password: SENHA_FALSA });
-    irParaCadastro();
-    fireEvent.change(screen.getByPlaceholderText("Repita a senha"), {
-      target: { value: "diferente" },
-    });
-    fireEvent.submit(formDaTela(c.container));
-    expect(
-      screen.getByText("A confirmação de senha não confere."),
-    ).toBeInTheDocument();
+    for (const senha of ["curta1", "12345678", "anaclara2026"]) {
+      const c = desenhar({ username: "anaclara@b.test", password: senha });
+      irParaCadastro();
+      preencherNome();
+      fireEvent.submit(formDaTela(c.container));
+      expect(
+        screen.getByText("A senha ainda não cumpre as regras abaixo dela."),
+      ).toBeInTheDocument();
+      c.unmount();
+    }
     expect(fake.signUp).not.toHaveBeenCalled();
-    expect(c.p.handleLogin).not.toHaveBeenCalled();
   });
 
-  it("sucesso: signUp com e-mail aparado e senha, mensagem de conta criada", async () => {
+  it("sucesso: signUp com nome no metadado e tela Confirme seu e-mail", async () => {
     let resolver;
     fake.signUp.mockImplementation(() => new Promise((r) => (resolver = r)));
-    const { container } = desenhar({
+    const { container, p } = desenhar({
       username: "  ana@clinica.test  ",
-      password: SENHA_FALSA,
+      password: SENHA_BOA,
     });
     irParaCadastro();
-    fireEvent.change(screen.getByPlaceholderText("Repita a senha"), {
-      target: { value: SENHA_FALSA },
-    });
+    preencherNome("  Ana   Souza ");
     fireEvent.submit(formDaTela(container));
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Criando conta…" }),
-      ).toBeDisabled(),
+      expect(screen.getByRole("button", { name: "Criando…" })).toBeDisabled(),
     );
     expect(fake.signUp).toHaveBeenCalledWith({
       email: "ana@clinica.test",
-      password: SENHA_FALSA,
+      password: SENHA_BOA,
+      options: { data: { nome_completo: "Ana Souza" } },
     });
     resolver({ error: null });
-    await waitFor(() =>
-      expect(
-        screen.getByText(
-          "Conta criada! Verifique seu e-mail para confirmar o cadastro.",
-        ),
-      ).toBeInTheDocument(),
-    );
-    expect(screen.getByRole("button", { name: "Cadastrar" })).toBeEnabled();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Já tem conta? Entrar" }),
-    );
-    expect(screen.queryByText(/Conta criada!/)).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Confirme seu e-mail" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("ana@clinica.test")).toBeInTheDocument();
+    expect(p.setPassword).toHaveBeenCalledWith("");
+    fireEvent.click(screen.getByRole("button", { name: "Voltar para entrar" }));
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Entrar" }),
+    ).toBeInTheDocument();
   });
 
-  it("erro do servidor mostra a mensagem; sem mensagem usa o texto padrão", async () => {
+  it("erro do Supabase vira frase em português", async () => {
     fake.signUp.mockResolvedValueOnce({
-      error: { message: "Erro falso do servidor" },
+      error: { code: "user_already_exists", message: "User already registered" },
     });
-    const a = desenhar({ username: "a@b.test", password: SENHA_FALSA });
+    const a = desenhar({ username: "a@b.test", password: SENHA_BOA });
     irParaCadastro();
-    fireEvent.change(screen.getByPlaceholderText("Repita a senha"), {
-      target: { value: SENHA_FALSA },
-    });
+    preencherNome();
     fireEvent.submit(formDaTela(a.container));
     expect(
-      await screen.findByText("Erro falso do servidor"),
+      await screen.findByText(/Já existe uma conta com esse e-mail/),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Conta criada!/)).not.toBeInTheDocument();
     a.unmount();
 
     fake.signUp.mockResolvedValueOnce({ error: {} });
-    const b = desenhar({ username: "a@b.test", password: SENHA_FALSA });
+    const b = desenhar({ username: "a@b.test", password: SENHA_BOA });
     irParaCadastro();
-    fireEvent.change(screen.getByPlaceholderText("Repita a senha"), {
-      target: { value: SENHA_FALSA },
-    });
+    preencherNome();
     fireEvent.submit(formDaTela(b.container));
     expect(
-      await screen.findByText("Não foi possível criar a conta."),
+      await screen.findByText(/^Não foi possível criar a conta agora/),
     ).toBeInTheDocument();
   });
 
-  it("signUp que rejeita mostra a mensagem ou o texto padrão e libera o botão", async () => {
-    fake.signUp.mockRejectedValueOnce(new Error("Rede falsa fora"));
-    const a = desenhar({ username: "a@b.test", password: SENHA_FALSA });
+  it("signUp que rejeita mostra a frase de conexão e libera o botão", async () => {
+    fake.signUp.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const a = desenhar({ username: "a@b.test", password: SENHA_BOA });
     irParaCadastro();
-    fireEvent.change(screen.getByPlaceholderText("Repita a senha"), {
-      target: { value: SENHA_FALSA },
-    });
+    preencherNome();
     fireEvent.submit(formDaTela(a.container));
-    expect(await screen.findByText("Rede falsa fora")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cadastrar" })).toBeEnabled();
-    a.unmount();
-
-    fake.signUp.mockRejectedValueOnce({});
-    const b = desenhar({ username: "a@b.test", password: SENHA_FALSA });
-    irParaCadastro();
-    fireEvent.change(screen.getByPlaceholderText("Repita a senha"), {
-      target: { value: SENHA_FALSA },
-    });
-    fireEvent.submit(formDaTela(b.container));
     expect(
-      await screen.findByText("Não foi possível criar a conta."),
+      await screen.findByText(/Confira a conexão e tente de novo/),
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Criar conta" })).toBeEnabled();
   });
 
-  it("trocar de modo limpa a confirmação e o erro de cadastro", () => {
-    const { container } = desenhar({
+  it("trocar de modo limpa o erro de cadastro e a senha", () => {
+    const { container, p } = desenhar({
       username: "a@b.test",
-      password: SENHA_FALSA,
+      password: SENHA_BOA,
     });
     irParaCadastro();
-    fireEvent.change(screen.getByPlaceholderText("Repita a senha"), {
-      target: { value: "diferente" },
-    });
     fireEvent.submit(formDaTela(container));
+    expect(screen.getByText("Digite seu nome completo.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Voltar para entrar" }));
     expect(
-      screen.getByText("A confirmação de senha não confere."),
-    ).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Já tem conta? Entrar" }),
-    );
-    expect(
-      screen.queryByText("A confirmação de senha não confere."),
+      screen.queryByText("Digite seu nome completo."),
     ).not.toBeInTheDocument();
-    irParaCadastro();
-    expect(screen.getByPlaceholderText("Repita a senha")).toHaveValue("");
+    expect(p.setPassword).toHaveBeenCalledWith("");
   });
 });

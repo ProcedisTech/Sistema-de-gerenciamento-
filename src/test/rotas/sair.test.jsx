@@ -56,17 +56,17 @@ describe('Sair pelo menu', () => {
 
     await waitFor(() => expect(r.state.location.pathname).toBe(caminhos.entrar()));
     await waitFor(() => expect(sessionStorage.getItem('procedi_saida_manual')).toBe('1'));
-    expect(await screen.findByText('Entrar no Sistema')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Entrar' })).toBeTruthy();
     await waitFor(() => expect(chaves).toEqual(['inicial', 'anon']));
 
-    fireEvent.change(screen.getByPlaceholderText('E-mail ou nome cadastrado'), { target: { value: 'usr-1@teste.com' } });
-    fireEvent.change(screen.getByPlaceholderText('Sua senha'), { target: { value: 'segredo' } });
-    fireEvent.click(screen.getByText('Entrar no Sistema'));
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'usr-1@teste.com' } });
+    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'segredo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
     await assentarMuito(8);
 
     await waitFor(() => expect(r.state.location.pathname).toBe(caminhos.pacientes()));
     await waitFor(() => expect(sessionStorage.getItem('procedi_saida_manual')).toBeNull());
-    await waitFor(() => expect(screen.queryByText('Entrar no Sistema')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Entrar' })).toBeNull());
     await waitFor(() => expect(emConsulta()).toBe(false));
     await waitFor(() => expect(chaves).toEqual(['inicial', 'anon', 'usr-1']));
   }, TIMEOUT);
