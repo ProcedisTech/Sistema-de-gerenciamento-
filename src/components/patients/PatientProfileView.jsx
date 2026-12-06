@@ -1659,11 +1659,13 @@ export function PatientProfileView({
               profileNav={embutido ? null : profileNav}
               onNavigatePrev={onProfileNavigatePrev}
               onNavigateNext={onProfileNavigateNext}
+              noPainel={embutido}
             />
             <ProfileKpiStrip
               ultimaVisitaDisplay={ultimaVisitaCardDisplay}
               ultimaVisitaMeta={ultimaVisitaMeta}
               proximoRetornoDisplay={proximoRetornoKpiDisplay}
+              noPainel={embutido}
               proximoRetornoMeta={proximoRetornoMeta}
             />
           </div>

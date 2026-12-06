@@ -84,7 +84,8 @@ export function PerfilLateralConsulta({
               <X className="h-5 w-5" aria-hidden />
             </button>
           </div>
-          <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto p-3 [-webkit-overflow-scrolling:touch]">
+          {/* Container do perfil: hero e indicadores quebram pela largura do painel (variante painel-sm). */}
+          <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto p-3 [container-name:perfil-painel] [container-type:inline-size] [-webkit-overflow-scrolling:touch]">
             {bloqueadoMotivo ? (
               <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-[13px] font-medium text-amber-800">
                 {bloqueadoMotivo}
