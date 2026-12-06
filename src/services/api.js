@@ -1706,13 +1706,17 @@ export const disponibilidadeApi = {
 
 // ── Auditoria ─────────────────────────────────────────────
 export const auditoriaApi = {
-  /** Lista paginada; vão na query `page`, `size`, `roleUserId` e `search`, nessa ordem. */
+  /**
+   * Lista paginada (o servidor ordena do mais novo para o mais antigo); vão na query
+   * `page`, `size`, `roleUserId`, `search` e `suspeito`, nessa ordem. `suspeito` só vai quando é booleano.
+   */
   list: (opts = {}) => {
     const params = new URLSearchParams();
     if (opts.page != null) params.set('page', String(opts.page));
     if (opts.size != null) params.set('size', String(opts.size));
     if (opts.roleUserId) params.set('roleUserId', String(opts.roleUserId));
     if (opts.search) params.set('search', String(opts.search));
+    if (typeof opts.suspeito === 'boolean') params.set('suspeito', String(opts.suspeito));
     const query = params.toString();
     return request(`/api/v1/auditoria${query ? `?${query}` : ''}`);
   },

@@ -189,6 +189,6 @@ const PEGADA_LEITURAS = {
   notificacoes: "24:d3577e3c",
   configuracoes: "24:f822392b",
   "gestao-equipe": "28:d29a995",
-  auditoria: "24:619dacec",
+  auditoria: "25:68b825c",
   consulta: "24:5dc326dc",
 };

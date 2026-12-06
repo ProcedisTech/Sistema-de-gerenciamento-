@@ -64,6 +64,9 @@ describe("api.js: inativos e auditoria", () => {
       "page=1&size=5&roleUserId=7&search=a+b%26c",
     ],
     [{ acao: "X", signal: new AbortController().signal }, ""],
+    [{ suspeito: true, page: 0 }, "page=0&suspeito=true"],
+    [{ suspeito: false }, "suspeito=false"],
+    [{ suspeito: "sim" }, ""],
   ])("auditoria list %#", async (opts, query) => {
     await expect(auditoriaApi.list(opts)).resolves.toEqual(PAGINA);
     expect(pedidos()).toHaveLength(1);
