@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ChevronDown,
@@ -328,6 +328,19 @@ function FaixaHub({ resumo, isLoading, onSolicitarAnamnese }) {
   const criticosCount = countAltaGravidade(r.alergiasPrincipioAtivo);
   const estado = criticosCount > 0 ? "crit" : r.temVigente ? "ok" : "nada";
   const detalheAberto = allOpen || openIndex >= 0;
+
+  // Esc fecha o detalhe aberto (natureza ou "Ver tudo").
+  useEffect(() => {
+    if (!detalheAberto) return undefined;
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      setAllOpen(false);
+      setOpenIndex(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [detalheAberto]);
+
   const dataCurta = formatDiaMes(r.vigenteEm, fuso);
   const statusQuando = r.vigenteAssinada ? "assinada" : "finalizada";
   const linhaPendente = r.pendenteAssinaturaId ? (
