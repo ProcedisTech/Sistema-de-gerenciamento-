@@ -39,7 +39,7 @@ const login = (extra) =>
 
 describe("rede 9T-05 - impressao digital do DOM", () => {
   it("formulario de entrar, parado", () => {
-    expect(digital(login())).toBe("069da1a6b3e9");
+    expect(digital(login())).toBe("7270eed6746d");
   });
 
   it("formulario de entrar, preenchido e enviando", () => {
@@ -48,7 +48,7 @@ describe("rede 9T-05 - impressao digital do DOM", () => {
       disabled: true,
       loginSubmitting: true,
     });
-    expect(digital(form)).toBe("dadd2b7c4019");
+    expect(digital(form)).toBe("4c4ba8468956");
   });
 
   it("cartao de cargo do cadastro da clinica", async () => {

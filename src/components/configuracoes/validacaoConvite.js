@@ -29,7 +29,7 @@ export const ID_DO_CAMPO = {
   telefone: "invite-telefone",
 };
 
-export const SENHA_MINIMA = 8;
+export const SENHA_MINIMA = 6;
 const NASCIMENTO_MINIMO = "1900-01-01";
 
 function erroDoCpf({ cpf, equipeMembros, erroCpfServidor }) {
@@ -93,7 +93,7 @@ export function validarConvite({
     senha: !form.senha
       ? "A senha inicial de acesso é obrigatória."
       : form.senha.length < SENHA_MINIMA
-        ? "A senha deve ter no mínimo 8 caracteres."
+        ? "A senha deve ter no mínimo 6 caracteres."
         : "",
     dataNascimento: erroDoNascimento(form.dataNascimento, hojeIso),
     estadoCivil: form.estadoCivilId ? "" : "Selecione o estado civil.",

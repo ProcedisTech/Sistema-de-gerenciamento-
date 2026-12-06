@@ -152,7 +152,7 @@ describe('fila da consulta em segundo plano (tela inteira)', () => {
     expect(sessionStorage.getItem(chaveDaFila(USUARIO))).not.toBeNull();
     await irPeloMenu(/^Sair do sistema$/i);
     await assentarMuito(4);
-    expect(screen.getByPlaceholderText('E-mail ou nome cadastrado')).toBeTruthy();
+    expect(screen.getByLabelText('E-mail')).toBeTruthy();
     expect(sessionStorage.getItem(chaveDaFila(USUARIO))).not.toBeNull();
     estado.respostaPatch = null;
     const patchesAntes = escritasDe(srv, 'PATCH', PATCH_OBS_EXEC).length;
@@ -160,9 +160,9 @@ describe('fila da consulta em segundo plano (tela inteira)', () => {
     const abrirAntes = escritasDe(srv, 'POST', ABRIR).length;
 
     // A mesma pessoa entra de novo.
-    fireEvent.change(screen.getByPlaceholderText('E-mail ou nome cadastrado'), { target: { value: 'beatriz@teste.com' } });
-    fireEvent.change(screen.getByPlaceholderText('Sua senha'), { target: { value: 'segredo123' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Entrar no Sistema' }));
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'beatriz@teste.com' } });
+    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'segredo123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
     await assentarMuito(8);
 
     const depois = escritasDe(srv, 'PATCH', PATCH_OBS_EXEC).slice(patchesAntes);
