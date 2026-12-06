@@ -36,12 +36,14 @@ import { usePendenciasEquipe } from '../hooks/usePendenciasEquipe';
 import { useSolicitarAnamneseConsulta } from './consulta/useSolicitarAnamneseConsulta.jsx';
 import {
   AVISO_CONSULTA_DE_OUTRO_PACIENTE,
+  AVISO_PLANOS_SO_LEITURA_NO_PAINEL,
   ehConsultaDeOutroPaciente,
 } from './consulta/consultaDeOutroPaciente.js';
 import { GlobalHeader, MobileNavigation, PageSlot, Sidebar, Stepper } from './layout';
 import { AuditoriaView, ConfiguracoesView, GestaoUsuariosView } from './configuracoes';
 import { ProcedureCameraWidget } from './canvas';
 import { PatientsView } from './patients/PatientsView.jsx';
+import { PerfilLateralConsulta } from './consulta/PerfilLateralConsulta.jsx';
 import { AlertasClinicosPanel } from './patients/AlertasClinicosPanel.jsx';
 import { RoleGuard } from './auth/RoleGuard.jsx';
 import { AnamnesePage } from '../pages/AnamnesePublica/AnamnesePage.jsx';
@@ -5779,6 +5781,30 @@ function AppRefactoredInner({ onCanalAvisos }) {
                 }
               />
             </header>
+            <PerfilLateralConsulta
+              key={pacienteAtual?.id ?? 'sem-paciente'}
+              paciente={pacienteAtual}
+              bloqueadoMotivo={consultaDeOutroPaciente ? AVISO_CONSULTA_DE_OUTRO_PACIENTE : null}
+              planosSomenteLeitura={consultaModule === 'planejamento'}
+              avisoPlanosSomenteLeitura={AVISO_PLANOS_SO_LEITURA_NO_PAINEL}
+              perfilProps={{
+                getPatientInitials,
+                onAgendarPaciente: (p) => agendaSchedule.openCreateModalForPatient(p),
+                onAgendarPlanoItem: handleAgendarPlanoItem,
+                onAgendarRetornoPlanoItem: handleAgendarRetornoPlanoItem,
+                onReagendarPlanoItem: handleReagendarPlanoItem,
+                onPlanoConcluido: handlePlanoConcluidoAposBaixa,
+                onUpdatePatient: handleUpdatePatientProfile,
+                onAddGalleryFiles: handleAddGalleryFiles,
+                onDeleteGalleryPhoto: handleDeleteGalleryPhoto,
+                mergePatientById,
+                refreshPatients: refreshPatientsAndPagedList,
+                roleUserId,
+                clinicaInfo,
+                perfilInfo,
+                patientListBump,
+              }}
+            >
             <ConsultaViewShell compact={consultaModule === 'anamnese'}>
               <div key={consultaModule} className="animate-in fade-in slide-in-from-right-4 duration-200">
                 {consultaModule === 'hub' ? (
@@ -6097,6 +6123,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
                 ) : null}
               </div>
             </ConsultaViewShell>
+            </PerfilLateralConsulta>
             {modaisSolicitacao}
 
             <ConsultaEncerrarConfirmModal

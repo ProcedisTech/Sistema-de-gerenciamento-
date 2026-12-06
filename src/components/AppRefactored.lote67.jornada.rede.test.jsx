@@ -50,6 +50,14 @@ const HUB = [
   "TermosConsentimentos e assinaturas",
   "ProcedimentoRegistro, fotos e finalização",
   "RetornoAvaliar retorno de procedimento anterior",
+  // Perfil do paciente na lateral (recolhido): fechar do painel + trilho.
+  "Recolher o perfil do paciente",
+  "Abrir o perfil do paciente",
+  "Planos & Evolução",
+  "Atendimentos Sem Plano",
+  "Prontuário",
+  "Anamnese",
+  "Documentos Assinados",
 ];
 
 async function consultaAberta(opcoes = {}) {

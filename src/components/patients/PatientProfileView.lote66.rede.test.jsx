@@ -243,7 +243,9 @@ describe("ficha · abas e rotas", () => {
   it("PlanosTab recebe o conjunto de props que a ficha passa (nomes ordenados)", async () => {
     await abrir();
     expect(filhos.planos.at(-1)).toEqual([
+      "avisoGravacaoBloqueada",
       "galeriaFotosInicial",
+      "gravacaoBloqueada",
       "onAbrirPlano",
       "onAgendarItem",
       "onAgendarRetornoItem",
