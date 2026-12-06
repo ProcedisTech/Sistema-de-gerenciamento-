@@ -301,7 +301,7 @@ export function ProfileHero({
         </div>
 
         <div className={`mt-4 flex flex-wrap items-start justify-start gap-2 ${heroSideColPad}`}>
-          {canStartAnamnese ? (
+          {canStartAnamnese && typeof onStartAttendance === 'function' ? (
             <button
               type="button"
               onClick={() => {

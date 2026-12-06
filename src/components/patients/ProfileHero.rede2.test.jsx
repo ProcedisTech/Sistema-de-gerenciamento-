@@ -165,7 +165,8 @@ const ESPERADO = {
   enderecoPorRua: "029a3c3d70f6",
   enderecoLivre: "029a3c3d70f6",
   telefoneComEspacos: "dffb8ec4cbd9",
-  semCallbacks: "029a3c3d70f6",
+  // Sem onStartAttendance o "Iniciar atendimento" some (painel do perfil na consulta): igual a semAnamnese.
+  semCallbacks: "d0719ebecc13",
   botoes:
     '{"base":["Inativar paciente","Inativar paciente","Trocar foto do paciente","Responsável","Iniciar atendimento","Agendar","Cadastro","Gerar PDF"],"semEdicao":["Inativar paciente","Inativar paciente","Iniciar atendimento","Agendar","Gerar PDF"],"semAnamnese":["Inativar paciente","Inativar paciente","Trocar foto do paciente","Responsável","Agendar","Cadastro","Gerar PDF"],"pdfOcupado":["Inativar paciente","Inativar paciente","Trocar foto do paciente","Responsável","Iniciar atendimento","Agendar","Cadastro","Gerando..."],"semGerarPdf":["Inativar paciente","Inativar paciente","Trocar foto do paciente","Responsável","Iniciar atendimento","Agendar","Cadastro","Gerar PDF"]}',
   cliques:

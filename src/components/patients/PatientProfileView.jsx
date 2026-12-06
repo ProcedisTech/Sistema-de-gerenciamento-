@@ -442,7 +442,7 @@ function profileProximoAgendamentoCard(p, fuso, agoraMs) {
 
 export function PatientProfileView({
   selectedPatient,
-  patientDetailTab,
+  patientDetailTab: patientDetailTabRota,
   rota,
   irPara,
   voltarParaLista,
@@ -466,9 +466,31 @@ export function PatientProfileView({
   clinicaInfo,
   perfilInfo,
   patientListBump,
+  /** Dentro da consulta (painel lateral): aba local, sem rota, sem trocar paciente, sem iniciar/inativar. */
+  embutido = false,
+  abaEmbutida,
+  onAbaEmbutidaChange,
+  /** Planejamento aberto na consulta: a aba Planos do painel não grava (um editor por plano). */
+  planosSomenteLeitura = false,
+  avisoPlanosSomenteLeitura,
 }) {
   const toast = useToast();
   const { canEditPacientes, canInativarPacientes, canStartAnamnese, canSeeRespostasAnamnese, canSeeProntuario, canCreateNotaPaciente, canSeeGaleria, canSeeDocumentos, canSeeOrcamentos } = usePapel();
+  const [abaLocal, setAbaLocal] = useState('planos');
+  const abaPedida = embutido ? (abaEmbutida ?? abaLocal) : patientDetailTabRota;
+  const abaPadraoEmbutida = canSeeOrcamentos ? 'planos'
+    : canSeeProntuario ? 'prontuario'
+      : (canStartAnamnese || canSeeRespostasAnamnese) ? 'anamnese'
+        : canSeeDocumentos ? 'documentos' : 'avulsos';
+  const abaEmbutidaPermitida = {
+    prontuario: canSeeProntuario,
+    anamnese: canStartAnamnese || canSeeRespostasAnamnese,
+    documentos: canSeeDocumentos,
+    avulsos: true,
+    planos: canSeeOrcamentos,
+  }[abaPedida];
+  const patientDetailTab = embutido && !abaEmbutidaPermitida ? abaPadraoEmbutida : abaPedida;
+  const trocarAbaEmbutida = onAbaEmbutidaChange ?? setAbaLocal;
   const { fuso, hojeIso, agoraMs } = useAgoraDaClinica();
   const { orgId } = useOrg();
   const patient = selectedPatient;
@@ -1532,8 +1554,10 @@ export function PatientProfileView({
       setInativarMotivo('');
       setInativarSenha('');
       setInativarSenhaErro('');
-      voltarParaLista();
-      setSelectedPatientCpf?.(null);
+      if (!embutido) {
+        voltarParaLista?.();
+        setSelectedPatientCpf?.(null);
+      }
       refreshPatients?.();
     } catch (e) {
       const st = e?.status;
@@ -1562,7 +1586,7 @@ export function PatientProfileView({
     avulsos: true,
     planos: canSeeOrcamentos,
   }[patientDetailTab];
-  if (!abaPermitida) {
+  if (!embutido && !abaPermitida) {
     const padrao = canSeeOrcamentos ? undefined
       : canSeeProntuario ? 'prontuario'
         : (canStartAnamnese || canSeeRespostasAnamnese) ? 'anamnese'
@@ -1597,14 +1621,16 @@ export function PatientProfileView({
           {profileSaveError}
         </div>
       ) : null}
-      <ProfileBreadcrumb
-        patientName={selectedPatient.nome}
-        onBackToList={() => {
-          voltarParaLista();
-        }}
-      />
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <div className="flex flex-col gap-4 lg:col-span-2">
+      {embutido ? null : (
+        <ProfileBreadcrumb
+          patientName={selectedPatient.nome}
+          onBackToList={() => {
+            voltarParaLista();
+          }}
+        />
+      )}
+      <div className={embutido ? 'grid grid-cols-1 gap-5' : 'grid grid-cols-1 gap-5 lg:grid-cols-3'}>
+        <div className={embutido ? 'flex min-w-0 flex-col gap-4' : 'flex flex-col gap-4 lg:col-span-2'}>
           <div className="mb-2 overflow-hidden rounded-[20px] border border-vivid-teal-700/55 shadow-agenda-glow">
             <ProfileHero
               patient={patient}
@@ -1612,11 +1638,11 @@ export function PatientProfileView({
               isPerfilAtivo={isPerfilAtivo}
               canEditPacientes={canEditPacientes}
               canStartAnamnese={canStartAnamnese}
-              showInativarPaciente={showInativarPaciente}
+              showInativarPaciente={!embutido && showInativarPaciente}
               profilePhotoInputRef={profilePhotoInputRef}
               profilePhotoBusy={profilePhotoBusy}
               onProfilePhotoClick={handleProfilePhotoFile}
-              onStartAttendance={onStartAttendance}
+              onStartAttendance={embutido ? undefined : onStartAttendance}
               onAgendar={handleAgendarPacienteClick}
               onEdit={openEditProfile}
               onCadastro={openEditProfile}
@@ -1630,7 +1656,7 @@ export function PatientProfileView({
               onAddResponsavel={openEditProfile}
               gerarPdfBusy={gerarPdfBusy}
               onGerarPdf={handleGerarPdf}
-              profileNav={profileNav}
+              profileNav={embutido ? null : profileNav}
               onNavigatePrev={onProfileNavigatePrev}
               onNavigateNext={onProfileNavigateNext}
             />
@@ -1818,7 +1844,12 @@ export function PatientProfileView({
                     type="button"
                     title={title}
                     aria-label={title}
-                    onClick={() => irPara(caminhos.paciente(rota.pacienteId, key === 'planos' ? undefined : key))}
+                    aria-pressed={embutido ? active : undefined}
+                    onClick={() =>
+                      embutido
+                        ? trocarAbaEmbutida(key)
+                        : irPara(caminhos.paciente(rota.pacienteId, key === 'planos' ? undefined : key))
+                    }
                     className={`flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-2.5 py-2.5 text-[12px] font-semibold transition-colors sm:px-3 sm:text-[12.5px] ${active
                       ? '-mb-px border-b-2 border-[#00a88e] text-[#00a88e]'
                       : 'border-b-2 border-transparent text-[#64748b] hover:text-[#0f172a]'
@@ -2212,16 +2243,18 @@ export function PatientProfileView({
                   pacienteSexo={selectedPatient.sexo}
                   pacienteTelefone={selectedPatient.telefone || selectedPatient.celular || ''}
                   roleUserId={roleUserId}
-                  rota={rota}
-                  irPara={irPara}
+                  rota={embutido ? null : rota}
+                  irPara={embutido ? null : irPara}
                 />
               )}
 
               {patientDetailTab === 'planos' && (
                 <PlanosTab
                   variant="profile"
-                  planejamentoIdAlvo={rota?.planejamentoId ?? null}
-                  onAbrirPlano={irPara ? (pid) => irPara(caminhos.pacientePlano(selectedPatient.id, pid)) : undefined}
+                  planejamentoIdAlvo={embutido ? null : (rota?.planejamentoId ?? null)}
+                  onAbrirPlano={!embutido && irPara ? (pid) => irPara(caminhos.pacientePlano(selectedPatient.id, pid)) : undefined}
+                  gravacaoBloqueada={planosSomenteLeitura}
+                  avisoGravacaoBloqueada={avisoPlanosSomenteLeitura}
                   pacienteId={selectedPatient?.id ?? null}
                   paciente={selectedPatient}
                   pacienteNome={selectedPatient?.nome || selectedPatient?.nomeCompleto || ''}
@@ -2237,8 +2270,10 @@ export function PatientProfileView({
                   onReagendarItem={(item, plano, onSaved) =>
                     onReagendarPlanoItem?.(selectedPatient, item, plano, onSaved)
                   }
-                  onStartAttendance={(p, opts) =>
-                    onStartAttendance?.(p || selectedPatient, opts)
+                  onStartAttendance={
+                    embutido
+                      ? undefined
+                      : (p, opts) => onStartAttendance?.(p || selectedPatient, opts)
                   }
                   onPlanoConcluido={() => onPlanoConcluido?.(selectedPatient)}
                 />
@@ -2267,7 +2302,7 @@ export function PatientProfileView({
               </div>
             </div>
           </div>
-        <div className="flex flex-col gap-3 lg:col-span-1 lg:sticky lg:top-4 lg:self-start">
+        <div className={embutido ? 'flex min-w-0 flex-col gap-3' : 'flex flex-col gap-3 lg:col-span-1 lg:sticky lg:top-4 lg:self-start'}>
           <div
             ref={alertasCardRef}
             id="patient-profile-alertas-card"
