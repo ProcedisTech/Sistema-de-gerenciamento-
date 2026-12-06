@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useLayoutEffect } from 'react';
 import { 
   Clock, 
   RotateCcw,
@@ -21,6 +21,7 @@ import { formatarDataCalendario, normalizarDataCalendario, somarDias, diaDoInsta
 import { useAgoraDaClinica } from '../hooks/useAgoraDaClinica.js';
 import { PlanoFotoLightbox } from './PlanoFotoLightbox.jsx';
 import { PlanoItemCard } from './PlanoItemCard.jsx';
+import { calcularFaixaFotos } from './faixaFotosVisita.js';
 import { isItemFinalizado } from '../../utils/planejamentoStatusUi.js';
 import { isSessaoRetorno } from '../../utils/planejamentoSessoes.js';
 
@@ -123,8 +124,25 @@ function PlanoVisitaGaleria({
   fotosPorPlanejamentoItemId = {},
   temVisitaAvaliacao = false,
   onSelectFoto,
+  onVerGaleriaPlano,
 }) {
   const [isExpandido, setIsExpandido] = useState(true);
+  // Largura da faixa e lado da miniatura (w-20 / sm:w-24), medidos para caber tudo numa linha só.
+  const faixaRef = useRef(null);
+  const [medida, setMedida] = useState({ largura: 0, thumb: 0 });
+  useLayoutEffect(() => {
+    const el = faixaRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const medir = () => {
+      const largura = el.clientWidth || 0;
+      const thumb = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 640px)')?.matches ? 96 : 80;
+      setMedida((m) => (m.largura === largura && m.thumb === thumb ? m : { largura, thumb }));
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isExpandido]);
 
   const fotos = useMemo(() => {
     const map = new Map();
@@ -342,6 +360,25 @@ function PlanoVisitaGaleria({
   }, [fotos, visita.isRetornoVisita]);
 
   const totalFotosVisiveis = categoriasOrganizadas.reduce((acc, c) => acc + c.fotos.length, 0);
+  const faixa = useMemo(
+    () => calcularFaixaFotos(categoriasOrganizadas, medida.largura, medida.thumb),
+    [categoriasOrganizadas, medida],
+  );
+  // Última vaga da faixa: "+N" abre a galeria do plano.
+  const botaoMais = faixa.restantes > 0 ? (
+    <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onVerGaleriaPlano?.(faixa.primeiraOculta);
+        }}
+        title="Ver todas as fotos do plano"
+        aria-label={`Ver mais ${faixa.restantes} ${faixa.restantes === 1 ? 'foto' : 'fotos'} na galeria do plano`}
+        className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-lg font-bold flex items-center justify-center hover:border-[#00a88e] hover:bg-teal-50 hover:text-[#00a88e] transition-colors cursor-pointer select-none"
+      >
+        +{faixa.restantes}
+      </button>
+  ) : null;
   if (totalFotosVisiveis === 0) return null;
 
   return (
@@ -377,12 +414,15 @@ function PlanoVisitaGaleria({
 
       {/* Conteúdo Expansível: Linhas por Categoria com Estilo Padrão Neutro */}
       {isExpandido && (
-        <div className="flex flex-wrap items-start gap-3 pt-1">
-          {categoriasOrganizadas.map(({ key, label, fotos: catFotos }) => (
-            <div key={key} className="space-y-1.5 shrink-0">
-              {/* Cabeçalho da Linha com Badge Neutro (Slate/Cinza) */}
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200/90 shadow-2xs">
+        <div ref={faixaRef} className="flex flex-nowrap items-start gap-3 pt-1 overflow-hidden">
+          {faixa.categorias.map(({ key, label, fotos: catFotos }, idxCat) => (
+            <div key={key} className="inline-flex flex-col gap-1.5 shrink-0">
+              {/* Cabeçalho da categoria: não alarga o grupo além das miniaturas */}
+              <div className="flex w-0 min-w-full items-center">
+                <span
+                  className="max-w-full truncate px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200/90 shadow-2xs"
+                  title={label}
+                >
                   {label}
                 </span>
               </div>
@@ -429,9 +469,11 @@ function PlanoVisitaGaleria({
                     </div>
                   );
                 })}
+                {faixa.restantes > 0 && idxCat === faixa.categorias.length - 1 && botaoMais}
               </div>
             </div>
           ))}
+          {faixa.categorias.length === 0 && botaoMais}
         </div>
       )}
     </div>
@@ -1172,6 +1214,13 @@ export function PlanoVisitasTimeline({
                       fotosPorPlanejamentoItemId={fotosPorPlanejamentoItemId}
                       temVisitaAvaliacao={temVisitaAvaliacao}
                       onSelectFoto={(f, fotosVisita) => setLightboxData({ foto: f, fotos: fotosVisita })}
+                      onVerGaleriaPlano={(fotoInicial) => {
+                        // Mesma galeria do "Ver Todas as Fotos"; começa na primeira foto que ficou de fora.
+                        const inicial = fotosAvaliacao.find(
+                          (f) => fotoInicial && (f.id || f.fotoId || f.url) === (fotoInicial.id || fotoInicial.fotoId || fotoInicial.url),
+                        );
+                        setLightboxData({ foto: inicial || fotosAvaliacao[0] || fotoInicial, fotos: fotosAvaliacao.length ? fotosAvaliacao : [fotoInicial] });
+                      }}
                     />
                   </div>
                 </div>
