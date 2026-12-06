@@ -4,7 +4,7 @@ import {
   Cake, Calendar, ChevronDown, ChevronRight, ClipboardList,
   Clock, FileText, Image as ImageIcon, Layers, Loader2,
   Pencil, Play, Plus, Shield, Sparkles,
-  Stethoscope, StickyNote, Syringe, Trash2, User,
+  Stethoscope, StickyNote, Trash2, User,
   X,
 } from 'lucide-react';
 import {
@@ -243,7 +243,7 @@ function ProntuarioSessionPhotos({ fotosProc, onPreviewPhoto, selectedPatientId 
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <div className="text-[11px] font-bold uppercase tracking-wide text-[#94a3b8]">
-          Fotos e Registros Visuais da Sessão ({fotosProc.length})
+          Fotos e Registros Visuais da Sessão
         </div>
       </div>
 
@@ -560,10 +560,8 @@ export function PatientProfileView({
     return proximoRetornoCardDisplay;
   }, [proximoRetornoCardDisplay]);
 
-  const proximoRetornoMeta = useMemo(() => {
-    if (proximoRetornoKpiDisplay === 'Sem agendamento') return 'Sem agendamento';
-    return null;
-  }, [proximoRetornoKpiDisplay]);
+  // "Sem agendamento" já é o valor do KPI; não repete embaixo.
+  const proximoRetornoMeta = null;
 
   const refreshGaleriaFromApi = useCallback(async () => {
     const id = selectedPatient?.id;
@@ -1914,8 +1912,10 @@ export function PatientProfileView({
                                 ? String(proc.id)
                                 : `proc-${idx}`;
                             const open = Boolean(prontuarioExpanded[rowKey]);
-                            const dataLabel = proc.criadoEm && formatarInstante(proc.criadoEm, fuso, 'data')
-                              ? `${formatarInstante(proc.criadoEm, fuso, 'data')} · ${formatarInstante(proc.criadoEm, fuso, 'hora')}`
+                            // Data do atendimento (horaInicio), com recuo para a criação do registro.
+                            const instanteAtendimento = proc.horaInicio || proc.criadoEm;
+                            const dataLabel = instanteAtendimento && formatarInstante(instanteAtendimento, fuso, 'data')
+                              ? `${formatarInstante(instanteAtendimento, fuso, 'data')} · ${formatarInstante(instanteAtendimento, fuso, 'hora')}`
                               : '—';
                             const nomeProc = proc.procedimentoNome || proc.nome || 'Procedimento';
                             const fotosProc = galeriaItemsForProcedure(proc);
@@ -1963,15 +1963,6 @@ export function PatientProfileView({
                                       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium text-[#64748b] sm:text-[13px]">
                                         <Calendar className="h-3.5 w-3.5 shrink-0 text-[#00a88e]" strokeWidth={2} aria-hidden />
                                         <span className="truncate">{dataLabel}</span>
-                                        {depth === 0 && Array.isArray(proc.retornos) && proc.retornos.length > 0 && (
-                                          <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50/80 px-2 py-0.2 text-[10px] font-bold text-sky-800">
-                                            <span>🔄</span>
-                                            <span>
-                                              {proc.retornos.length}{' '}
-                                              {proc.retornos.length === 1 ? 'retorno' : 'retornos'}
-                                            </span>
-                                          </span>
-                                        )}
                                       </div>
                                       <p className="mt-1 truncate text-[14px] font-bold leading-snug text-[#0f172a] sm:text-[15px]" title={nomeProc}>
                                         {nomeProc}
@@ -2100,8 +2091,6 @@ export function PatientProfileView({
                                           </div>
                                           <p className="mb-2 text-[13px] font-medium text-[#64748b]">
                                             <span className="text-[#0f172a]">&quot;{tituloTermoAssinado}&quot;</span>
-                                            {' · '}
-                                            {formatDataHoraAssinaturaPtBr(emAssinProf || emAssinPac, fuso)}
                                           </p>
                                           {assinaturaVinculada?.ipAddress && (
                                             <p className="mb-4 text-[11px] text-[#64748b] bg-[#f1f5f9] px-2 py-1 rounded w-fit">
@@ -2151,21 +2140,6 @@ export function PatientProfileView({
                                           </div>
                                         </div>
                                       ) : null}
-                                      <div className="rounded-xl border border-[#e2e8f0] bg-white p-3.5 shadow-2xs">
-                                        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#0f766e]">
-                                          <Syringe className="h-3.5 w-3.5 text-[#00a88e]" />
-                                          Substâncias e Doses Aplicadas
-                                        </div>
-                                        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] font-semibold text-[#0f172a]">
-                                          <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#00a88e]/20 bg-[#e6f7f5]/40 px-2.5 py-1 text-[12px] font-semibold text-[#0f766e]">
-                                            {nomeProc}
-                                          </span>
-                                          <span className="text-[12px] font-medium text-[#64748b]">
-                                            🏷️ Lote / Validade: <span className="font-normal text-[#94a3b8]">—</span>
-                                          </span>
-                                        </div>
-                                      </div>
-
                                       <ProntuarioSessionPhotos
                                         fotosProc={fotosProc}
                                         selectedPatientId={selectedPatient?.id}

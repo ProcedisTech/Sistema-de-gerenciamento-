@@ -377,18 +377,18 @@ function PlanoVisitaGaleria({
 
       {/* Conteúdo Expansível: Linhas por Categoria com Estilo Padrão Neutro */}
       {isExpandido && (
-        <div className="space-y-3 pt-1">
+        <div className="flex flex-wrap items-start gap-3 pt-1">
           {categoriasOrganizadas.map(({ key, label, fotos: catFotos }) => (
-            <div key={key} className="space-y-1.5">
+            <div key={key} className="space-y-1.5 shrink-0">
               {/* Cabeçalho da Linha com Badge Neutro (Slate/Cinza) */}
               <div className="flex items-center gap-2">
                 <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200/90 shadow-2xs">
-                  {label} · {catFotos.length} {catFotos.length === 1 ? 'foto' : 'fotos'}
+                  {label}
                 </span>
               </div>
 
-              {/* Linha Horizontal de Miniaturas */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin">
+              {/* Miniaturas lado a lado (a contagem fica só no cabeçalho) */}
+              <div className="flex items-center gap-2">
                 {catFotos.map((f) => {
                   const hasMarkup = Boolean(f.mapaOverlay?.marcacoes?.length) || Boolean(f.mapaOverlay?.pontos?.length) || Boolean(f.pontos?.length);
                   return (
@@ -1027,7 +1027,7 @@ export function PlanoVisitasTimeline({
 
                   <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-2.5">
                     <div className="flex items-center justify-between pb-2 border-b border-slate-100 flex-wrap gap-2">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                         <span className="font-bold text-slate-900 text-[13px]">
                           Visita {idx + 1} ·{' '}
                           {visita.isAvaliacaoVisita
@@ -1181,10 +1181,12 @@ export function PlanoVisitasTimeline({
         </div>
       )}
 
-      {/* DICA DE SELEÇÃO V6 */}
-      <div className="py-1 text-center text-xs text-slate-400 font-medium">
-        Toque em dois ou mais procedimentos e use <strong className="text-slate-600 font-semibold">Agendar juntos</strong> — vira um agendamento só.
-      </div>
+      {/* DICA DE SELEÇÃO V6 — plano concluído ou encerrado é estado final: sem seleção, sem dica */}
+      {plano?.statusCodigo === 'ativo' && (
+        <div className="py-1 text-center text-xs text-slate-400 font-medium">
+          Toque em dois ou mais procedimentos e use <strong className="text-slate-600 font-semibold">Agendar juntos</strong> — vira um agendamento só.
+        </div>
+      )}
 
       {/* GALERIA CONSOLIDADA DE TODAS AS FOTOS E REGISTROS DESTE PLANO (MASTER GALLERY) */}
       {fotosAvaliacao.length > 0 && (

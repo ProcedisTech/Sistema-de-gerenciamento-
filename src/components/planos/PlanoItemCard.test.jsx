@@ -28,7 +28,7 @@ describe('PlanoItemCard - Exibição de Procedimentos Realizados', () => {
     );
 
     expect(screen.getByText('Drenagem de Abscesso')).not.toBeNull();
-    expect(screen.getByText(/Realizado em 17\/10\/2026 às 22:45/i)).not.toBeNull();
+    expect(screen.getByText('Realizado · 22:45')).not.toBeNull();
   });
 });
 
@@ -44,7 +44,7 @@ describe('PlanoItemCard - instante UTC no fuso da clínica', () => {
 
     render(<PlanoItemCard item={item} plano={{ id: 'plano-1', titulo: 'Plano' }} visitaLabel="Visita 1" />);
 
-    expect(screen.getByText(/Realizado em 15\/11\/2026 às 23:40/)).not.toBeNull();
+    expect(screen.getByText('Realizado · 23:40')).not.toBeNull();
   });
 });
 

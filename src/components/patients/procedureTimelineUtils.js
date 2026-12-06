@@ -10,11 +10,15 @@ export function ddMmYyyyLabelToMs(s) {
 }
 
 /**
- * Ordem para timeline: mais recente primeiro (API usa `criadoEm`/`procedureOccurredInstantIso`;
+ * Ordem para timeline: mais recente primeiro (API usa `horaInicio`, depois `procedureOccurredInstantIso`;
  * previews legadas podem só ter campo `data` DD/MM).
  */
 export function procedureSortInstantMs(proc) {
   if (!proc || typeof proc !== 'object') return 0;
+  // Data do atendimento (horaInicio, informada no lançamento) manda na ordem: lançamento retroativo
+  // fica no dia em que aconteceu, igual ao que a linha mostra.
+  const inicioMs = instanteMs(proc.horaInicio ?? proc.hora_inicio);
+  if (!Number.isNaN(inicioMs)) return inicioMs;
   const iso = procedureOccurredInstantIso(proc);
   if (iso) {
     const ms = instanteMs(iso);

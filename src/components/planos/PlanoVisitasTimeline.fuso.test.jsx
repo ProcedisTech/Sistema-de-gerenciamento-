@@ -37,7 +37,7 @@ describe('PlanoVisitasTimeline - hora do procedimento feito em UTC', () => {
     );
 
     // sinal positivo antes das ausências
-    expect(screen.getAllByText(/Realizado em 15\/11\/2026 às 23:40/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Realizado · 23:40').length).toBeGreaterThan(0);
     expect(container.textContent).not.toContain('2026-');
     expect(container.textContent).not.toContain('02:40');
   });

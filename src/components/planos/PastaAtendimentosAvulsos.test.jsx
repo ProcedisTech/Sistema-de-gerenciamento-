@@ -115,7 +115,8 @@ describe('PastaAtendimentosAvulsos - Exibição de Procedimentos Únicos e Múlt
     fireEvent.click(verMais);
     expect(screen.getByRole('button', { name: 'Ver menos' })).not.toBeNull();
 
-    const txt = container.textContent || '';
-    expect(txt.indexOf('Avaliação · 1 foto')).toBeLessThan(txt.indexOf('Antes · 1 foto'));
+    const rotulos = [...container.querySelectorAll('span.uppercase.font-extrabold')].map((s) => s.textContent);
+    expect(rotulos.indexOf('Avaliação')).toBeGreaterThan(-1);
+    expect(rotulos.indexOf('Avaliação')).toBeLessThan(rotulos.indexOf('Antes'));
   });
 });

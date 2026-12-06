@@ -40,7 +40,8 @@ async function expandirLinhaToxina() {
 }
 
 function conferirFotoNaSecao() {
-  expect(screen.getByText('Fotos e Registros Visuais da Sessão (1)')).toBeTruthy();
+  // A contagem fica só no selo da linha ("1 foto"); o título da seção não repete.
+  expect(screen.getByText('Fotos e Registros Visuais da Sessão')).toBeTruthy();
   expect(screen.queryByText('Nenhuma foto vinculada a este procedimento.')).toBeNull();
 }
 

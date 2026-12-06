@@ -315,21 +315,21 @@ function AtendimentoAvulsoItemCard({
             <div className="space-y-3 pt-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
                 <Camera className="w-3.5 h-3.5 text-[#00a88e]" />
-                <span>Fotos Registradas neste Procedimento ({fotos.length}):</span>
+                <span>Fotos Registradas neste Procedimento</span>
               </span>
 
-              <div className="space-y-3 pt-0.5">
+              <div className="flex flex-wrap items-start gap-3 pt-0.5">
                 {categoriasOrganizadas.map(({ key, label, fotos: catFotos }) => (
-                  <div key={key} className="space-y-1.5">
+                  <div key={key} className="space-y-1.5 shrink-0">
                     {/* Cabeçalho da Categoria */}
                     <div className="flex items-center gap-2">
                       <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs">
-                        {label} · {catFotos.length} {catFotos.length === 1 ? 'foto' : 'fotos'}
+                        {label}
                       </span>
                     </div>
 
                     {/* Linha Horizontal de Miniaturas */}
-                    <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin">
+                    <div className="flex items-center gap-2">
                       {catFotos.map((foto) => {
                         const isMapa =
                           Boolean(foto?.mapaOverlay?.marcacoes?.length) ||
@@ -390,7 +390,7 @@ function AtendimentoAvulsoItemCard({
           {hasRetornos && (
             <div className="pt-2 border-t border-slate-200/60 space-y-1.5">
               <span className="text-[9px] font-bold uppercase tracking-wider text-[#00a88e] block">
-                Retornos Vinculados ({retornos.length}):
+                Retornos Vinculados
               </span>
               {retornos.map((ret, rIdx) => (
                 <div

@@ -427,7 +427,7 @@ export function AnamneseDocumentoView({
           {[
             { id: 'completa', label: 'Ficha completa', n: counts.completa },
             { id: 'criticas', label: 'Só as críticas', n: counts.criticas, icon: AlertTriangle },
-            { id: 'confirmou', label: 'Só o que ela confirmou', n: counts.confirmou },
+            { id: 'confirmou', label: 'Só o que confirmou', n: counts.confirmou },
             { id: 'prontuario', label: 'Foi pro prontuário', n: counts.prontuario, icon: Star },
           ].map((f) => {
             const Icon = f.icon;

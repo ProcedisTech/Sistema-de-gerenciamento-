@@ -148,7 +148,7 @@ describe('Correção de Fotos e Mapas em Retornos de Planos', () => {
     expect(screen.getByText(/30 de out/i)).toBeInTheDocument();
     expect(screen.getByText(/01 de nov|1 de nov|Ontem/i)).toBeInTheDocument();
 
-    // Rótulos clínicos de retoque devem estar presentes (renderizados com contagem "· 1 foto")
+    // Rótulos clínicos de retoque devem estar presentes (renderizados com rótulo, sem contagem)
     expect(screen.getByText(/Antes \(Retoque\)/i)).toBeInTheDocument();
     expect(screen.getByText(/Pós-Imediato \(Retoque\)/i)).toBeInTheDocument();
   });
@@ -325,7 +325,9 @@ describe('Correção de Fotos e Mapas em Retornos de Planos', () => {
     expect(screen.getByText(/Visita 1 ·/i)).toBeInTheDocument();
     expect(screen.getByText(/2 de nov/i)).toBeInTheDocument();
     expect(screen.queryByText(/15 de nov/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/Realizado em 02\/11\/2026 às 11:30/i)).toBeInTheDocument();
+    // P1: hora curta no selo; "Realizado em …" saiu do cartão (a data real fica no cabeçalho da visita).
+    expect(screen.getByText('Realizado · 11:30')).toBeInTheDocument();
+    expect(screen.queryByText(/Realizado em/i)).toBeNull();
   });
 
   it('não exibe sessões de retorno canceladas ou reagendadas no Cronograma de Visitas', () => {
@@ -439,8 +441,9 @@ describe('Correção de Fotos e Mapas em Retornos de Planos', () => {
     expect(screen.getByText(/1 de nov|01 de nov|Ontem/i)).toBeInTheDocument();
     expect(screen.getByText(/Retorno Clínico · Biópsia de Pele/i)).toBeInTheDocument();
     expect(screen.getByText(/Retorno Clínico · Drenagem de Abscesso/i)).toBeInTheDocument();
-    expect(screen.getByText(/^Agendado$/i)).toBeInTheDocument();
-    expect(screen.getByText(/Agendado em 12\/11\/2026 às 14:00/i)).toBeInTheDocument();
+    // P1: o estado fica só no selo, com a hora curta; a data está no cabeçalho da visita.
+    expect(screen.getByText('Agendado · 14:00')).toBeInTheDocument();
+    expect(screen.queryByText(/Agendado em/i)).toBeNull();
   });
 
   it('separa PRODUTO_ETIQUETA em prateleira própria, resgata legado POS_IMEDIATO+[outro] e preserva POS_IMEDIATO sem tag', () => {
@@ -517,9 +520,9 @@ describe('Correção de Fotos e Mapas em Retornos de Planos', () => {
 
     render(<PlanoVisitasTimeline plano={plano} fotosDoPlano={fotosDoPlano} />);
 
-    expect(screen.getByText(/Produto \/ Etiqueta · 1 foto/i)).toBeInTheDocument();
-    expect(screen.getByText(/Pós-Imediato · 1 foto/i)).toBeInTheDocument();
-    expect(screen.getByText(/Outros Registros · 1 foto/i)).toBeInTheDocument();
+    expect(screen.getByText('Produto / Etiqueta')).toBeInTheDocument();
+    expect(screen.getByText('Pós-Imediato')).toBeInTheDocument();
+    expect(screen.getByText('Outros Registros')).toBeInTheDocument();
   });
 
   it('não vaza PRODUTO_ETIQUETA para visita pura de Avaliação Clínica', () => {
@@ -554,7 +557,7 @@ describe('Correção de Fotos e Mapas em Retornos de Planos', () => {
 
     render(<PlanoVisitasTimeline plano={plano} fotosDoPlano={fotosDoPlano} />);
 
-    expect(screen.getByText(/Avaliação · 1 foto/i)).toBeInTheDocument();
+    expect(screen.getByText('Avaliação')).toBeInTheDocument();
     expect(screen.queryByText(/Produto \/ Etiqueta/i)).not.toBeInTheDocument();
   });
 
@@ -642,11 +645,11 @@ describe('Correção de Fotos e Mapas em Retornos de Planos', () => {
     // Visita unificada (1 consulta = 1 visita): badge Avaliação + Procedimento e 5 fotos no total
     expect(screen.getAllByText(/^Visita\s+\d+/i)).toHaveLength(1);
     expect(screen.getByText('Avaliação + Procedimento')).toBeInTheDocument();
-    expect(screen.getAllByText(/Avaliação · 1 foto/i)).toHaveLength(1);
-    expect(screen.getByText(/Antes · 1 foto/i)).toBeInTheDocument();
-    expect(screen.getByText(/Mapa de Aplicação · 1 foto/i)).toBeInTheDocument();
-    expect(screen.getByText(/Pós-Imediato · 1 foto/i)).toBeInTheDocument();
-    expect(screen.getByText(/Produto \/ Etiqueta · 1 foto/i)).toBeInTheDocument();
+    expect(screen.getAllByText('Avaliação')).toHaveLength(1);
+    expect(screen.getByText('Antes')).toBeInTheDocument();
+    expect(screen.getByText('Mapa de Aplicação')).toBeInTheDocument();
+    expect(screen.getByText('Pós-Imediato')).toBeInTheDocument();
+    expect(screen.getByText('Produto / Etiqueta')).toBeInTheDocument();
     expect(screen.getByText(/^5 fotos$/i)).toBeInTheDocument();
   });
 
@@ -712,10 +715,10 @@ describe('Correção de Fotos e Mapas em Retornos de Planos', () => {
     render(<PlanoVisitasTimeline plano={plano} fotosDoPlano={fotosDoPlano} />);
 
     // 3 fotos de avaliação na Visita 1 (2 soltas + 1 com mapaOverlay de avaliação)
-    expect(screen.getByText(/Avaliação · 3 fotos/i)).toBeInTheDocument();
+    expect(screen.getByText('Avaliação')).toBeInTheDocument();
     expect(screen.getByText(/^3 fotos$/i)).toBeInTheDocument();
     // Foto com mapaOverlay de procedimento aparece na Visita 2 sob Mapa de Aplicação (não em Avaliação)
-    expect(screen.getByText(/Mapa de Aplicação · 1 foto/i)).toBeInTheDocument();
+    expect(screen.getByText('Mapa de Aplicação')).toBeInTheDocument();
     expect(screen.queryByText(/Outros Registros/i)).not.toBeInTheDocument();
   });
 
@@ -807,8 +810,8 @@ describe('Correção de Fotos e Mapas em Retornos de Planos', () => {
     expect(screen.getByText('Avaliação + Procedimento')).toBeInTheDocument();
     expect(screen.getByText('Descrição da consulta da manhã')).toBeInTheDocument();
     expect(screen.getByText('Descrição da consulta da tarde')).toBeInTheDocument();
-    expect(screen.getByText(/Avaliação · 1 foto/i)).toBeInTheDocument();
-    expect(screen.getByText(/Antes · 1 foto/i)).toBeInTheDocument();
+    expect(screen.getByText('Avaliação')).toBeInTheDocument();
+    expect(screen.getByText('Antes')).toBeInTheDocument();
   });
 
   it('unifica visita mista (Retorno + novo Procedimento no mesmo atendimentoId), ignora PF cancelado V170 e não vaza descrição do pai para retorno separado', () => {
@@ -929,8 +932,8 @@ describe('Correção de Fotos e Mapas em Retornos de Planos', () => {
     expect(screen.getAllByText('Descrição exclusiva do dia 1')).toHaveLength(1);
     expect(screen.getAllByText(textoLongo)).toHaveLength(1);
     // Ambas fotos na visita mista
-    expect(screen.getByText(/Mapa de Aplicação · 1 foto/i)).toBeInTheDocument();
-    expect(screen.getByText(/Mapa de Retorno · 1 foto/i)).toBeInTheDocument();
+    expect(screen.getByText('Mapa de Aplicação')).toBeInTheDocument();
+    expect(screen.getByText('Mapa de Retorno')).toBeInTheDocument();
     expect(screen.getByText(/^2 fotos$/i)).toBeInTheDocument();
   });
 
@@ -978,7 +981,9 @@ describe('Correção de Fotos e Mapas em Retornos de Planos', () => {
       />,
     );
 
-    const texto = container.textContent || '';
-    expect(texto.indexOf('Avaliação · 1 foto')).toBeLessThan(texto.indexOf('Antes · 1 foto'));
+    // A contagem fica só no cabeçalho "Fotos desta Visita"; os rótulos das categorias são só o nome.
+    const rotulos = [...container.querySelectorAll('span.uppercase.font-extrabold')].map((s) => s.textContent);
+    expect(rotulos.indexOf('Avaliação')).toBeGreaterThan(-1);
+    expect(rotulos.indexOf('Avaliação')).toBeLessThan(rotulos.indexOf('Antes'));
   });
 });

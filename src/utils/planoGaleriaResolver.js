@@ -4,7 +4,7 @@
  */
 
 import { parseGaleriaLegenda, itemDataReferenciaISO } from './pacienteGaleria.js';
-import { diaDoInstante } from './datasClinica.js';
+import { diaDoInstante, ehInstante, formatarInstante } from './datasClinica.js';
 
 const STATUS_PF_CANCELADO = new Set(['cancelado', 'reagendado', 'nao_compareceu', 'faltou']);
 
@@ -416,8 +416,13 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
 
     // Se o procedimento não estiver vinculado a nenhum item de plano e nem mapeado no procedimentoFeitoToPlanoItemMap
     if (pfId && (!pItemId || !itemToPlanoMap.has(pItemId)) && !procedimentoFeitoToPlanoItemMap.has(pfId)) {
-      const dataISO = diaDoInstante(proc.criadoEm, fuso) || (proc.criadoEm ? String(proc.criadoEm).slice(0, 10) : 'sem-data');
-      const horaInicio = proc.criadoEm ? String(proc.criadoEm).slice(11, 16) : (proc.horaInicio ? String(proc.horaInicio).slice(11, 16) : null);
+      // Data do ATENDIMENTO (horaInicio, informado no lançamento), com recuo para a criação do registro.
+      // Convertida pelo fuso da clínica para exibir e ordenar (lançamento retroativo fica no dia certo).
+      const instanteAtendimento = proc.horaInicio || proc.criadoEm || null;
+      const dataISO = diaDoInstante(instanteAtendimento, fuso) || (instanteAtendimento ? String(instanteAtendimento).slice(0, 10) : 'sem-data');
+      const horaInicio = instanteAtendimento
+        ? (ehInstante(instanteAtendimento) ? formatarInstante(instanteAtendimento, fuso, 'hora') : String(instanteAtendimento).slice(11, 16)) || null
+        : null;
       const atId = proc.atendimentoId || proc.atendimento?.id || null;
       const sessaoChave = atId ? ('at_' + atId) : (horaInicio ? ('sessao_' + dataISO + '_' + horaInicio) : null);
       const chave = atId ? ('at_' + atId) : (agId ? ('ag_' + agId) : (sessaoChave || ('pf_' + pfId)));

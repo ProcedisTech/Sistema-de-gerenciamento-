@@ -14,7 +14,6 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import {
-  formatDataPt,
   formatValorBrl,
 } from '../../utils/planejamentoDraftUtils.js';
 import {
@@ -94,6 +93,8 @@ export function PlanoItemCard({
   const valorLabel = formatValorBrl(item.valorOrcado);
   const showReagendar = Boolean(canReagendar && isAtivo && canReagendarItem(plano, item));
   const showAgendar = Boolean(canAgendar && isAtivo && !showReagendar);
+  // P3: com data marcada há três botões; o valor e as ações descem para baixo do nome até telas bem largas.
+  const largo = Boolean(!isRealizado && item.sessaoAtiva?.dataAgendamento);
 
   const handleEscolherOffset = (diasOffset) => {
     setShowDataMenu(false);
@@ -218,10 +219,10 @@ export function PlanoItemCard({
       }`}
       style={entranceDelayMs != null ? { animationDelay: `${entranceDelayMs}ms` } : undefined}
     >
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-4">
+      <div className={largo ? 'flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-2.5 2xl:gap-4' : 'flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-4'}>
         {/* LADO ESQUERDO: CHECKBOX + INFOS */}
         <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-          {selecionavel && !isRealizado && (
+          {selecionavel && isAtivo && !isRealizado && (
             <button
               type="button"
               onClick={(e) => {
@@ -269,7 +270,7 @@ export function PlanoItemCard({
               <span
                 className={`text-sm font-semibold ${
                   isRealizado
-                    ? 'line-through text-slate-400'
+                    ? 'text-slate-600'
                     : 'text-slate-800'
                 }`}
               >
@@ -279,9 +280,26 @@ export function PlanoItemCard({
 
             {/* METADADOS COMPACTOS */}
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400 mt-0.5">
-              <span className={`px-1.5 py-0.2 rounded font-medium ${itemStatus.pillClass}`}>
-                {itemStatus.label}
-              </span>
+              {(() => {
+                // P1: o estado fica só no selo; a hora curta entra nele (a data já está no cabeçalho da visita).
+                // Instante UTC (OffsetDateTime) vira hora no fuso da clínica; texto "HH:mm" só é cortado.
+                const horaCurta = (h) => (ehInstante(h) ? formatarInstante(h, fuso, 'hora') : String(h).slice(0, 5));
+                const hora = isRealizado
+                  ? item.horaRealizacao ||
+                    item.sessaoRealizada?.horaRealizacao ||
+                    item.sessaoRealizada?.horaInicio ||
+                    item.sessaoAtiva?.horaInicio ||
+                    _visitaHora
+                  : item.sessaoAtiva?.dataAgendamento
+                    ? item.sessaoAtiva?.horaInicio
+                    : null;
+                return (
+                  <span className={`px-1.5 py-0.2 rounded font-medium ${itemStatus.pillClass}`}>
+                    {itemStatus.label}
+                    {hora ? ` · ${horaCurta(hora)}` : ''}
+                  </span>
+                );
+              })()}
               <span>·</span>
               {duracaoMin ? (
                 <>
@@ -304,49 +322,6 @@ export function PlanoItemCard({
                   </span>
                 </>
               )}
-              {(() => {
-                // Instante UTC (OffsetDateTime) vira dia/hora no fuso da clínica; texto "HH:mm" só é cortado.
-                const horaCurta = (h) => (ehInstante(h) ? formatarInstante(h, fuso, 'hora') : String(h).slice(0, 5));
-                const diaCurto = (d) => formatDataPt(ehInstante(d) ? diaDoInstante(d, fuso) : d);
-                const dataRealizada =
-                  item.dataRealizacao ||
-                  item.realizadoEm ||
-                  item.sessaoRealizada?.dataRealizacao ||
-                  item.sessaoRealizada?.realizadoEm ||
-                  item.sessaoRealizada?.dataAgendamento ||
-                  item.sessaoAtiva?.dataAgendamento ||
-                  (isRealizado ? (item.dataPlanejada || _visitaData) : null);
-                const horaRealizada =
-                  item.horaRealizacao ||
-                  item.sessaoRealizada?.horaRealizacao ||
-                  item.sessaoRealizada?.horaInicio ||
-                  item.sessaoAtiva?.horaInicio ||
-                  (isRealizado ? _visitaHora : null);
-
-                if (isRealizado && dataRealizada) {
-                  return (
-                    <>
-                      <span>·</span>
-                      <span className="text-slate-500 font-medium">
-                        Realizado em {diaCurto(dataRealizada)}
-                        {horaRealizada ? ` às ${horaCurta(horaRealizada)}` : ''}
-                      </span>
-                    </>
-                  );
-                }
-                if (item.sessaoAtiva?.dataAgendamento) {
-                  return (
-                    <>
-                      <span>·</span>
-                      <span className="text-teal-700 font-medium">
-                        Agendado em {formatDataPt(item.sessaoAtiva.dataAgendamento)}
-                        {item.sessaoAtiva.horaInicio ? ` às ${String(item.sessaoAtiva.horaInicio).slice(0, 5)}` : ''}
-                      </span>
-                    </>
-                  );
-                }
-                return null;
-              })()}
             </div>
 
             {item.sessaoRetornoAtiva?.dataAgendamento && (
@@ -361,21 +336,10 @@ export function PlanoItemCard({
         </div>
 
         {/* LADO DIREITO: VALOR + AÇÕES V6 */}
-        <div className="flex items-center justify-between lg:justify-end gap-2.5 sm:gap-3 shrink-0 flex-wrap sm:flex-nowrap border-t lg:border-t-0 border-slate-100 pt-2.5 lg:pt-0 mt-0.5 lg:mt-0">
-          <div className="text-left lg:text-right shrink-0">
+        <div className={largo ? 'flex items-center justify-between 2xl:justify-end gap-2.5 sm:gap-3 shrink-0 flex-wrap sm:flex-nowrap border-t 2xl:border-t-0 border-slate-100 pt-2.5 2xl:pt-0 mt-0.5 2xl:mt-0' : 'flex items-center justify-between lg:justify-end gap-2.5 sm:gap-3 shrink-0 flex-wrap sm:flex-nowrap border-t lg:border-t-0 border-slate-100 pt-2.5 lg:pt-0 mt-0.5 lg:mt-0'}>
+          <div className={largo ? 'text-left 2xl:text-right shrink-0' : 'text-left lg:text-right shrink-0'}>
             <div className="text-sm font-bold text-slate-800 tabular-nums">
               {item.isRetorno ? 'Incluso' : valorLabel}
-            </div>
-            <div className="text-[10px] text-slate-400 font-medium">
-              {item.isRetorno
-                ? 'retorno'
-                : isRealizado
-                  ? 'concluído'
-                  : item.sessaoAtiva?.dataAgendamento
-                    ? 'agendado'
-                    : item.dataPlanejada
-                      ? 'planejado'
-                      : 'sem data'}
             </div>
           </div>
 
@@ -550,7 +514,7 @@ export function PlanoItemCard({
               )}
 
               {/* INICIAR ATENDIMENTO */}
-              {canBaixa && (
+              {canBaixa && isAtivo && (
                 <button
                   type="button"
                   disabled={mutating}
@@ -598,7 +562,7 @@ export function PlanoItemCard({
             </div>
           ) : (
             <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
-              {onAgendarRetornoItem && !item.sessaoRetornoAtiva?.agendaId && (
+              {onAgendarRetornoItem && isAtivo && !item.sessaoRetornoAtiva?.agendaId && (
                 <button
                   type="button"
                   disabled={mutating}

@@ -179,17 +179,17 @@ describe("PastaAtendimentosAvulsos rede - filtros, paginacao, expansao", () => {
       ...container.querySelectorAll("span.uppercase.font-extrabold"),
     ].map((s) => s.textContent);
     expect(rotulos).toEqual([
-      "Avaliação · 1 foto",
-      "Antes · 1 foto",
-      "Mapa de Retorno · 1 foto",
-      "Pós-Imediato · 1 foto",
-      "Depois · 1 foto",
-      "Outros Registros · 1 foto",
+      "Avaliação",
+      "Antes",
+      "Mapa de Retorno",
+      "Pós-Imediato",
+      "Depois",
+      "Outros Registros",
     ]);
     expect(
-      screen.getByText("Fotos Registradas neste Procedimento (6):"),
+      screen.getByText("Fotos Registradas neste Procedimento"),
     ).not.toBeNull();
-    expect(screen.getByText("Retornos Vinculados (2):")).not.toBeNull();
+    expect(screen.getByText("Retornos Vinculados")).not.toBeNull();
     expect(screen.getByText("Ret A")).not.toBeNull();
     expect(screen.getByText("Retorno / Retoque")).not.toBeNull();
     expect(screen.getByText("12/04/2026")).not.toBeNull();

@@ -134,8 +134,8 @@ describe('AtendimentosAvulsosTab', () => {
       />
     );
 
-    // Deve mostrar o contador "1 atendimento"
-    expect(screen.getByText('1 atendimento')).toBeInTheDocument();
+    // S1: a contagem de atendimentos não se repete ao lado do título (já aparece na aba)
+    expect(screen.queryByText('1 atendimento')).toBeNull();
 
     // Deve mostrar o título e a descrição da aba
     expect(screen.getByRole('heading', { level: 3, name: 'Atendimentos Sem Plano' })).toBeInTheDocument();
@@ -179,7 +179,7 @@ describe('AtendimentosAvulsosTab', () => {
       />
     );
 
-    expect(screen.getByText('2 atendimentos')).toBeInTheDocument();
+    expect(screen.queryByText('2 atendimentos')).toBeNull();
     expect(screen.getByText('Bioestimulador de Colágeno')).toBeInTheDocument();
     expect(screen.getByText('Limpeza de Pele Profunda')).toBeInTheDocument();
   });
