@@ -93,7 +93,7 @@ describe("AnamnesePage: caminho ate a assinatura", () => {
     const erro = /solicitação ativa/;
     expect(await screen.findByText(erro)).toBeInTheDocument();
     await userEvent.click(botao(/Continuar para assinatura/));
-    expect(await screen.findByText("Aceito o termo")).toBeInTheDocument();
+    expect(await screen.findByRole("checkbox")).toBeInTheDocument();
     expect(screen.queryByText(erro)).not.toBeInTheDocument();
   });
 });

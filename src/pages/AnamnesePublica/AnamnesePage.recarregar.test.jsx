@@ -109,7 +109,7 @@ const preencher = async () => {
 };
 const assinarSemEnviar = async () => {
   await userEvent.click(screen.getByRole("button", { name: /Continuar para assinatura/ }));
-  await userEvent.click(await screen.findByText("Aceito o termo"));
+  await userEvent.click(await screen.findByRole("checkbox"));
   desenharTraco();
 };
 const enviar = async () => {

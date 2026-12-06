@@ -166,7 +166,7 @@ async function ateAssinatura(dados = payload()) {
   await userEvent.click(
     screen.getByRole("button", { name: /Continuar para assinatura/ }),
   );
-  await screen.findByText("Aceito o termo");
+  await screen.findByRole("checkbox");
 }
 async function enviarAssinado(nomeBotao = "Confirmar e Enviar Anamnese") {
   await userEvent.click(screen.getByRole("checkbox"));
@@ -606,7 +606,7 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
       await userEvent.click(
         screen.getByRole("button", { name: /Continuar para assinatura/ }),
       );
-      await screen.findByText("Aceito o termo");
+      await screen.findByRole("checkbox");
       await enviarAssinado();
       await screen.findByText("Enviado com sucesso!");
       const corpo = corpoDe("/responder");
@@ -695,7 +695,7 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
       await userEvent.click(
         screen.getByRole("button", { name: /Continuar para assinatura/ }),
       );
-      expect(await screen.findByText("Aceito o termo")).toBeInTheDocument();
+      expect(await screen.findByRole("checkbox")).toBeInTheDocument();
     });
 
     it("Voltar e revisar respostas volta ao formulario com as respostas mantidas", async () => {
@@ -713,14 +713,12 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
   });
 
   describe("envio das respostas", () => {
-    it("sem aceitar o termo: mensagem e nenhum POST", async () => {
+    it("sem marcar a declaracao: quadro fechado, envio apagado e nenhum POST", async () => {
       await ateAssinatura();
-      await userEvent.click(
-        screen.getByRole("button", { name: "Confirmar e Enviar Anamnese" }),
-      );
-      expect(
-        screen.getByText("Você precisa aceitar o termo para continuar."),
-      ).toBeInTheDocument();
+      expect(screen.queryByLabelText("Quadro de assinatura")).toBeNull();
+      const enviar = screen.getByRole("button", { name: "Confirmar e Enviar Anamnese" });
+      expect(enviar).toBeDisabled();
+      await userEvent.click(enviar);
       expect(chamadas("/responder").length).toBe(0);
     });
 
@@ -793,7 +791,7 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
       await userEvent.click(
         screen.getByRole("button", { name: /Continuar para assinatura/ }),
       );
-      await screen.findByText("Aceito o termo");
+      await screen.findByRole("checkbox");
       await enviarAssinado();
       await screen.findByText("Enviado com sucesso!");
       const corpo = corpoDe("/responder");
@@ -915,7 +913,7 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
       await userEvent.click(
         screen.getByRole("button", { name: /Continuar para assinatura/ }),
       );
-      await screen.findByText("Aceito o termo");
+      await screen.findByRole("checkbox");
       await enviarAssinado();
       await screen.findByText("Enviado com sucesso!");
       expect(chamadas("/responder").length).toBe(1);
@@ -937,7 +935,7 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
       await userEvent.click(
         screen.getByRole("button", { name: /Continuar para assinatura/ }),
       );
-      await screen.findByText("Aceito o termo");
+      await screen.findByRole("checkbox");
       await enviarAssinado();
       await screen.findByText("Enviado com sucesso!");
       expect(corpoDe("/responder").vinculosReacao).toEqual([
@@ -1041,7 +1039,7 @@ describe("AnamnesePage rede (caixa-preta do original)", () => {
       await userEvent.click(
         await screen.findByRole("button", { name: "Confirmar e assinar" }),
       );
-      await screen.findByText("Aceito o termo");
+      await screen.findByRole("checkbox");
       expect(
         screen.getByRole("button", { name: "Voltar à ficha" }),
       ).toBeInTheDocument();

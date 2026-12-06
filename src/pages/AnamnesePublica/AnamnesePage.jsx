@@ -19,6 +19,9 @@ import { possuiTracoValido } from '../PublicSignature/assinaturaPublicaHelpers.j
 
 const MSG_HIDRATACAO_FALHOU = 'Não foi possível carregar as respostas da entrevista. Recarregue a página ou peça ajuda à recepção.';
 const MSG_ERRO_ENVIO = 'Erro ao enviar respostas. Tente novamente.';
+// Ficha sem declaração própria usa o texto padrão (decisão do Johnn, 06/12): o paciente sempre declara antes de assinar.
+export const DECLARACAO_PADRAO = 'Declaro que as informações prestadas são verdadeiras e completas.';
+const declaracaoDaFicha = (modelo) => (modelo?.textoDeclaracao?.trim() ? modelo.textoDeclaracao : DECLARACAO_PADRAO);
 const MSG_CPF_INVALIDO = 'CPF inválido. Digite 11 números.';
 const MSG_CODIGO_INCORRETO = 'Código incorreto. Confira os 6 dígitos e tente novamente.';
 const CABECALHOS_JSON = {
@@ -276,6 +279,11 @@ export function AnamnesePage() {
   const [respostas, setRespostas] = useState({});
   const [aceiteTermo, setAceiteTermo] = useState(false);
   const quadroRef = useRef(null);
+  // Desmarcar a declaração fecha o quadro: a assinatura some junto com o canvas desmontado.
+  const marcarDeclaracao = (marcado) => {
+    setAceiteTermo(marcado);
+    setErrorMsg('');
+  };
   const [estado, setEstado] = useState('ENTRADA_CPF'); // ENTRADA_CPF | ENTRADA_CODIGO | VALIDA | SEM_SOLICITACAO | FORMULARIO | ASSINATURA | SUCESSO
   const fusoPublico = lookupData?.fusoHorario ?? FUSO_PADRAO;
   const [hydrationToken, setHydrationToken] = useState(null);
@@ -445,8 +453,7 @@ export function AnamnesePage() {
 
   const enviarRespostas = async () => {
     const { modelo } = lookupData;
-    const temTermo = Boolean(modelo?.textoDeclaracao?.trim());
-    const pendencia = temTermo && !aceiteTermo
+    const pendencia = !aceiteTermo
       ? 'Você precisa aceitar o termo para continuar.'
       : !possuiTracoValido(quadroRef.current) && 'Por favor, assine antes de enviar.';
     if (pendencia) {
@@ -458,7 +465,8 @@ export function AnamnesePage() {
       cpf: somenteDigitos(cpf),
       clinic: clinicSlug,
       codigo,
-      ...(temTermo ? { aceiteTermo: true, termoAceito: modelo.textoDeclaracao } : {}),
+      aceiteTermo: true,
+      termoAceito: declaracaoDaFicha(modelo),
       anamneseId: modelo?.anamneseId,
       respostas: modoConfirmacao ? {} : montarRespostasSerializadas(modelo),
       perguntaIdsVisiveis: collectPerguntaIdsVisiveis(modelo?.categorias, respostas, toPerguntaFromPublica),
@@ -594,7 +602,7 @@ export function AnamnesePage() {
     const agoraMs = Date.now();
     const dataPreenchimento = formatarInstante(agoraMs, fusoPublico, 'data');
     const horaPreenchimento = formatarInstante(agoraMs, fusoPublico, { hour: '2-digit', minute: '2-digit' });
-    const temTermo = Boolean(modelo.textoDeclaracao?.trim());
+    const textoDeclaracao = declaracaoDaFicha(modelo);
     const rotuloConfirmar = modoConfirmacao ? 'Confirmar e assinar' : 'Confirmar e Enviar Anamnese';
     return (
       <Moldura>
@@ -604,32 +612,44 @@ export function AnamnesePage() {
           {`Data do preenchimento: ${dataPreenchimento} às ${horaPreenchimento}`}
         </p>
         <CaixaDeErro texto={errorMsg} />
-        {temTermo ? (
-          <>
-            <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">{modelo.textoDeclaracao}</p>
-            <label className="flex items-start gap-3">
-              <input
-                type="checkbox"
-                checked={aceiteTermo}
-                onChange={(evento) => setAceiteTermo(evento.target.checked)}
-                className="mt-0.5 h-5 w-5 flex-shrink-0 cursor-pointer rounded border-slate-300 text-[#00a88e] focus:ring-[#00a88e]"
-              />
-              <span className="text-sm font-medium leading-snug text-slate-700">Aceito o termo</span>
-            </label>
-          </>
-        ) : null}
-        <p className="text-sm font-medium text-slate-700">Assine no quadro abaixo</p>
-        <div className="flex h-44">
-          <QuadroDaAssinatura sigCanvasRef={quadroRef} />
-        </div>
-        <button
-          type="button"
-          onClick={() => quadroRef.current?.clear()}
-          className="self-start text-[12px] font-medium text-[#64748b] hover:text-[#475569]"
+        <label
+          className={`flex cursor-pointer items-start gap-3.5 rounded-2xl border-2 p-4 transition-colors ${
+            aceiteTermo
+              ? 'border-teal-600 bg-teal-50 shadow-[0_0_0_4px_rgba(13,148,136,0.12)]'
+              : 'border-teal-200 bg-white hover:border-teal-400'
+          }`}
         >
-          Limpar
-        </button>
-        <button type="button" onClick={enviarRespostas} disabled={loading} className={`${ESTILO.principal} disabled:opacity-50`}>
+          <input
+            type="checkbox"
+            checked={aceiteTermo}
+            onChange={(evento) => marcarDeclaracao(evento.target.checked)}
+            className="mt-0.5 h-6 w-6 flex-shrink-0 cursor-pointer rounded border-slate-300 text-[#0d9488] focus:ring-[#0d9488]"
+          />
+          <span className="min-w-0">
+            <span className="block whitespace-pre-line text-[15px] font-semibold leading-relaxed text-slate-800">
+              {textoDeclaracao}
+            </span>
+            {aceiteTermo ? null : (
+              <span className="mt-1.5 block text-[13px] font-medium text-teal-700">Marque para liberar a assinatura.</span>
+            )}
+          </span>
+        </label>
+        {aceiteTermo ? (
+          <div className="flex flex-col gap-3 animate-in fade-in duration-300">
+            <p className="text-sm font-medium text-slate-700">Assine no quadro abaixo</p>
+            <div className="flex h-44">
+              <QuadroDaAssinatura sigCanvasRef={quadroRef} />
+            </div>
+            <button
+              type="button"
+              onClick={() => quadroRef.current?.clear()}
+              className="self-start text-[12px] font-medium text-[#64748b] hover:text-[#475569]"
+            >
+              Limpar
+            </button>
+          </div>
+        ) : null}
+        <button type="button" onClick={enviarRespostas} disabled={loading || !aceiteTermo} className={`${ESTILO.principal} disabled:opacity-50`}>
           {rotuloConfirmar}
         </button>
         <button type="button" onClick={() => setEstado('FORMULARIO')} disabled={loading} className={ESTILO.voltar}>
