@@ -83,8 +83,8 @@ describe("HorarioClinicaPanel: rede de caracterizacao", () => {
     expect(screen.queryByRole("status")).toBeNull();
     expect(salvar()).toBeDisabled();
     expect(salvar().hasAttribute("title")).toBe(false);
-    expect(salvar().className).toContain("cursor-not-allowed");
-    expect(salvar().className).not.toContain("bg-[#00a88e]");
+    // barra fixa (06/12): Salvar apagado por disabled, mesma cor da barra do perfil de acesso
+    expect(salvar().className).toContain("disabled:cursor-not-allowed");
     expect(screen.queryByText("Alterações não salvas")).toBeNull();
   });
 
@@ -103,7 +103,7 @@ describe("HorarioClinicaPanel: rede de caracterizacao", () => {
       screen.getByRole("switch", { name: "Terça-feira inativo" }),
     );
     expect(salvar()).toBeDisabled();
-    expect(salvar().className).toContain("cursor-not-allowed");
+    expect(salvar().className).toContain("disabled:cursor-not-allowed");
   });
 
   it("ignora itens inativos, nulos e fora de 0..6; corta segundos e mostra turnos do servidor", async () => {
@@ -180,9 +180,9 @@ describe("HorarioClinicaPanel: rede de caracterizacao", () => {
       target: { value: "18:30" },
     });
     await waitFor(() => expect(salvar()).toBeEnabled());
-    expect(screen.getByText("Alterações não salvas")).toBeTruthy();
-    expect(salvar().className).toContain("bg-[#00a88e]");
-    expect(salvar().className).not.toContain("cursor-not-allowed");
+    // barra fixa (06/12): só Cancelar e Salvar, sem texto de estado
+    expect(screen.queryByText("Alterações não salvas")).toBeNull();
+    expect(salvar().className).toContain("bg-app-accent");
     fireEvent.click(salvar());
     await waitFor(() => expect(api.atualizar).toHaveBeenCalledTimes(1));
     expect(api.atualizar).toHaveBeenCalledWith("org-1", [

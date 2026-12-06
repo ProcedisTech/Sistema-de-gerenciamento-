@@ -74,6 +74,8 @@ describe("useAuthState rede - valores iniciais e forma", () => {
         "isLoggedIn",
         "loginError",
         "loginSubmitting",
+        "loginTentativas",
+        "loginBloqueadoAte",
         "password",
         "setIsLoggedIn",
         "setLoginError",
@@ -190,10 +192,10 @@ describe("useAuthState rede - handleLogin", () => {
     );
   });
 
-  it("erro com mensagem: mostra a mensagem, retorna false, mantém a senha, sem toast", async () => {
+  it("erro de credencial: frase única em português, retorna false, limpa a senha, conta a tentativa, sem toast", async () => {
     supabase.auth.signInWithPassword.mockResolvedValue({
       data: { user: null },
-      error: { message: "Mensagem falsa do servidor" },
+      error: { message: "Invalid login credentials", status: 400 },
     });
     const hook = await montar();
     await preencher(hook);
@@ -202,8 +204,11 @@ describe("useAuthState rede - handleLogin", () => {
       retorno = await hook.result.current.handleLogin({ preventDefault() {} });
     });
     expect(retorno).toBe(false);
-    expect(hook.result.current.loginError).toBe("Mensagem falsa do servidor");
-    expect(hook.result.current.password).toBe(SENHA_FALSA);
+    expect(hook.result.current.loginError).toBe(
+      "E-mail ou senha incorretos. Confira e tente de novo.",
+    );
+    expect(hook.result.current.password).toBe("");
+    expect(hook.result.current.loginTentativas).toBe(1);
     expect(hook.result.current.isLoggedIn).toBe(false);
     expect(hook.result.current.loginSubmitting).toBe(false);
     expect(fake.toast.success).not.toHaveBeenCalled();
@@ -219,10 +224,12 @@ describe("useAuthState rede - handleLogin", () => {
     await act(async () => {
       await hook.result.current.handleLogin({ preventDefault() {} });
     });
-    expect(hook.result.current.loginError).toBe("Usuário ou senha incorretos.");
+    expect(hook.result.current.loginError).toBe(
+      "E-mail ou senha incorretos. Confira e tente de novo.",
+    );
   });
 
-  it("rejeição: mensagem do erro ou frase padrão de conexão; libera o envio", async () => {
+  it("rejeição: frase de conexão em português; libera o envio", async () => {
     supabase.auth.signInWithPassword.mockRejectedValueOnce(
       new Error("Rede falsa fora"),
     );
@@ -233,14 +240,16 @@ describe("useAuthState rede - handleLogin", () => {
       retorno = await hook.result.current.handleLogin({ preventDefault() {} });
     });
     expect(retorno).toBe(false);
-    expect(hook.result.current.loginError).toBe("Rede falsa fora");
+    expect(hook.result.current.loginError).toBe(
+      "Não conseguimos entrar agora. Confira a conexão e tente de novo.",
+    );
     expect(hook.result.current.loginSubmitting).toBe(false);
     supabase.auth.signInWithPassword.mockRejectedValueOnce({});
     await act(async () => {
       await hook.result.current.handleLogin({ preventDefault() {} });
     });
     expect(hook.result.current.loginError).toBe(
-      "Não foi possível conectar. Tente novamente.",
+      "Não conseguimos entrar agora. Confira a conexão e tente de novo.",
     );
   });
 
@@ -263,6 +272,64 @@ describe("useAuthState rede - handleLogin", () => {
       await envio;
     });
     expect(hook.result.current.loginSubmitting).toBe(false);
+  });
+});
+
+describe("useAuthState rede - validação e tentativas", () => {
+  it("sem e-mail válido ou sem senha não chama o servidor", async () => {
+    const hook = await montar();
+    await act(async () => {
+      await hook.result.current.handleLogin({ preventDefault() {} });
+    });
+    expect(hook.result.current.loginError).toBe("Digite seu e-mail.");
+    await preencher(hook, "ana sem arroba");
+    await act(async () => {
+      await hook.result.current.handleLogin({ preventDefault() {} });
+    });
+    expect(hook.result.current.loginError).toMatch(/^Confira o e-mail/);
+    await preencher(hook, "ana@clinica.test", "");
+    await act(async () => {
+      await hook.result.current.handleLogin({ preventDefault() {} });
+    });
+    expect(hook.result.current.loginError).toBe("Digite sua senha.");
+    expect(supabase.auth.signInWithPassword).not.toHaveBeenCalled();
+  });
+
+  it("e-mail não confirmado tem frase própria e não conta tentativa", async () => {
+    supabase.auth.signInWithPassword.mockResolvedValue({
+      data: { user: null },
+      error: { code: "email_not_confirmed", message: "Email not confirmed" },
+    });
+    const hook = await montar();
+    await preencher(hook);
+    await act(async () => {
+      await hook.result.current.handleLogin({ preventDefault() {} });
+    });
+    expect(hook.result.current.loginError).toMatch(/^Confirme seu e-mail/);
+    expect(hook.result.current.loginTentativas).toBe(0);
+  });
+
+  it("na 5ª senha errada espera 30 s sem chamar o servidor", async () => {
+    supabase.auth.signInWithPassword.mockResolvedValue({
+      data: { user: null },
+      error: { message: "Invalid login credentials", status: 400 },
+    });
+    const hook = await montar();
+    for (let i = 0; i < 5; i += 1) {
+      await preencher(hook);
+      await act(async () => {
+        await hook.result.current.handleLogin({ preventDefault() {} });
+      });
+    }
+    expect(supabase.auth.signInWithPassword).toHaveBeenCalledTimes(5);
+    expect(hook.result.current.loginTentativas).toBe(5);
+    expect(hook.result.current.loginBloqueadoAte).toBeGreaterThan(Date.now() + 25000);
+    expect(hook.result.current.loginError).toMatch(/^Muitas tentativas/);
+    await preencher(hook);
+    await act(async () => {
+      await hook.result.current.handleLogin({ preventDefault() {} });
+    });
+    expect(supabase.auth.signInWithPassword).toHaveBeenCalledTimes(5);
   });
 });
 

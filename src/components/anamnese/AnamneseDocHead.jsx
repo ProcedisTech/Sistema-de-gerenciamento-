@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Check, Library, PenLine } from 'lucide-react';
+import { Check, Eye, Library, PenLine } from 'lucide-react';
 import {
   DOCHEAD,
   DOCTITLE,
@@ -31,6 +31,7 @@ export function AnamneseDocHead({
   onBack,
   especialidades,
   onOpenBiblioteca,
+  onPreview,
 }) {
   const especRef = useRef(null);
   const [openEspec, setOpenEspec] = useState(false);
@@ -91,6 +92,12 @@ export function AnamneseDocHead({
         >
           {state.padrao ? 'É a ficha padrão da clínica' : 'Usar nos novos atendimentos'}
         </button>
+        {onPreview ? (
+          <button type="button" onClick={onPreview} className={CHIP}>
+            <Eye className="h-3.5 w-3.5" aria-hidden />
+            Pré-visualizar
+          </button>
+        ) : null}
       </div>
 
       {hasSecoes ? (

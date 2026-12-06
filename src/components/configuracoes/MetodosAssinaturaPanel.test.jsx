@@ -75,12 +75,14 @@ describe("MetodosAssinaturaPanel", () => {
       name: "Salvar configurações",
     });
     await tela.waitFor(() => expect(duplo.getMinhas).toHaveBeenCalled());
+    // barra fixa (06/12): Salvar só acende com alteração
+    tela.fireEvent.click(tela.screen.getAllByRole("checkbox")[2]);
     tela.fireEvent.click(botao);
     await tela.waitFor(() => expect(duplo.atualizar).toHaveBeenCalled());
     expect(duplo.atualizar).toHaveBeenCalledWith("org-1", {
       permiteAssinaturaTablet: true,
       permiteAssinaturaQrCode: true,
-      permiteAssinaturaLink: false,
+      permiteAssinaturaLink: true,
     });
   });
 

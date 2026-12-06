@@ -6,6 +6,14 @@ import { supabase } from '../../lib/supabaseClient.js';
 import { useToast } from '../../contexts/useToast.js';
 import { SESSION_STORAGE_KEY } from '../../config/sessionTimeout';
 import { MENSAGEM_SESSAO_EXPIRADA } from '../../services/api.js';
+import {
+  emailValido,
+  erroDeEntrada,
+  ESPERA_MS,
+  MENSAGEM_MUITAS_TENTATIVAS,
+  MENSAGEM_SEM_CONEXAO,
+  TENTATIVAS_PARA_ESPERAR,
+} from '../auth/loginRegras.js';
 
 /** Saída por scope local não espera o signOut mais que isto (rede fora, lock preso). */
 export const LIMITE_SIGNOUT_LOCAL_MS = 3000;
@@ -96,6 +104,9 @@ export const useAuthState = (options = {}) => {
   const [showPassword, setShowPassword] = useState(false);
   const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [loginError, setLoginError] = useState('');
+  // Tentativas erradas seguidas nesta aba: na 3ª a tela sugere redefinir; na 5ª espera 30 s.
+  const [loginTentativas, setLoginTentativas] = useState(0);
+  const [loginBloqueadoAte, setLoginBloqueadoAte] = useState(0);
   /** Canal próprio do app entre abas (BroadcastChannel 'procedi-sessao'). */
   const canalSessaoRef = useRef(null);
   const handleLogoutRef = useRef(null);
@@ -170,25 +181,52 @@ export const useAuthState = (options = {}) => {
     };
   }, [applySessionFromSupabase]);
   const handleLogin = async (evento) => {
+    evento?.preventDefault();
+    const email = username.trim();
+    if (!emailValido(email)) {
+      setLoginError(
+        email ? 'Confira o e-mail. Ele precisa ter @ e o domínio, como nome@clinica.com.br.' : 'Digite seu e-mail.',
+      );
+      return false;
+    }
+    if (!password) {
+      setLoginError('Digite sua senha.');
+      return false;
+    }
+    if (Date.now() < loginBloqueadoAte) {
+      setLoginError(MENSAGEM_MUITAS_TENTATIVAS);
+      return false;
+    }
     setLoginSubmitting(true);
     setLoginError('');
-    evento?.preventDefault();
     try {
-      const email = username.trim();
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
-        setLoginError(error.message || 'Usuário ou senha incorretos.');
+        const { mensagem, contaTentativa } = erroDeEntrada(error);
+        if (contaTentativa) {
+          const tentativas = loginTentativas + 1;
+          setLoginTentativas(tentativas);
+          setPassword('');
+          if (tentativas >= TENTATIVAS_PARA_ESPERAR) {
+            setLoginBloqueadoAte(Date.now() + ESPERA_MS);
+            setLoginError(MENSAGEM_MUITAS_TENTATIVAS);
+            return false;
+          }
+        }
+        setLoginError(mensagem);
         return false;
       }
       if (data.user) {
         setAuthUser({ id: data.user.id, email: data.user.email });
         setIsLoggedIn(true);
       }
+      setLoginTentativas(0);
+      setLoginBloqueadoAte(0);
       setPassword('');
       toastSuccess('Login realizado com sucesso.');
       return true;
-    } catch (err) {
-      setLoginError(err?.message || 'Não foi possível conectar. Tente novamente.');
+    } catch {
+      setLoginError(MENSAGEM_SEM_CONEXAO);
       return false;
     } finally {
       setLoginSubmitting(false);
@@ -310,6 +348,8 @@ export const useAuthState = (options = {}) => {
     authUser,
     loginSubmitting: loginSubmitting,
     loginError: loginError,
+    loginTentativas,
+    loginBloqueadoAte,
     username: username,
     setUsername: setUsername,
     password: password,

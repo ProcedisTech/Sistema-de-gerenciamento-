@@ -128,5 +128,8 @@ export default {
       // toque: telas < 1024px ou aparelho de toque (alvo 44px); mouse >= 1024px fica como hoje
       require('tailwindcss/plugin')(({ addVariant }) =>
         addVariant('toque', '@media (max-width: 1023px), (pointer: coarse)')),
+      // painel-sm: o "sm" do perfil dentro do painel lateral da consulta, pela largura do PAINEL (container perfil-painel).
+      require('tailwindcss/plugin')(({ addVariant }) =>
+        addVariant('painel-sm', '@container perfil-painel (min-width: 640px)')),
     ],
 }

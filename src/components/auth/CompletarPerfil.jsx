@@ -3,6 +3,35 @@ import { Loader2, User } from 'lucide-react';
 import { resolveApiUrl } from '../../config/apiEnv';
 import { authHeadersForFetch } from '../../services/api';
 import { formatBrNationalParentheses } from '../../utils/phoneUtils';
+import { supabase } from '../../lib/supabaseClient.js';
+
+const MENSAGEM_FALHA_SALVAR = 'Não foi possível salvar seu perfil. Tente de novo.';
+
+/** Nome digitado no Cadastre-se (vai em user_metadata.nome_completo). */
+async function nomeDoCadastro() {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const nome = data?.session?.user?.user_metadata?.nome_completo;
+    return typeof nome === 'string' ? nome.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+async function enviarPerfil({ nomeCompleto, email, telefone }) {
+  const res = await fetch(resolveApiUrl('/api/auth/completar-perfil'), {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      ...(await authHeadersForFetch({ needsOrg: false })),
+      'Content-Type': 'application/json',
+    },
+    /** Backend: sempre as três chaves; telefone opcional → null ou "" */
+    body: JSON.stringify({ nomeCompleto, email, telefone }),
+  });
+  const corpo = await res.json().catch(() => ({}));
+  return res.ok ? null : corpo.message || corpo.detail || MENSAGEM_FALHA_SALVAR;
+}
 
 /**
  * Exibe enquanto o usuário (Supabase) ainda não tem nome completo registrado no backend Java.
@@ -18,31 +47,40 @@ export function CompletarPerfil({ onComplete, email }) {
   const checkPerfil = useCallback(async () => {
     setLoading(true);
     setError('');
+    // Seguindo adiante, a tela fica no carregando até o pai trocar de portão (sem piscar o formulário).
+    let seguiu = false;
     try {
       const res = await fetch(resolveApiUrl('/api/auth/me'), {
         credentials: 'include',
         headers: { ...(await authHeadersForFetch({ needsOrg: false })) },
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setLoading(false);
-        return;
-      }
-      const nome =
-        data?.nomeCompleto ??
-        data?.nome_completo ??
-        data?.user?.nomeCompleto ??
-        data?.user?.nome_completo;
+      const nome = res.ok
+        ? data?.nomeCompleto ?? data?.nome_completo ?? data?.user?.nomeCompleto ?? data?.user?.nome_completo
+        : null;
       if (nome && String(nome).trim()) {
+        seguiu = true;
         if (typeof onComplete === 'function') onComplete();
         return;
+      }
+      // Quem se cadastrou com nome não vê esta tela: o perfil é gravado com o nome do cadastro.
+      const nomeCadastro = await nomeDoCadastro();
+      const emailStr = String(email || '').trim();
+      if (nomeCadastro && emailStr) {
+        const falha = await enviarPerfil({ nomeCompleto: nomeCadastro, email: emailStr, telefone: null });
+        if (!falha) {
+          seguiu = true;
+          if (typeof onComplete === 'function') onComplete();
+          return;
+        }
+        setNomeCompleto(nomeCadastro);
       }
     } catch {
       setError('Não foi possível verificar seu cadastro.');
     } finally {
-      setLoading(false);
+      if (!seguiu) setLoading(false);
     }
-  }, [onComplete]);
+  }, [onComplete, email]);
 
   useEffect(() => {
     checkPerfil();
@@ -61,32 +99,17 @@ export function CompletarPerfil({ onComplete, email }) {
       return;
     }
     const telDigits = telefone.replace(/\D/g, '');
-    /** Backend: sempre as três chaves; telefone opcional → null ou "" */
-    const body = {
-      nomeCompleto: nome,
-      email: emailStr,
-      telefone: telDigits || null,
-    };
     setSaving(true);
     setError('');
     try {
-      const res = await fetch(resolveApiUrl('/api/auth/completar-perfil'), {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          ...(await authHeadersForFetch({ needsOrg: false })),
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(body),
-      });
-      const errBody = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(errBody.message || errBody.detail || errBody.error || `Erro ${res.status}`);
+      const falha = await enviarPerfil({ nomeCompleto: nome, email: emailStr, telefone: telDigits || null });
+      if (falha) {
+        setError(falha);
         return;
       }
       if (typeof onComplete === 'function') onComplete();
     } catch {
-      setError('Falha ao salvar. Tente novamente.');
+      setError(MENSAGEM_FALHA_SALVAR);
     } finally {
       setSaving(false);
     }

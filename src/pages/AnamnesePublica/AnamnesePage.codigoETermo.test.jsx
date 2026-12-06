@@ -2,7 +2,7 @@ import React, { StrictMode } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AnamnesePage } from "./AnamnesePage.jsx";
+import { AnamnesePage, DECLARACAO_PADRAO } from "./AnamnesePage.jsx";
 import { desenharTraco, prepararQuadro } from "./quadroDeTeste.js";
 
 vi.mock("../../config/apiEnv", () => ({ resolveApiUrl: (path) => path }));
@@ -164,7 +164,7 @@ describe("AnamnesePage codigo e termo", () => {
     montarFetch();
     renderizar();
     await ateAssinatura();
-    await userEvent.click(screen.getByText("Aceito o termo"));
+    await userEvent.click(screen.getByRole("checkbox"));
     await assinarEEnviar();
     await screen.findByText("Enviado com sucesso!");
     expect(corpoDe(chamadas("/responder")[0]).codigo).toBe(CODIGO);
@@ -174,7 +174,7 @@ describe("AnamnesePage codigo e termo", () => {
     montarFetch();
     renderizar();
     await ateAssinatura();
-    await userEvent.click(screen.getByText("Aceito o termo"));
+    await userEvent.click(screen.getByRole("checkbox"));
     await assinarEEnviar();
     await screen.findByText("Enviado com sucesso!");
     expect(window.location.href).not.toContain(CODIGO);
@@ -183,36 +183,36 @@ describe("AnamnesePage codigo e termo", () => {
     expect(guardado).not.toContain(CPF);
   });
 
-  it("8. com texto: texto na tela, sem aceite nao envia, com aceite manda aceiteTermo e termoAceito exato", async () => {
+  it("8. com texto: a declaracao da ficha e a caixa, sem marcar nao envia, marcada manda aceiteTermo e termoAceito exato", async () => {
     montarFetch();
     renderizar();
     await ateAssinatura();
     expect(screen.getByText(TERMO)).toBeInTheDocument();
     expect(screen.getByRole("checkbox")).not.toBeChecked();
-    await assinarEEnviar();
-    expect(await screen.findByText("Você precisa aceitar o termo para continuar.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirmar e Enviar Anamnese" })).toBeDisabled();
     expect(chamadas("/responder")).toHaveLength(0);
 
-    await userEvent.click(screen.getByText("Aceito o termo"));
-    await userEvent.click(screen.getByRole("button", { name: "Confirmar e Enviar Anamnese" }));
+    await userEvent.click(screen.getByText(TERMO));
+    await assinarEEnviar();
     await screen.findByText("Enviado com sucesso!");
     const corpo = corpoDe(chamadas("/responder")[0]);
     expect(corpo.aceiteTermo).toBe(true);
     expect(corpo.termoAceito).toBe(TERMO);
   });
 
-  it("9. sem texto: sem caixa, envia mesmo assim, corpo sem aceiteTermo/termoAceito", async () => {
+  it("9. sem texto: usa a declaracao padrao, exige marcar e manda o texto padrao", async () => {
     montarFetch({ textoDeclaracao: "" });
     renderizar();
     await ateAssinatura();
-    expect(screen.queryByText("Aceito o termo")).toBeNull();
-    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByText(DECLARACAO_PADRAO)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Quadro de assinatura")).toBeNull();
+    await userEvent.click(screen.getByRole("checkbox"));
     await assinarEEnviar();
     await screen.findByText("Enviado com sucesso!");
     expect(chamadas("/responder")).toHaveLength(1);
     const corpo = corpoDe(chamadas("/responder")[0]);
-    expect(corpo).not.toHaveProperty("aceiteTermo");
-    expect(corpo).not.toHaveProperty("termoAceito");
+    expect(corpo.aceiteTermo).toBe(true);
+    expect(corpo.termoAceito).toBe(DECLARACAO_PADRAO);
     expect(corpo.codigo).toBe(CODIGO);
   });
 
@@ -223,7 +223,7 @@ describe("AnamnesePage codigo e termo", () => {
     montarFetch({ responder: resp({ message }, status) });
     renderizar();
     await ateAssinatura();
-    await userEvent.click(screen.getByText("Aceito o termo"));
+    await userEvent.click(screen.getByRole("checkbox"));
     await assinarEEnviar();
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(chamadas("/responder")).toHaveLength(1);

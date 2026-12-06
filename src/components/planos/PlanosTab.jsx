@@ -1213,6 +1213,7 @@ export const PlanosTab = React.forwardRef(function PlanosTab({
   planejamentoIdAlvo = null, // endereço /planos/:id: abre e destaca esse plano
   onAbrirPlano,
   gravacaoBloqueada = false,
+  avisoGravacaoBloqueada = AVISO_CONSULTA_DE_OUTRO_PACIENTE,
 }, ref) {
   const { fuso } = useAgoraDaClinica();
   const isConsulta = variant === 'consulta';
@@ -1245,7 +1246,7 @@ export const PlanosTab = React.forwardRef(function PlanosTab({
   const gravar = useMemo(() => {
     const g = (fn) => (...a) => {
       if (gravacaoBloqueada) {
-        return Promise.reject(new Error(AVISO_CONSULTA_DE_OUTRO_PACIENTE));
+        return Promise.reject(new Error(avisoGravacaoBloqueada));
       }
       return fn(...a);
     };
@@ -1258,7 +1259,7 @@ export const PlanosTab = React.forwardRef(function PlanosTab({
       darBaixaItem: g(darBaixaItemApi),
       salvarPlano: g(salvarPlanoApi),
     };
-  }, [gravacaoBloqueada, criarPlanoApi, adicionarItemApi, editarItemApi, removerItemApi, alterarStatusPlanoApi, darBaixaItemApi, salvarPlanoApi]);
+  }, [gravacaoBloqueada, avisoGravacaoBloqueada, criarPlanoApi, adicionarItemApi, editarItemApi, removerItemApi, alterarStatusPlanoApi, darBaixaItemApi, salvarPlanoApi]);
   const { criarPlano, adicionarItem, editarItem, removerItem, alterarStatusPlano, darBaixaItem, salvarPlano } = gravar;
 
   const {

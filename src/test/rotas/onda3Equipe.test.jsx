@@ -95,9 +95,9 @@ describe('Onda 3 Equipe com o App montado', () => {
     await assentarMuito(8);
     await waitFor(() => expect(local()).toBe(caminhos.entrar()));
     for (const k of ['procedi_config_section', 'procedi_config_tab', 'activeView']) await waitFor(() => expect(sessionStorage.getItem(k)).toBeNull());
-    fireEvent.change(screen.getByPlaceholderText('E-mail ou nome cadastrado'), { target: { value: 'usr-1@teste.com' } });
-    fireEvent.change(screen.getByPlaceholderText('Sua senha'), { target: { value: 'segredo' } });
-    fireEvent.click(screen.getByText('Entrar no Sistema'));
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'usr-1@teste.com' } });
+    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'segredo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
     await assentarMuito(8);
     expect(local()).toBe(caminhos.pacientes());
   }, TIMEOUT);

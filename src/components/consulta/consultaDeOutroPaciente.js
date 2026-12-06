@@ -5,3 +5,7 @@ export function ehConsultaDeOutroPaciente(consulta, paciente) {
 
 export const AVISO_CONSULTA_DE_OUTRO_PACIENTE =
   'A consulta aberta é de outro paciente. Volte à consulta pelo atalho do topo.';
+
+/** Painel do perfil na consulta: com o planejamento aberto, a aba Planos do painel não grava (um editor por plano). */
+export const AVISO_PLANOS_SO_LEITURA_NO_PAINEL =
+  'O planejamento está aberto na consulta. Altere o plano por lá; aqui ele fica só para leitura.';

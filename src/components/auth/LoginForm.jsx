@@ -1,72 +1,171 @@
-import React, { useState } from 'react';
-import { Shield, Eye, EyeOff, Wifi } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CalendarCheck,
+  Camera,
+  Check,
+  ChevronRight,
+  Clock,
+  Eye,
+  EyeOff,
+  Loader2,
+  Mail,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient.js';
+import {
+  emailValido,
+  erroDeCadastro,
+  regrasDaSenha,
+  TENTATIVAS_PARA_SUGERIR,
+} from './loginRegras.js';
 
+// Campo em 16px: abaixo disso o iPhone dá zoom ao tocar.
 const CLASSE_CAMPO =
-  'w-full px-4 py-3 bg-[#f8fbfb] border border-slate-200 rounded-xl text-[14px] font-medium focus:ring-4 outline-none focus:ring-[#00a88e]/10 focus:border-[#00a88e] transition-all';
-const CLASSE_ROTULO = 'text-[13px] font-bold text-[#00a88e] block mb-2';
-const CLASSE_OLHO =
-  'absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#00a88e] transition-colors';
+  'w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-[16px] text-[#0f172a] outline-none transition-all placeholder:text-slate-400 focus:border-[#00a88e] focus:ring-4 focus:ring-[#00a88e]/15 disabled:bg-slate-50';
+// Rótulo escuro: o verde #00a88e no branco não passa no contraste AA para texto pequeno.
+const CLASSE_ROTULO = 'mb-2 block text-[14px] font-semibold text-[#0f172a]';
 const CLASSE_ENVIAR =
-  'w-full bg-[#00a88e] hover:bg-[#00967f] disabled:opacity-60 disabled:cursor-not-allowed text-white py-3 px-4 rounded-xl font-bold text-[14px] transition-all shadow-md border border-transparent mt-6 flex items-center justify-center gap-2';
+  'mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-transparent bg-[#00a88e] px-4 py-3 text-[16px] font-bold text-white shadow-md transition-all hover:bg-[#00967f] disabled:cursor-not-allowed disabled:opacity-60';
+const CLASSE_LINK = 'font-semibold text-[#0f766e] underline-offset-2 hover:underline disabled:opacity-60';
 
-function Asterisco() {
-  return <span className="text-red-500">*</span>;
+function Marca({ className = 'h-9 w-9' }) {
+  return (
+    <svg className={className} viewBox="0 0 32 32" aria-hidden="true">
+      <line x1="16" y1="8" x2="16" y2="24" stroke="#ffffff" strokeWidth="2.6" />
+      <circle cx="16" cy="8" r="5" fill="none" stroke="#ffffff" strokeWidth="2.6" />
+      <circle cx="16" cy="16" r="6" fill="#5eead4" />
+      <circle cx="16" cy="24" r="5" fill="#ffffff" />
+    </svg>
+  );
 }
 
-function Cabecalho() {
+const DESTAQUES = [
+  { Icone: CalendarCheck, texto: 'Agenda com confirmação pelo paciente' },
+  { Icone: Camera, texto: 'Avaliação com fotos e mapa de aplicação' },
+  { Icone: ShieldCheck, texto: 'Dados dos pacientes protegidos, como pede a LGPD' },
+];
+
+function PainelMarca() {
   return (
-    <div className="bg-gradient-to-br from-[#e6f7f5] to-[#f0fdfa] p-10 flex items-center justify-center border-b border-app-border">
-      <div className="flex flex-col items-center">
-        <div className="bg-[#00a88e] p-4 rounded-2xl shadow-lg">
-          <Shield className="h-8 w-8 text-white" strokeWidth={2} aria-hidden="true" />
-        </div>
-        <h1 className="mb-3 text-[28px] font-bold text-[#0f172a]">Procedi</h1>
-        <p className="text-[#64748b] text-[14px] mb-3 font-medium">Sistema de Gerenciamento Premium</p>
-        <p className="mb-6 flex items-center gap-2 text-[12px] font-semibold text-[#0f766e]">
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#00a88e] opacity-60" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-[#00a88e]" />
-          </span>
-          <Wifi className="h-3.5 w-3.5 opacity-90" strokeWidth={2.5} aria-hidden />
-          Servidor da API conectado — você pode entrar.
+    <section className="flex flex-col gap-4 bg-gradient-to-br from-[#004130] via-[#005740] to-[#008360] px-6 py-6 text-white sm:px-10 sm:py-8 lg:justify-center lg:gap-8 lg:px-14 lg:py-12">
+      <div className="flex items-center gap-2.5">
+        <Marca />
+        <span className="text-[24px] font-extrabold tracking-tight">Procedi</span>
+      </div>
+      <div>
+        <h2 className="hidden text-[30px] font-bold leading-tight tracking-tight lg:block">
+          A rotina da clínica estética, do agendamento ao retorno.
+        </h2>
+        <p className="text-[15px] text-[#d1fae5] lg:mt-3">
+          Agenda, ficha, fotos e procedimentos dos seus pacientes em um só lugar.
         </p>
+      </div>
+      <ul className="hidden flex-col gap-2.5 text-[15px] text-[#ecfdf5] sm:flex">
+        {DESTAQUES.map((destaque) => {
+          const Icone = destaque.Icone;
+          return (
+            <li key={destaque.texto} className="flex items-start gap-2.5">
+              <Icone className="mt-0.5 h-5 w-5 shrink-0 text-[#5eead4]" strokeWidth={2} aria-hidden />
+              <span>{destaque.texto}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function Aviso({ tipo = 'erro', titulo, children }) {
+  const erro = tipo === 'erro';
+  const Icone = erro ? AlertCircle : tipo === 'espera' ? Clock : Mail;
+  const cor = erro
+    ? 'border-red-200 bg-red-50 text-red-800'
+    : tipo === 'espera'
+      ? 'border-amber-200 bg-amber-50 text-amber-900'
+      : 'border-sky-200 bg-sky-50 text-sky-900';
+  return (
+    <div role={erro ? 'alert' : 'status'} className={`mb-5 flex gap-2.5 rounded-xl border p-3.5 text-[14px] ${cor}`}>
+      <Icone className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={2} aria-hidden />
+      <div>
+        {titulo ? <b className="block font-semibold">{titulo}</b> : null}
+        {children}
       </div>
     </div>
   );
 }
 
-function CampoSenha({ rotulo, visivel, aoAlternar, desabilitado, classeIcone, ...entrada }) {
+function CampoSenha({ id, rotulo, visivel, aoAlternar, desabilitado, ...entrada }) {
   return (
     <div>
-      {rotulo}
+      <label htmlFor={id} className={CLASSE_ROTULO}>
+        {rotulo}
+      </label>
       <div className="relative">
         <input
           {...entrada}
+          id={id}
           type={visivel ? 'text' : 'password'}
-          className={CLASSE_CAMPO}
+          className={`${CLASSE_CAMPO} pr-28`}
           disabled={desabilitado}
+          autoCapitalize="none"
+          spellCheck={false}
           required
         />
-        <button type="button" onClick={aoAlternar} className={CLASSE_OLHO} disabled={desabilitado}>
-          {visivel ? (
-            <EyeOff className={classeIcone} strokeWidth={2} />
-          ) : (
-            <Eye className={classeIcone} strokeWidth={2} />
-          )}
+        <button
+          type="button"
+          onClick={aoAlternar}
+          disabled={desabilitado}
+          aria-label={visivel ? 'Ocultar senha' : 'Mostrar senha'}
+          aria-pressed={visivel}
+          className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-semibold text-[#475569] transition-colors hover:text-[#0f766e]"
+        >
+          {visivel ? <EyeOff className="h-5 w-5" strokeWidth={2} aria-hidden /> : <Eye className="h-5 w-5" strokeWidth={2} aria-hidden />}
+          <span>{visivel ? 'Ocultar' : 'Mostrar'}</span>
         </button>
       </div>
     </div>
   );
 }
 
-function BotaoEnviar({ classeIcone, desabilitado, children }) {
+function RegrasSenha({ senha, email }) {
+  const vazia = !senha;
   return (
-    <button type="submit" disabled={desabilitado} className={CLASSE_ENVIAR}>
-      <Shield className={classeIcone} strokeWidth={2.5} />
-      {children}
-    </button>
+    <ul className="mt-2 space-y-1 text-[13px]" aria-live="polite">
+      {regrasDaSenha(senha, email).map((r) => {
+        const Icone = vazia ? ChevronRight : r.ok ? Check : X;
+        const cor = vazia ? 'text-[#64748b]' : r.ok ? 'text-[#047857]' : 'text-red-700';
+        return (
+          <li key={r.texto} className={`flex items-start gap-1.5 ${cor}`}>
+            <Icone className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2.5} aria-hidden />
+            <span>{r.texto}</span>
+          </li>
+        );
+      })}
+    </ul>
   );
+}
+
+const formatarEspera = (ms) => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+/** Relógio da espera depois da 5ª tentativa errada. */
+function useAgoraEnquanto(ate) {
+  const [agora, setAgora] = useState(() => Date.now());
+  useEffect(() => {
+    if (!ate || ate <= Date.now()) return undefined;
+    const id = setInterval(() => {
+      const t = Date.now();
+      setAgora(t);
+      if (t >= ate) clearInterval(id);
+    }, 500);
+    return () => clearInterval(id);
+  }, [ate]);
+  return agora;
 }
 
 export function LoginForm({
@@ -79,57 +178,63 @@ export function LoginForm({
   handleLogin,
   loginSubmitting,
   loginError,
+  loginTentativas = 0,
+  loginBloqueadoAte = 0,
 }) {
   const [mode, setMode] = useState('login');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [nome, setNome] = useState('');
   const [signUpSubmitting, setSignUpSubmitting] = useState(false);
   const [signUpError, setSignUpError] = useState('');
-  const [signUpSuccess, setSignUpSuccess] = useState(false);
+  const [contaCriadaPara, setContaCriadaPara] = useState('');
+  const agora = useAgoraEnquanto(loginBloqueadoAte);
+  const bloqueado = loginBloqueadoAte > agora;
 
-  const toggleMode = () => {
-    setMode((m) => (m === 'login' ? 'register' : 'login'));
+  const irPara = (proximo) => {
+    setMode(proximo);
     setSignUpError('');
-    setSignUpSuccess(false);
-    setConfirmPassword('');
+    setContaCriadaPara('');
     setPassword('');
   };
 
   const onSubmitLogin = (e) => {
     setSignUpError('');
-    setSignUpSuccess(false);
     handleLogin(e);
   };
 
   const onSubmitRegister = async (e) => {
     e.preventDefault();
     setSignUpError('');
-    setSignUpSuccess(false);
-
-    const email = username.trim();
-    if (!email) {
-      setSignUpError('Informe o e-mail.');
+    const nomeLimpo = nome.trim().replace(/\s+/g, ' ');
+    const email = String(username).trim();
+    if (!nomeLimpo) {
+      setSignUpError('Digite seu nome completo.');
       return;
     }
-    if (!password || password.length < 6) {
-      setSignUpError('A senha deve ter no mínimo 6 caracteres.');
+    if (!emailValido(email)) {
+      setSignUpError('Confira o e-mail. Ele precisa ter @ e o domínio, como nome@clinica.com.br.');
       return;
     }
-    if (password !== confirmPassword) {
-      setSignUpError('A confirmação de senha não confere.');
+    if (!regrasDaSenha(password, email).every((r) => r.ok)) {
+      setSignUpError('A senha ainda não cumpre as regras abaixo dela.');
       return;
     }
 
     setSignUpSubmitting(true);
     try {
-      const { error } = await supabase.auth.signUp({ email, password });
+      // O nome vai junto (como no convite), para o perfil já nascer com ele.
+      const { error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { data: { nome_completo: nomeLimpo } },
+      });
       if (error) {
-        setSignUpError(error.message || 'Não foi possível criar a conta.');
+        setSignUpError(erroDeCadastro(error));
         return;
       }
-      setSignUpSuccess(true);
+      setPassword('');
+      setContaCriadaPara(email);
     } catch (err) {
-      setSignUpError(err?.message || 'Não foi possível criar a conta.');
+      setSignUpError(erroDeCadastro(err));
     } finally {
       setSignUpSubmitting(false);
     }
@@ -137,134 +242,173 @@ export function LoginForm({
 
   const isRegister = mode === 'register';
   const submitting = isRegister ? signUpSubmitting : loginSubmitting;
-  const bannerError = isRegister ? signUpError : loginError;
-  const disabled = submitting;
+  const desabilitado = Boolean(submitting);
 
-  const formulario = isRegister ? (
-    <form onSubmit={onSubmitRegister} className="space-y-4">
-      <div>
-        <label className={CLASSE_ROTULO}>
-          E-mail <Asterisco />
-        </label>
-        <input
-          type="email"
-          autoComplete="email"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          placeholder="seu@email.com"
-          className={CLASSE_CAMPO}
-          disabled={disabled}
-          required
-        />
-      </div>
-
-      <CampoSenha
-        rotulo={
-          <label className={CLASSE_ROTULO}>
-            Senha <Asterisco />{' '}
-            <span className="text-[11px] font-medium text-[#64748b]">(mín. 6 caracteres)</span>
-          </label>
-        }
-        visivel={showPassword}
-        aoAlternar={() => setShowPassword(!showPassword)}
-        desabilitado={disabled}
-        classeIcone="w-5 h-5"
-        autoComplete="new-password"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        placeholder="Mínimo 6 caracteres"
-        minLength={6}
-      />
-
-      <CampoSenha
-        rotulo={
-          <label className={CLASSE_ROTULO}>
-            Confirmar senha <Asterisco />
-          </label>
-        }
-        visivel={showConfirmPassword}
-        aoAlternar={() => setShowConfirmPassword(!showConfirmPassword)}
-        desabilitado={disabled}
-        classeIcone="w-5 h-5"
-        autoComplete="new-password"
-        value={confirmPassword}
-        onChange={(e) => setConfirmPassword(e.target.value)}
-        placeholder="Repita a senha"
-      />
-
-      <BotaoEnviar classeIcone="w-5 h-5" desabilitado={disabled}>
-        {signUpSubmitting ? 'Criando conta…' : 'Cadastrar'}
-      </BotaoEnviar>
-    </form>
-  ) : (
-    <form onSubmit={onSubmitLogin} className="space-y-4">
-      <div>
-        <label className={CLASSE_ROTULO}>E-mail ou nome completo</label>
-        <input
-          type="text"
-          autoComplete="username"
-          value={String(username)}
-          onChange={(evento) => setUsername(evento.target.value)}
-          placeholder="E-mail ou nome cadastrado"
-          className={CLASSE_CAMPO}
-          disabled={Boolean(disabled)}
-          required
-        />
-      </div>
-
-      <CampoSenha
-        rotulo={<label className={CLASSE_ROTULO}>Senha</label>}
-        visivel={showPassword === true}
-        aoAlternar={() => setShowPassword((aberto) => !aberto)}
-        desabilitado={Boolean(disabled)}
-        classeIcone="h-5 w-5"
-        autoComplete="current-password"
-        value={String(password)}
-        onChange={(evento) => setPassword(evento.target.value)}
-        placeholder="Sua senha"
-      />
-
-      <BotaoEnviar classeIcone="h-5 w-5" desabilitado={Boolean(disabled)}>
-        {loginSubmitting === true ? 'Entrando…' : 'Entrar no Sistema'}
-      </BotaoEnviar>
-    </form>
-  );
+  let corpo;
+  if (isRegister && contaCriadaPara) {
+    corpo = (
+      <>
+        <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#e6f7f5] text-[#0f766e]">
+          <Mail className="h-7 w-7" strokeWidth={2} aria-hidden />
+        </div>
+        <h1 className="mb-1.5 text-[28px] font-bold leading-tight tracking-tight text-[#0f172a]">Confirme seu e-mail</h1>
+        <p className="mb-6 text-[15px] text-[#475569]">
+          Mandamos um link para <b className="break-all text-[#0f172a]">{contaCriadaPara}</b>. Assim que confirmar,
+          entre com o seu e-mail e a senha que acabou de criar.
+        </p>
+        <Aviso tipo="info" titulo="Não chegou?">
+          Olhe a caixa de spam ou lixo eletrônico. O remetente é o Procedi.
+        </Aviso>
+        <button type="button" onClick={() => irPara('login')} className={`flex items-center gap-1.5 text-[15px] ${CLASSE_LINK}`}>
+          <ArrowLeft className="h-4 w-4" strokeWidth={2.5} aria-hidden />
+          Voltar para entrar
+        </button>
+      </>
+    );
+  } else if (isRegister) {
+    corpo = (
+      <>
+        <button
+          type="button"
+          onClick={() => irPara('login')}
+          disabled={desabilitado}
+          className={`mb-5 flex items-center gap-1.5 text-[14px] ${CLASSE_LINK}`}
+        >
+          <ArrowLeft className="h-4 w-4" strokeWidth={2.5} aria-hidden />
+          Voltar para entrar
+        </button>
+        <h1 className="mb-1.5 text-[28px] font-bold leading-tight tracking-tight text-[#0f172a]">Crie sua conta</h1>
+        <p className="mb-6 text-[15px] text-[#475569]">
+          Depois de confirmar o e-mail, você configura a sua clínica. Se ela já usa o Procedi, peça o convite ao
+          responsável.
+        </p>
+        {signUpError ? <Aviso>{signUpError}</Aviso> : null}
+        <form onSubmit={onSubmitRegister} className="space-y-4" noValidate>
+          <div>
+            <label htmlFor="cad-nome" className={CLASSE_ROTULO}>
+              Nome completo
+            </label>
+            <input
+              id="cad-nome"
+              type="text"
+              autoComplete="name"
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+              className={CLASSE_CAMPO}
+              disabled={desabilitado}
+              required
+            />
+          </div>
+          <div>
+            <label htmlFor="cad-email" className={CLASSE_ROTULO}>
+              E-mail
+            </label>
+            <input
+              id="cad-email"
+              type="email"
+              inputMode="email"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="nome@clinica.com.br"
+              className={CLASSE_CAMPO}
+              disabled={desabilitado}
+              required
+            />
+          </div>
+          <div>
+            <CampoSenha
+              id="cad-senha"
+              rotulo="Senha"
+              visivel={showPassword === true}
+              aoAlternar={() => setShowPassword((aberto) => !aberto)}
+              desabilitado={desabilitado}
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <RegrasSenha senha={password} email={username} />
+          </div>
+          <button type="submit" disabled={desabilitado} className={CLASSE_ENVIAR}>
+            {signUpSubmitting ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : null}
+            {signUpSubmitting ? 'Criando…' : 'Criar conta'}
+          </button>
+        </form>
+      </>
+    );
+  } else {
+    const sugerirRedefinir = !bloqueado && loginError && loginTentativas >= TENTATIVAS_PARA_SUGERIR;
+    corpo = (
+      <>
+        <h1 className="mb-1.5 text-[28px] font-bold leading-tight tracking-tight text-[#0f172a]">Entrar</h1>
+        <p className="mb-6 text-[15px] text-[#475569]">Use o e-mail e a senha da sua conta no Procedi.</p>
+        {loginError ? (
+          <Aviso tipo={bloqueado ? 'espera' : 'erro'}>
+            {loginError}
+            {sugerirRedefinir ? (
+              <span className="mt-1.5 block">Se esqueceu a senha, peça ajuda ao responsável pela clínica ou ao suporte do Procedi.</span>
+            ) : null}
+          </Aviso>
+        ) : null}
+        <form onSubmit={onSubmitLogin} className="space-y-4" noValidate>
+          <div>
+            <label htmlFor="login-email" className={CLASSE_ROTULO}>
+              E-mail
+            </label>
+            <input
+              id="login-email"
+              type="email"
+              inputMode="email"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={String(username)}
+              onChange={(evento) => setUsername(evento.target.value)}
+              placeholder="nome@clinica.com.br"
+              className={CLASSE_CAMPO}
+              disabled={desabilitado}
+              required
+            />
+          </div>
+          <CampoSenha
+            id="login-senha"
+            rotulo="Senha"
+            visivel={showPassword === true}
+            aoAlternar={() => setShowPassword((aberto) => !aberto)}
+            desabilitado={desabilitado}
+            autoComplete="current-password"
+            value={String(password)}
+            onChange={(evento) => setPassword(evento.target.value)}
+          />
+          <button type="submit" disabled={desabilitado || bloqueado} className={CLASSE_ENVIAR}>
+            {loginSubmitting === true ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : null}
+            {bloqueado ? <Clock className="h-5 w-5" aria-hidden /> : null}
+            {loginSubmitting === true
+              ? 'Entrando…'
+              : bloqueado
+                ? `Tente de novo em ${formatarEspera(loginBloqueadoAte - agora)}`
+                : 'Entrar'}
+          </button>
+        </form>
+        <p className="mt-6 text-center text-[15px] text-[#475569]">
+          Não tem conta?{' '}
+          <button type="button" onClick={() => irPara('register')} disabled={desabilitado} className={CLASSE_LINK}>
+            Cadastre-se
+          </button>
+        </p>
+      </>
+    );
+  }
 
   return (
-    <div className="flex min-h-screen items-center justify-center overflow-y-auto bg-gradient-to-br from-[#f0fdfa] to-[#f8fbfb] py-10 px-4">
-      <div className="w-full max-w-[420px]">
-        <div className="overflow-hidden rounded-2xl border border-app-border bg-white shadow-xl">
-          <Cabecalho />
-          <div className="p-8">
-          <p className="mb-6 text-center text-[13px] font-medium text-[#64748b]">
-            {isRegister ? 'Crie sua conta' : 'Acesse com seu e-mail e senha'}
-          </p>
-
-          {signUpSuccess ? (
-            <div className="mb-6 rounded-xl border border-emerald-200 bg-[#f0fdf4] p-4 text-[13px] font-semibold text-[#166534]">
-              Conta criada! Verifique seu e-mail para confirmar o cadastro.
-            </div>
-          ) : null}
-
-          {bannerError ? (
-            <div className="mb-6 bg-red-50 text-red-600 border border-red-200 rounded-xl p-4 text-[13px] font-bold">
-              {bannerError}
-            </div>
-          ) : null}
-
-          {formulario}
-
-          <button
-            type="button"
-            onClick={toggleMode}
-            className="mt-6 w-full text-center text-[13px] font-semibold text-[#00a88e] hover:text-[#00967f] hover:underline transition-colors"
-            disabled={submitting}
-          >
-            {isRegister ? 'Já tem conta? Entrar' : 'Não tem conta? Cadastre-se'}
-          </button>
-          </div>
-        </div>
-      </div>
+    <div className="flex min-h-screen flex-col bg-white lg:grid lg:grid-cols-[44fr_56fr]">
+      <PainelMarca />
+      <main className="flex flex-1 flex-col px-5 py-8 sm:px-8 sm:py-10">
+        <div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col sm:justify-center">{corpo}</div>
+      </main>
     </div>
   );
 }

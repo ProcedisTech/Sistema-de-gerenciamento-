@@ -52,11 +52,18 @@ function ContactChip({ href, onClick, children, className = '', placeholder = fa
   );
 }
 
-const secondaryActionBtn =
-  'inline-flex h-11 min-w-[calc(50%-0.25rem)] flex-1 items-center justify-center gap-1.5 rounded-xl border-0 bg-white px-2 text-[13px] font-semibold text-vivid-teal-800 transition-colors hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[7rem] sm:flex-none sm:gap-2 sm:px-4 sm:text-[14px]';
+const secondaryActionBtnBase =
+  'inline-flex h-11 min-w-[calc(50%-0.25rem)] flex-1 items-center justify-center gap-1.5 rounded-xl border-0 bg-white px-2 text-[13px] font-semibold text-vivid-teal-800 transition-colors hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-50';
+const secondaryActionBtn = `${secondaryActionBtnBase} sm:min-w-[7rem] sm:flex-none sm:gap-2 sm:px-4 sm:text-[14px]`;
+/**
+ * No painel lateral da consulta o hero responde à largura do PAINEL (container `perfil-painel`),
+ * não à da janela: mesmas classes, com `painel-sm:` no lugar de `sm:`.
+ */
+const secondaryActionBtnPainel = `${secondaryActionBtnBase} painel-sm:min-w-[7rem] painel-sm:flex-none painel-sm:gap-2 painel-sm:px-4 painel-sm:text-[14px]`;
 
 /** Reserva espaço para coluna lateral (prontuário/nav) — alinhada ao breakpoint sm:flex da coluna direita. */
 const heroSideColPad = 'sm:pr-[11.5rem]';
+const heroSideColPadPainel = 'painel-sm:pr-[11.5rem]';
 
 export function ProfileHero({
   patient,
@@ -79,7 +86,12 @@ export function ProfileHero({
   profileNav,
   onNavigatePrev,
   onNavigateNext,
+  /** Dentro do painel lateral da consulta: quebra pela largura do painel. */
+  noPainel = false,
 }) {
+  const q = (janela, painel) => (noPainel ? painel : janela);
+  const ladoPad = q(heroSideColPad, heroSideColPadPainel);
+  const botaoSecundario = q(secondaryActionBtn, secondaryActionBtnPainel);
   const cpfFormatted = patient.cpf ? maskCPF(String(patient.cpf).replace(/\D/g, '')) : '—';
   const { fuso } = useFusoClinica();
   const cadastroEm = formatCreatedAtPtBr(patient.createdAt, fuso);
@@ -168,7 +180,7 @@ export function ProfileHero({
           <div className="absolute right-3 top-3 z-20 sm:hidden">{renderInativarButton()}</div>
         ) : null}
 
-        <div className="absolute right-4 top-4 z-10 hidden flex-col items-end gap-2 text-right sm:flex">
+        <div className={`absolute right-4 top-4 z-10 hidden flex-col items-end gap-2 text-right ${q('sm:flex', 'painel-sm:flex')}`}>
           {renderInativarButton()}
           {metaProntuario}
           {metaCadastro}
@@ -176,9 +188,9 @@ export function ProfileHero({
         </div>
 
         <div
-          className={`min-w-0 ${heroSideColPad} ${showInativarPaciente ? 'pr-11' : ''}`}
+          className={`min-w-0 ${ladoPad} ${showInativarPaciente ? 'pr-11' : ''}`}
         >
-          <div className="flex items-start gap-3 sm:gap-5">
+          <div className={`flex items-start gap-3 ${q('sm:gap-5', 'painel-sm:gap-5')}`}>
             <div className="relative shrink-0">
               <input
                 ref={profilePhotoInputRef}
@@ -190,7 +202,7 @@ export function ProfileHero({
                 disabled={profilePhotoBusy}
                 onChange={onProfilePhotoClick}
               />
-              <div className="relative h-[88px] w-[88px] overflow-hidden rounded-2xl border-[3px] border-white/35 bg-white shadow-md sm:h-24 sm:w-24">
+              <div className={`relative h-[88px] w-[88px] overflow-hidden rounded-2xl border-[3px] border-white/35 bg-white shadow-md ${q('sm:h-24 sm:w-24', 'painel-sm:h-24 painel-sm:w-24')}`}>
                 <PatientAvatar
                   patient={patient}
                   getPatientInitials={getPatientInitials}
@@ -217,7 +229,7 @@ export function ProfileHero({
               <div className="flex flex-wrap items-start gap-2">
                 <h1
                   id="profile-hero-name"
-                  className="font-display text-[22px] font-bold leading-tight tracking-tight text-white sm:text-[28px]"
+                  className={`${q('', 'min-w-0 break-words ')}font-display text-[22px] font-bold leading-tight tracking-tight text-white ${q('sm:text-[28px]', 'painel-sm:text-[28px]')}`}
                 >
                   {patient.nome || '—'}
                 </h1>
@@ -243,19 +255,19 @@ export function ProfileHero({
                   <Clock className="h-3.5 w-3.5 shrink-0 text-white/70" strokeWidth={2} aria-hidden />
                   {patient.idade != null ? `${patient.idade} anos` : '—'}
                 </span>
-                <span className="hidden h-1 w-1 rounded-full bg-white/40 sm:inline" aria-hidden />
+                <span className={`hidden h-1 w-1 rounded-full bg-white/40 ${q('sm:inline', 'painel-sm:inline')}`} aria-hidden />
                 <span className="inline-flex items-center gap-1.5">
                   <Calendar className="h-3.5 w-3.5 shrink-0 text-white/70" strokeWidth={2} aria-hidden />
                   Nasc. {birthLabel}
                 </span>
-                <span className="hidden h-1 w-1 rounded-full bg-white/40 sm:inline" aria-hidden />
+                <span className={`hidden h-1 w-1 rounded-full bg-white/40 ${q('sm:inline', 'painel-sm:inline')}`} aria-hidden />
                 <span className="inline-flex items-center gap-1.5">
                   <MapPin className="h-3.5 w-3.5 shrink-0 text-white/70" strokeWidth={2} aria-hidden />
                   {cityUf}
                 </span>
               </div>
 
-              <div className="mt-3 flex flex-col gap-2 text-left sm:hidden">
+              <div className={`mt-3 flex flex-col gap-2 text-left ${q('sm:hidden', 'painel-sm:hidden')}`}>
                 {metaProntuario}
                 {metaCadastro}
                 {profileNavBlock}
@@ -265,7 +277,7 @@ export function ProfileHero({
         </div>
 
         <div
-          className={`mt-4 flex min-w-0 flex-wrap items-start justify-start gap-2 ${heroSideColPad}`}
+          className={`mt-4 flex min-w-0 flex-wrap items-start justify-start gap-2 ${ladoPad}`}
           aria-label="Formas de contato"
         >
           {waDigits ? (
@@ -300,8 +312,8 @@ export function ProfileHero({
           ) : null}
         </div>
 
-        <div className={`mt-4 flex flex-wrap items-start justify-start gap-2 ${heroSideColPad}`}>
-          {canStartAnamnese ? (
+        <div className={`mt-4 flex flex-wrap items-start justify-start gap-2 ${ladoPad}`}>
+          {canStartAnamnese && typeof onStartAttendance === 'function' ? (
             <button
               type="button"
               onClick={() => {
@@ -326,13 +338,13 @@ export function ProfileHero({
             onClick={onAgendar}
             disabled={!isPerfilAtivo || !patient?.id}
             title={isPerfilAtivo ? 'Agendar' : 'Paciente inativado. Reative para agendar.'}
-            className={secondaryActionBtn}
+            className={botaoSecundario}
           >
             <Calendar className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden />
             <span className="truncate">Agendar</span>
           </button>
           {canEditPacientes ? (
-            <button type="button" onClick={onCadastro} className={secondaryActionBtn}>
+            <button type="button" onClick={onCadastro} className={botaoSecundario}>
               <FileText className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden />
               <span className="truncate">Cadastro</span>
             </button>
@@ -340,7 +352,7 @@ export function ProfileHero({
           <button type="button" onClick={onGerarPdf}
             disabled={Boolean(gerarPdfBusy) || !patient?.id}
             aria-busy={!!gerarPdfBusy}
-            className={secondaryActionBtn}
+            className={botaoSecundario}
             >{gerarPdfBusy ? (
               <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" strokeWidth={2} aria-hidden />
             ) : (

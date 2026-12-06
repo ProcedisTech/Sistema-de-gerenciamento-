@@ -5,6 +5,7 @@ import { organizacaoApi, getApiErrorToastMessage } from '../../services/api.js';
 import { useToast } from '../../contexts/useToast.js';
 import { useOrg } from '../../contexts/OrgContext.jsx';
 import { usePapel } from '../../hooks/usePapel.js';
+import { BarraSalvarConfig } from './BarraSalvarConfig.jsx';
 
 const CARTOES = [
   {
@@ -87,6 +88,7 @@ export function MetodosAssinaturaPanel() {
   const [loadError, setLoadError] = useState('');
   const [metodos, setMetodos] = useState(LIGADO);
   const [salvando, setSalvando] = useState(false);
+  const [salvos, setSalvos] = useState(null);
 
   // silencioso = recarga depois de salvar: não pisca o esqueleto nem troca a tela por erro.
   const aplicar = useCallback(
@@ -107,6 +109,7 @@ export function MetodosAssinaturaPanel() {
       const resultado = await consultar();
       if (resultado.tipo === 'achou') {
         setMetodos(resultado.metodos);
+        setSalvos(resultado.metodos);
         if (!silencioso) setLoadError('');
       } else if (!silencioso) {
         setLoadError(mensagemDaCarga(resultado));
@@ -122,6 +125,11 @@ export function MetodosAssinaturaPanel() {
 
   const alternar = (chave) => setMetodos((atual) => ({ ...atual, [chave]: !atual[chave] }));
   const algumLigado = Object.values(metodos).some(Boolean);
+  const sujo =
+    salvos !== null && Object.keys(metodos).some((chave) => metodos[chave] !== salvos[chave]);
+  const descartar = () => {
+    if (salvos) setMetodos(salvos);
+  };
 
   async function gravar() {
     if (!canSeeConfigClinica) return;
@@ -137,6 +145,7 @@ export function MetodosAssinaturaPanel() {
         permiteAssinaturaQrCode: metodos.permiteAssinaturaQrCode,
         permiteAssinaturaLink: metodos.permiteAssinaturaLink,
       });
+      setSalvos(metodos);
       success('Métodos de assinatura salvos com sucesso.');
       await aplicar(true);
     } catch (erro) {
@@ -192,23 +201,21 @@ export function MetodosAssinaturaPanel() {
               />
             ))}
           </div>
+          {canSeeConfigClinica && !algumLigado && (
+            <p className="text-xs font-semibold text-[#dc2626]">
+              Selecione pelo menos um método de assinatura.
+            </p>
+          )}
           {canSeeConfigClinica && (
-            <div>
-              <button
-                type="button"
-                onClick={gravar}
-                disabled={salvando || !algumLigado}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#00a88e] px-8 text-sm font-bold text-white shadow-sm hover:bg-[#00997f] disabled:opacity-60 sm:w-auto"
-              >
-                {salvando && <Loader2 size={20} className="animate-spin" />}
-                {salvando ? 'Salvando…' : 'Salvar configurações'}
-              </button>
-              {!algumLigado && (
-                <p className="mt-2 text-xs font-semibold text-[#dc2626]">
-                  Selecione pelo menos um método de assinatura.
-                </p>
-              )}
-            </div>
+            <BarraSalvarConfig
+              sujo={sujo}
+              salvando={salvando}
+              podeSalvar={algumLigado}
+              rotuloSalvar="Salvar configurações"
+              rotuloSalvando="Salvando…"
+              onSalvar={gravar}
+              onCancelar={descartar}
+            />
           )}
         </>
       )}

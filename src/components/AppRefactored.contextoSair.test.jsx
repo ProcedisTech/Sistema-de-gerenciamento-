@@ -39,7 +39,7 @@ async function montarComContextoFalhando(status) {
 }
 
 async function esperarLogin() {
-  expect(await screen.findByText('Entrar no Sistema')).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Entrar' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull();
 }
 

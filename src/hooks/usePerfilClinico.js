@@ -85,7 +85,7 @@ export function classifyPerfilError(err) {
 }
 
 /**
- * Monta o body do PUT. Sempre envia as 4 listas (regra 1 do plano).
+ * Monta o body do PUT. Sempre envia as 4 listas; o servidor só desativa o que vier em `removidos`.
  */
 function mapStateToPutBody(state, roleUserId) {
   const toPayload = (arr, { withReacoes = false } = {}) =>
@@ -123,6 +123,12 @@ function mapStateToPutBody(state, roleUserId) {
     alergiasPrincipioAtivo: toPayload(state.alergiasPrincipioAtivo, { withReacoes: true }),
     medicamentosEmUso: toPayload(state.medicamentosEmUso),
     antecedentes: toPayload(state.antecedentes),
+    removidos: {
+      alergias: state.removidos?.alergias ?? [],
+      alergiasPrincipioAtivo: state.removidos?.alergiasPrincipioAtivo ?? [],
+      medicamentosEmUso: state.removidos?.medicamentosEmUso ?? [],
+      antecedentes: state.removidos?.antecedentes ?? [],
+    },
   };
 }
 
@@ -251,15 +257,29 @@ export function usePerfilClinico(pacienteId, roleUserId, sexoPaciente, { draft =
     updateState((prev) => {
       const list = prev[section] ?? [];
       if (list.some((i) => i.id === item.id)) return prev;
-      return { ...prev, [section]: [...list, item] };
+      return {
+        ...prev,
+        [section]: [...list, item],
+        removidos: {
+          ...prev.removidos,
+          [section]: (prev.removidos?.[section] ?? []).filter((id) => id !== item.id),
+        },
+      };
     });
   }, [updateState]);
 
   const removeItem = useCallback((section, itemId) => {
-    updateState((prev) => ({
-      ...prev,
-      [section]: (prev[section] ?? []).filter((i) => i.id !== itemId),
-    }));
+    updateState((prev) => {
+      const jaRemovidos = prev.removidos?.[section] ?? [];
+      return {
+        ...prev,
+        [section]: (prev[section] ?? []).filter((i) => i.id !== itemId),
+        removidos: {
+          ...prev.removidos,
+          [section]: jaRemovidos.includes(itemId) ? jaRemovidos : [...jaRemovidos, itemId],
+        },
+      };
+    });
   }, [updateState]);
 
   const updateObservacao = useCallback((section, itemId, observacao) => {

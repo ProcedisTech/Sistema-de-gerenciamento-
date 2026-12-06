@@ -49,7 +49,7 @@ async function ateAssinatura() {
   await screen.findByText("Declaração do Paciente");
 }
 const enviar = (nome = "Confirmar e Enviar Anamnese") => userEvent.click(screen.getByRole("button", { name: nome }));
-const aceitarTermo = () => userEvent.click(screen.getByText("Aceito o termo"));
+const aceitarTermo = () => userEvent.click(screen.getByRole("checkbox"));
 
 describe("AnamnesePage assinatura por desenho", () => {
   beforeEach(() => {
@@ -99,23 +99,31 @@ describe("AnamnesePage assinatura por desenho", () => {
     expect(posts()).toHaveLength(0);
   });
 
-  it("4. a tela tem o quadro e nao tem o botao Assinar agora", async () => {
+  it("4. o quadro so abre depois de marcar a declaracao, e nao tem o botao Assinar agora", async () => {
     montarFetch();
     await ateAssinatura();
+    expect(screen.queryByLabelText("Quadro de assinatura")).toBeNull();
+    expect(screen.getByText("Marque para liberar a assinatura.")).toBeInTheDocument();
+    await aceitarTermo();
     expect(screen.getByLabelText("Quadro de assinatura").tagName).toBe("CANVAS");
     expect(screen.getByText("Assine no quadro abaixo")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Limpar" })).toBeInTheDocument();
+    expect(screen.queryByText("Marque para liberar a assinatura.")).toBeNull();
     expect(screen.queryByRole("button", { name: /Assinar agora/i })).toBeNull();
   });
 
-  it("5. marcar o aceite depois de desenhar nao apaga o traco", async () => {
+  it("5. desmarcar fecha o quadro e apaga o traco", async () => {
     montarFetch();
     await ateAssinatura();
+    await aceitarTermo();
     desenharTraco();
+    await userEvent.click(screen.getByRole("checkbox"));
+    expect(screen.queryByLabelText("Quadro de assinatura")).toBeNull();
+    expect(screen.getByRole("button", { name: "Confirmar e Enviar Anamnese" })).toBeDisabled();
     await aceitarTermo();
     await enviar();
-    await screen.findByText("Enviado com sucesso!");
-    expect(corpoEnviado().assinatura).toBe(PNG_DO_QUADRO);
+    expect(await screen.findByText(MSG_ASSINE)).toBeInTheDocument();
+    expect(posts()).toHaveLength(0);
   });
 
   it("6. modo confirmacao (profissional ja preencheu): sem traco nao envia; com traco envia a imagem", async () => {

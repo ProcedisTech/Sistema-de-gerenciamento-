@@ -158,14 +158,14 @@ const ESPERADO = {
     caminho: "/entrar",
     sessao: ["procedi_saida_manual"],
     local: {},
-    texto: "1:56dab2d0",
+    texto: "1:286afee1",
     curto:
-      "ProcediSistema de Gerenciamento PremiumServidor da API conectado — você pode entrar.Acesse com seu e-mail e senhaE-mail ou nome completoSenhaEntrar no SistemaNã",
+      "ProcediA rotina da clínica estética, do agendamento ao retorno.Agenda, ficha, fotos e procedimentos dos seus pacientes em um só lugar.Agenda com confirmação pel",
     cauda:
-      " e senhaE-mail ou nome completoSenhaEntrar no SistemaNão tem conta? Cadastre-seSua conta está desativada. Entre em contato com o administrador.Sessão encerrada.",
+      "enha da sua conta no Procedi.E-mailSenhaMostrarEntrarNão tem conta? Cadastre-seSua conta está desativada. Entre em contato com o administrador.Sessão encerrada.",
     escritas: [],
-    cab: ["Procedi"],
-    botoes: ["Entrar no Sistema", "Não tem conta? Cadastre-se"],
+    cab: ["A rotina da clínica estética, do agendamento ao retorno.", "Entrar"],
+    botoes: ["Mostrar", "Entrar", "Cadastre-se"],
   },
   "me 404": {
     caminho: "/pacientes",
@@ -334,27 +334,27 @@ const ESPERADO = {
     local: {
       procedi_org_id: "zzz",
     },
-    texto: "1:6e2efcd6",
+    texto: "1:3f04f1a2",
     curto:
-      "Selecione a clínicaEscolha o contexto de trabalho (organização).Clínica TesteCNPJ: —OutraCNPJ: —",
+      "Em qual clínica você vai trabalhar agora?Você pode trocar depois, pelo nome da clínica no topo da tela.Clínica TesteOutra",
     cauda:
-      "Selecione a clínicaEscolha o contexto de trabalho (organização).Clínica TesteCNPJ: —OutraCNPJ: —",
+      "Em qual clínica você vai trabalhar agora?Você pode trocar depois, pelo nome da clínica no topo da tela.Clínica TesteOutra",
     escritas: [],
-    cab: ["Selecione a clínica"],
-    botoes: ["Clínica TesteCNPJ: —", "OutraCNPJ: —"],
+    cab: ["Em qual clínica você vai trabalhar agora?"],
+    botoes: ["Clínica Teste", "Outra"],
   },
   "orgs duas": {
     caminho: "/pacientes",
     sessao: ["activeView", "procedi_last_activity"],
     local: {},
-    texto: "1:6e2efcd6",
+    texto: "1:3f04f1a2",
     curto:
-      "Selecione a clínicaEscolha o contexto de trabalho (organização).Clínica TesteCNPJ: —OutraCNPJ: —",
+      "Em qual clínica você vai trabalhar agora?Você pode trocar depois, pelo nome da clínica no topo da tela.Clínica TesteOutra",
     cauda:
-      "Selecione a clínicaEscolha o contexto de trabalho (organização).Clínica TesteCNPJ: —OutraCNPJ: —",
+      "Em qual clínica você vai trabalhar agora?Você pode trocar depois, pelo nome da clínica no topo da tela.Clínica TesteOutra",
     escritas: [],
-    cab: ["Selecione a clínica"],
-    botoes: ["Clínica TesteCNPJ: —", "OutraCNPJ: —"],
+    cab: ["Em qual clínica você vai trabalhar agora?"],
+    botoes: ["Clínica Teste", "Outra"],
   },
   // regravado 29/11: esperado antigo veio de OrgContext não-original
   "orgs id numerico": {

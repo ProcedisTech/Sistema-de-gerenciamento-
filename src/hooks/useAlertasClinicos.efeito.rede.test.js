@@ -35,14 +35,14 @@ describe("rede: efeito de useAlertasClinicos", () => {
     perfilClinicoApi.resumo.mockReset();
   });
 
-  // comportamento atual: o resumo anterior permanece (ver decisoes-pendentes)
-  it("perder o paciente nao busca e mantem o ultimo resumo", async () => {
+  // card 09: sem paciente o resumo do anterior nao fica (o estado tem dono)
+  it("perder o paciente nao busca e nao mantem o resumo do anterior", async () => {
     perfilClinicoApi.resumo.mockResolvedValue(dto("v1"));
     const h = montar({ id: "a" });
     await waitFor(() => expect(h.result.current.vigenteEm).toBe("v1"));
     h.rerender({ id: null });
     await act(async () => {});
-    expect(h.result.current.vigenteEm).toBe("v1");
+    expect(h.result.current.vigenteEm).toBeNull();
     expect(h.result.current.isLoading).toBe(false);
     expect(perfilClinicoApi.resumo).toHaveBeenCalledTimes(1);
   });
