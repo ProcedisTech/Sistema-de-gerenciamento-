@@ -34,6 +34,10 @@ import NotificacoesView from './notificacoes/NotificacoesView.jsx';
 import { PreviaAcessoProvider, usePreviaAcesso } from '../contexts/PreviaAcessoContext.jsx';
 import { usePendenciasEquipe } from '../hooks/usePendenciasEquipe';
 import { useSolicitarAnamneseConsulta } from './consulta/useSolicitarAnamneseConsulta.jsx';
+import {
+  AVISO_CONSULTA_DE_OUTRO_PACIENTE,
+  ehConsultaDeOutroPaciente,
+} from './consulta/consultaDeOutroPaciente.js';
 import { GlobalHeader, MobileNavigation, PageSlot, Sidebar, Stepper } from './layout';
 import { AuditoriaView, ConfiguracoesView, GestaoUsuariosView } from './configuracoes';
 import { ProcedureCameraWidget } from './canvas';
@@ -1600,6 +1604,9 @@ function AppRefactoredInner({ onCanalAvisos }) {
       : null;
   /** Etapa 3: o encerrar vai pela rota única, com a consulta da tela no servidor; sem ela, nada é gravado. */
   const consultaEncerraNoServidor = Boolean(consultaDasFotos?.id);
+  /** Consulta de A aberta no servidor com o perfil/tela de B: nenhuma gravação desta tela pode sair. */
+  const consultaDeOutroPaciente =
+    activeView === 'consulta' && ehConsultaDeOutroPaciente(consultaAtualServidor, pacienteAtual);
   const agendaPrincipalRetorno =
     String(consultaDasFotos?.tipoProcedimentoCodigo || '').toLowerCase() === 'retorno'
       ? (consultaDasFotos?.agendaPrincipalId ?? null)
@@ -2590,7 +2597,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
       ? (options.initialModule ?? 'hub')
       : (options.initialModule ?? LEGACY_STEP_TO_MODULE[options.initialStep] ?? 'hub');
     setConsultaModule(mod);
-    navigate(caminhos.consulta(), { replace: activeView === 'consulta' });
+    navigate(caminhos.consulta(), { replace: activeView === 'consulta', flushSync: true });
     setAlertasClinicosRefreshKey((n) => n + 1);
   };
 
@@ -2694,6 +2701,10 @@ function AppRefactoredInner({ onCanalAvisos }) {
     (procedimentosOrigem) => {
       if (!pacienteAtual?.id || !roleUserId) return;
       setRetornoAvulsoPickerOpen(false);
+      if (consultaDeOutroPaciente) {
+        toast.error(AVISO_CONSULTA_DE_OUTRO_PACIENTE);
+        return;
+      }
 
       const items = Array.isArray(procedimentosOrigem)
         ? procedimentosOrigem
@@ -2735,7 +2746,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
         loteDaAgenda,
       });
     },
-    [handleStartAttendance, pacienteAtual, roleUserId],
+    [consultaDeOutroPaciente, handleStartAttendance, pacienteAtual, roleUserId, toast],
   );
 
   // O CPF nunca vai no endereço: acha o id do paciente pelo CPF.
@@ -2905,7 +2916,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
     // para garantir que sempre vemos o ID mais recente, mesmo em closures capturadas anteriormente.
     // Com consulta na tela, queixa/expectativas vão ao servidor no blur (onCampoAvaliacaoBlur) e o
     // preenchimento nasce lá; aqui não há POST/PATCH.
-    if (consultaEncerraNoServidor) return;
+    if (consultaEncerraNoServidor || consultaDeOutroPaciente) return;
     const pacienteId = pacienteAtual?.id;
     const uid = roleUserId;
     if (!pacienteId || !uid) return;
@@ -2975,6 +2986,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
     }
   }, [
     consultaEncerraNoServidor,
+    consultaDeOutroPaciente,
     journeyState.queixa,
     journeyState.expectativas,
     journeyState.step2AnamneseDraft,
@@ -3304,6 +3316,10 @@ function AppRefactoredInner({ onCanalAvisos }) {
       toast.error('Selecione um paciente na aba Pacientes antes de continuar a jornada.');
       return false;
     }
+    if (consultaDeOutroPaciente) {
+      toast.error(AVISO_CONSULTA_DE_OUTRO_PACIENTE);
+      return false;
+    }
     if (!(await aguardarFilaDaAvaliacao())) return false;
     upsertPatientLocal({ ensureSelected: true });
     if (anamneseRef.current?.isPerfilDirty?.()) {
@@ -3432,6 +3448,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
     return true;
   }, [
     aguardarFilaDaAvaliacao,
+    consultaDeOutroPaciente,
     journeyState,
     pacienteAtual,
     patients,
@@ -3633,6 +3650,10 @@ function AppRefactoredInner({ onCanalAvisos }) {
   const handleSelectProcedimentoDoPlano = React.useCallback(
     async (item, plano) => {
       if (!item) return;
+      if (consultaDeOutroPaciente) {
+        toast.error(AVISO_CONSULTA_DE_OUTRO_PACIENTE);
+        return;
+      }
       const pedeRetorno = Boolean(
         item.isRetorno ||
         item.tipoProcedimentoCodigo === 'retorno' ||
@@ -3703,7 +3724,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
         trocarModuloPeloUsuario('hub');
       }
     },
-    [journeyState, toast, substituirPeloPlanoNoServidor, trocarModuloPeloUsuario],
+    [journeyState, toast, substituirPeloPlanoNoServidor, trocarModuloPeloUsuario, consultaDeOutroPaciente],
   );
 
   const handleConcluirAnamnese = React.useCallback(async () => {
@@ -4257,6 +4278,10 @@ function AppRefactoredInner({ onCanalAvisos }) {
   );
 
   const handleConcluirRetorno = React.useCallback(async () => {
+    if (consultaDeOutroPaciente) {
+      toast.error(AVISO_CONSULTA_DE_OUTRO_PACIENTE);
+      return;
+    }
     if (finishJourneyLockRef.current) return;
     finishJourneyLockRef.current = true;
     setIsSalvandoRetorno(true);
@@ -4543,6 +4568,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
     resetJourney,
     fusoClinica,
     consultaEncerraNoServidor,
+    consultaDeOutroPaciente,
     consultaDasFotos?.id,
     confirmarEnviosDaConsulta,
     encerrarConsultaNoServidor,
@@ -5744,7 +5770,11 @@ function AppRefactoredInner({ onCanalAvisos }) {
                 variant="hub"
                 resumo={alertasClinicosConsulta.resumo}
                 isLoading={alertasClinicosConsulta.isLoading}
-                onSolicitarAnamnese={abrirSolicitacao}
+                onSolicitarAnamnese={
+                  consultaDeOutroPaciente
+                    ? () => toast.error(AVISO_CONSULTA_DE_OUTRO_PACIENTE)
+                    : abrirSolicitacao
+                }
               />
             </header>
             <ConsultaViewShell compact={consultaModule === 'anamnese'}>
@@ -5887,6 +5917,7 @@ function AppRefactoredInner({ onCanalAvisos }) {
                   <PlanosTab
                     ref={planosTabRef}
                     variant="consulta"
+                    gravacaoBloqueada={consultaDeOutroPaciente}
                     pacienteId={pacienteAtual?.id ?? null}
                     roleUserId={roleUserId ?? null}
                     pacienteNome={pacienteAtual?.nome ?? ''}

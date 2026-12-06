@@ -47,6 +47,8 @@ import { isItemFinalizado, isItemCancelado } from '../../../utils/planejamentoSt
 import { deduplicarProcedimentosPorCatalogo } from '../../../utils/deduplicarProcedimentosMapa.js';
 import { ehLinhaConsultaSemCatalogo } from '../../consulta/consultaServidor.js';
 
+// Padrão estável: `= []` no parâmetro cria lista nova a cada render e re-dispara efeitos que dependem dela.
+const LISTA_VAZIA = [];
 const COR_PADRAO_AVALIACAO = '#0d9488';
 
 /**
@@ -142,7 +144,7 @@ export function MapeamentoFullscreenOverlay({
   toolbarWidthPx = 240,
   vistaAtual: propVistaAtual,
   foto: propFoto,
-  photos = [],
+  photos = LISTA_VAZIA,
   editingIndex = 0,
   setEditingIndex,
   onSelectCapturedPhoto,
@@ -150,8 +152,8 @@ export function MapeamentoFullscreenOverlay({
   onArmar,
   onAdicionarProcedimento,
   onRemoverProcedimento,
-  procedimentosUsados = [],
-  procedimentosIniciais = [],
+  procedimentosUsados = LISTA_VAZIA,
+  procedimentosIniciais = LISTA_VAZIA,
   planoContexto,
   pacienteId,
   roleUserId,

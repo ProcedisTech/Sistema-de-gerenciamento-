@@ -1907,6 +1907,8 @@ export function useAtendimentoServidor({
   const substituirPeloPlano = useCallback(async (pedido) => {
     const at = atualRef.current;
     if (!at) return null;
+    // Mesma guarda da hidratação: consulta aberta de outro paciente não recebe itens do plano desta tela.
+    if (pacienteId != null && String(at.pacienteId) !== String(pacienteId)) return null;
     suspensoRef.current = true;
     try {
       await filaRef.current?.esvaziar();
@@ -1919,7 +1921,7 @@ export function useAtendimentoServidor({
       suspensoRef.current = false;
       setVersaoBase((n) => n + 1);
     }
-  }, [definirAtual]);
+  }, [definirAtual, pacienteId]);
 
   return {
     atual,

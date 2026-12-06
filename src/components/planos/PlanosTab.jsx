@@ -30,6 +30,7 @@ import { useAviso } from '../../contexts/useAviso.js';
 import NaoEncontrado from '../../rotas/NaoEncontrado.jsx';
 import { PREFIXO_AVISO } from '../../services/avisos/tiposAviso.js';
 import { MENSAGEM_ALTERADO_OUTRO_APARELHO } from '../hooks/useAtendimentoServidor.js';
+import { AVISO_CONSULTA_DE_OUTRO_PACIENTE } from '../consulta/consultaDeOutroPaciente.js';
 import { getApiErrorDetail, planejamentosApi, pacientesGaleriaApi, termosApi, pacientesApi, procedimentosApi } from '../../services/api.js';
 import { enriquecerPlanosComCatalogo } from '../../utils/planejamentoNormalize.js';
 import { calcResumoProtocolo, isRealUuid, normalizeDraftItemForCompare } from '../../utils/planejamentoDraftUtils.js';
@@ -1211,14 +1212,16 @@ export const PlanosTab = React.forwardRef(function PlanosTab({
   destinoAvaliacao = null,
   planejamentoIdAlvo = null, // endereço /planos/:id: abre e destaca esse plano
   onAbrirPlano,
+  gravacaoBloqueada = false,
 }, ref) {
   const { fuso } = useAgoraDaClinica();
   const isConsulta = variant === 'consulta';
   const isPacienteInativo = paciente?.status === 'inativo' || paciente?.ativo === false;
-  const canCrud = isConsulta && !isPacienteInativo;
-  const canBaixa = !isPacienteInativo;
-  const canReagendar = !isPacienteInativo;
-  const canAgendar = !isPacienteInativo;
+  // Consulta aberta é de outro paciente: nada grava a partir desta aba (também corta a sincronização automática).
+  const canCrud = isConsulta && !isPacienteInativo && !gravacaoBloqueada;
+  const canBaixa = !isPacienteInativo && !gravacaoBloqueada;
+  const canReagendar = !isPacienteInativo && !gravacaoBloqueada;
+  const canAgendar = !isPacienteInativo && !gravacaoBloqueada;
   const _canConcluirRetorno = isConsulta;
 
   const {
@@ -1227,16 +1230,36 @@ export const PlanosTab = React.forwardRef(function PlanosTab({
     error,
     mutating,
     refresh,
-    criarPlano,
-    adicionarItem,
-    editarItem,
-    removerItem,
-    alterarStatusPlano,
-    darBaixaItem,
-    salvarPlano,
+    criarPlano: criarPlanoApi,
+    adicionarItem: adicionarItemApi,
+    editarItem: editarItemApi,
+    removerItem: removerItemApi,
+    alterarStatusPlano: alterarStatusPlanoApi,
+    darBaixaItem: darBaixaItemApi,
+    salvarPlano: salvarPlanoApi,
     clearError,
     hasLoaded,
   } = usePlanosPaciente({ pacienteId, roleUserId });
+
+  // Ponto único das gravações da aba: bloqueado, nenhuma chega à API e o catch de cada ação mostra o motivo.
+  const gravar = useMemo(() => {
+    const g = (fn) => (...a) => {
+      if (gravacaoBloqueada) {
+        return Promise.reject(new Error(AVISO_CONSULTA_DE_OUTRO_PACIENTE));
+      }
+      return fn(...a);
+    };
+    return {
+      criarPlano: g(criarPlanoApi),
+      adicionarItem: g(adicionarItemApi),
+      editarItem: g(editarItemApi),
+      removerItem: g(removerItemApi),
+      alterarStatusPlano: g(alterarStatusPlanoApi),
+      darBaixaItem: g(darBaixaItemApi),
+      salvarPlano: g(salvarPlanoApi),
+    };
+  }, [gravacaoBloqueada, criarPlanoApi, adicionarItemApi, editarItemApi, removerItemApi, alterarStatusPlanoApi, darBaixaItemApi, salvarPlanoApi]);
+  const { criarPlano, adicionarItem, editarItem, removerItem, alterarStatusPlano, darBaixaItem, salvarPlano } = gravar;
 
   const {
     getDraft,
