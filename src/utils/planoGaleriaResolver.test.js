@@ -246,16 +246,17 @@ describe('planoGaleriaResolver - Separação estrita de fotos entre Pai e Retorn
     // Cada card deve conter apenas a sua respectiva foto
     const card1 = resultado.atendimentosAvulsos.find((a) => a.agendaId === 'agenda-sessao-1');
     expect(card1.fotos.map((f) => f.id)).toEqual(['foto-aval-1']);
-    expect(card1.horaInicio).toBe('10:00');
+    // Hora no fuso da clínica (padrão America/Sao_Paulo, UTC-3), não recortada do texto UTC.
+    expect(card1.horaInicio).toBe('07:00');
     expect(card1.nomeProcedimento).toBe('Consulta / Avaliação Clínica');
 
     const card2 = resultado.atendimentosAvulsos.find((a) => a.agendaId === 'agenda-sessao-2');
     expect(card2.fotos.map((f) => f.id)).toEqual(['foto-aval-2']);
-    expect(card2.horaInicio).toBe('14:30');
+    expect(card2.horaInicio).toBe('11:30');
 
     const card3 = resultado.atendimentosAvulsos.find((a) => a.agendaId === 'agenda-sessao-3');
     expect(card3.fotos.map((f) => f.id)).toEqual(['foto-aval-3']);
-    expect(card3.horaInicio).toBe('17:15');
+    expect(card3.horaInicio).toBe('14:15');
   });
 
   it('unifica múltiplos procedimentos e fotos realizados na mesma sessão clínica (mesmo agendaId)', () => {

@@ -161,12 +161,13 @@ describe("rede 9T-29 - painel lateral", () => {
     saida.passado = foto({
       entradasHoje: entradas([ag("z", { status: "confirmado" })]),
     });
+    // status/grupo/vazia: prévia passou a usar compact={false} (palavra embaixo do ícone).
     expect(saida).toEqual({
-      status: "647ddf47bb",
-      grupo: "2f3d608cc6",
+      status: "c2cac64246",
+      grupo: "52c9d40d62",
       semAgenda: "ce4282856b",
       semAgendaRail: 0,
-      vazia: "4dbaf2de55",
+      vazia: "c0798290c0",
       vaziaRail: 2,
       outroPapel: "435756d830",
       passado: "941c957b55",

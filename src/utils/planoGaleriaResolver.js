@@ -4,7 +4,15 @@
  */
 
 import { parseGaleriaLegenda, itemDataReferenciaISO } from './pacienteGaleria.js';
-import { diaDoInstante } from './datasClinica.js';
+import { diaDoInstante, ehInstante, formatarInstante } from './datasClinica.js';
+
+/** "HH:mm" no fuso da clínica para instantes (com Z/offset); texto sem fuso já é hora local. */
+function horaNoFuso(valor, fuso) {
+  if (valor == null || valor === '') return null;
+  if (ehInstante(valor)) return formatarInstante(valor, fuso, 'hora') || null;
+  const s = String(valor);
+  return s.length >= 16 ? s.slice(11, 16) : null;
+}
 
 const STATUS_PF_CANCELADO = new Set(['cancelado', 'reagendado', 'nao_compareceu', 'faltou']);
 
@@ -417,7 +425,7 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
     // Se o procedimento não estiver vinculado a nenhum item de plano e nem mapeado no procedimentoFeitoToPlanoItemMap
     if (pfId && (!pItemId || !itemToPlanoMap.has(pItemId)) && !procedimentoFeitoToPlanoItemMap.has(pfId)) {
       const dataISO = diaDoInstante(proc.criadoEm, fuso) || (proc.criadoEm ? String(proc.criadoEm).slice(0, 10) : 'sem-data');
-      const horaInicio = proc.criadoEm ? String(proc.criadoEm).slice(11, 16) : (proc.horaInicio ? String(proc.horaInicio).slice(11, 16) : null);
+      const horaInicio = proc.criadoEm ? horaNoFuso(proc.criadoEm, fuso) : (proc.horaInicio ? horaNoFuso(proc.horaInicio, fuso) : null);
       const atId = proc.atendimentoId || proc.atendimento?.id || null;
       const sessaoChave = atId ? ('at_' + atId) : (horaInicio ? ('sessao_' + dataISO + '_' + horaInicio) : null);
       const chave = atId ? ('at_' + atId) : (agId ? ('ag_' + agId) : (sessaoChave || ('pf_' + pfId)));
@@ -594,7 +602,7 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
     }
 
     if (!atendimentosAvulsosMap.has(chave)) {
-      const horaInicio = foto.registradoEm ? String(foto.registradoEm).slice(11, 16) : null;
+      const horaInicio = foto.registradoEm ? horaNoFuso(foto.registradoEm, fuso) : null;
       atendimentosAvulsosMap.set(chave, {
         chave,
         id: agId || atFotoId || pfId || chave,
@@ -618,7 +626,7 @@ export function resolverFotosEPlanos(planos = [], fotosBrutas = [], procedimento
 
     const entry = atendimentosAvulsosMap.get(chave);
     if (!entry.horaInicio && foto.registradoEm) {
-      entry.horaInicio = String(foto.registradoEm).slice(11, 16);
+      entry.horaInicio = horaNoFuso(foto.registradoEm, fuso);
     }
     const fId = foto.id || foto.fotoId;
     const fUrl = foto.url || foto.arquivoUrl;
