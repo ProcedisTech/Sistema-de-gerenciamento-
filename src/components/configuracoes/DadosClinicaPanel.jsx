@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Building2, Loader2, Plus, Save, Search } from 'lucide-react';
+import { Building2, Loader2, Plus, Search } from 'lucide-react';
 import { resolveApiUrl } from '../../config/apiEnv';
 import { useToast } from '../../contexts/useToast.js';
 import { useOrg } from '../../contexts/OrgContext.jsx';
@@ -15,6 +15,7 @@ import { useUfs } from '../hooks/useUfs.js';
 import { useFusoClinica } from '../hooks/useFusoClinica.js';
 import { textoFusoUf } from '../../utils/fusoUf.js';
 import { ConfigFormSectionsSkeleton } from '../shared/ConfigPanelSkeletons';
+import { BarraSalvarConfig } from './BarraSalvarConfig.jsx';
 
 function pick(obj, ...keys) {
   for (const k of keys) {
@@ -54,6 +55,31 @@ function findOrgRow(list, orgId) {
     ) ?? null
   );
 }
+
+// Campos de texto que a barra de salvar compara (o logo grava na hora, fica fora).
+const CAMPOS_COMPARADOS = [
+  'razaoSocial',
+  'nomeFantasia',
+  'cnpjDisplay',
+  'inscricaoEstadual',
+  'inscricaoMunicipal',
+  'telefonePrincipal',
+  'whatsapp',
+  'email',
+  'siteUrl',
+  'instagramHandle',
+  'cep',
+  'enderecoLogradouro',
+  'enderecoNumero',
+  'enderecoComplemento',
+  'enderecoBairro',
+  'enderecoCidade',
+  'enderecoEstado',
+  'enderecoPais',
+  'responsavelTecnicoNome',
+  'responsavelTecnicoRegistro',
+];
+const fotoDosCampos = (valores) => JSON.stringify(CAMPOS_COMPARADOS.map((k) => valores[k] ?? ''));
 
 function mapRowToForm(row) {
   const cnpjRaw = strField(pick(row, 'cnpj'));
@@ -110,6 +136,7 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [marco, setMarco] = useState(null);
 
   const [razaoSocial, setRazaoSocial] = useState('');
   const [nomeFantasia, setNomeFantasia] = useState('');
@@ -145,6 +172,7 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
 
   const applyRow = useCallback((row) => {
     const m = mapRowToForm(row);
+    setMarco(fotoDosCampos({ ...m, enderecoPais: m.enderecoPais || 'Brasil' }));
     setRazaoSocial(m.razaoSocial);
     setNomeFantasia(m.nomeFantasia);
     setCnpjDisplay(m.cnpjDisplay);
@@ -349,6 +377,30 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
   };
 
   const dis = !isAdmin;
+  const sujo =
+    marco !== null &&
+    fotoDosCampos({
+      razaoSocial,
+      nomeFantasia,
+      cnpjDisplay,
+      inscricaoEstadual,
+      inscricaoMunicipal,
+      telefonePrincipal,
+      whatsapp,
+      email,
+      siteUrl,
+      instagramHandle,
+      cep,
+      enderecoLogradouro,
+      enderecoNumero,
+      enderecoComplemento,
+      enderecoBairro,
+      enderecoCidade,
+      enderecoEstado,
+      enderecoPais,
+      responsavelTecnicoNome,
+      responsavelTecnicoRegistro,
+    }) !== marco;
   const readonlyInputClass =
     'w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-[14px] font-medium text-slate-600 outline-none cursor-not-allowed';
 
@@ -875,27 +927,15 @@ export function DadosClinicaPanel({ getAuthHeaders, onClinicaAtualizada }) {
 
           </div>
           {isAdmin ? (
-            <div className="flex flex-col-reverse items-stretch justify-between gap-3 border-t-[3px] border-[#00a88e]/15 pt-4 sm:flex-row sm:items-center">
-              <button
-                type="button"
-                onClick={handleCancel}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-app-border bg-white px-6 py-3 text-[14px] font-bold text-[#00a88e] shadow-sm outline-none transition hover:border-[#00a88e] hover:bg-[#e6f7f5] sm:w-auto"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-transparent bg-[#00a88e] px-6 py-3 text-[14px] font-bold text-white shadow-md outline-none transition hover:bg-[#00967f] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-              >
-                {saving ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                ) : (
-                  <Save className="h-4 w-4" strokeWidth={2.5} aria-hidden />
-                )}
-                {saving ? 'Salvando…' : 'Salvar alterações'}
-              </button>
-            </div>
+            <BarraSalvarConfig
+              titulo="Dados da clínica"
+              sujo={sujo}
+              salvando={saving}
+              rotuloSalvar="Salvar alterações"
+              rotuloSalvando="Salvando…"
+              tipoSalvar="submit"
+              onCancelar={handleCancel}
+            />
           ) : null}
         </>
       )}

@@ -98,7 +98,8 @@ describe("MetodosAssinaturaPanel (rede)", () => {
     const { container } = montar();
     const botao = await tela.screen.findByRole("button", SALVAR);
     expect(botao).toHaveAttribute("type", "button");
-    expect(botao).toBeEnabled();
+    // barra fixa (06/12): Salvar só acende com alteração
+    expect(botao).toBeDisabled();
     expect(caixas().map((c) => c.closest("label").textContent)).toEqual([
       "QR Code (Recomendado)O paciente escaneia o código com o próprio celular para ler e assinar. É o método mais seguro e higiênico.",
       "Tablet / Dispositivo da ClínicaO paciente lê e assina diretamente no tablet ou computador do profissional.",
@@ -275,7 +276,8 @@ describe("MetodosAssinaturaPanel (rede)", () => {
     expect(duplo.error).not.toHaveBeenCalled();
     await tela.waitFor(() => expect(duplo.getMinhas).toHaveBeenCalledTimes(2));
     await tela.waitFor(() => expect(marcas()).toEqual([true, false, true]));
-    expect(tela.screen.getByRole("button", SALVAR)).toBeEnabled();
+    // barra fixa (06/12): Salvar só acende com alteração
+    expect(tela.screen.getByRole("button", SALVAR)).toBeDisabled();
   });
 
   it("salvar em andamento: 'Salvando…' desabilitado com ícone girando; volta ao fim", async () => {
@@ -283,6 +285,7 @@ describe("MetodosAssinaturaPanel (rede)", () => {
     duplo.atualizar.mockReturnValue(d.promessa);
     montar();
     await tela.screen.findByRole("button", SALVAR);
+    tela.fireEvent.click(caixas()[2]);
     tela.fireEvent.click(tela.screen.getByRole("button", SALVAR));
     const botao = await tela.screen.findByRole("button", { name: "Salvando…" });
     expect(botao).toBeDisabled();
@@ -291,13 +294,15 @@ describe("MetodosAssinaturaPanel (rede)", () => {
     expect(duplo.atualizar).toHaveBeenCalledTimes(1);
     d.ok({});
     await tela.screen.findByRole("button", SALVAR);
-    expect(tela.screen.getByRole("button", SALVAR)).toBeEnabled();
+    // barra fixa (06/12): Salvar só acende com alteração
+    expect(tela.screen.getByRole("button", SALVAR)).toBeDisabled();
   });
 
   it("erro ao salvar: aviso de erro (mensagem ou reserva), sem sucesso, sem recarga, botão volta", async () => {
     duplo.atualizar.mockRejectedValueOnce(new Error("proibido"));
     montar();
     await tela.screen.findByRole("button", SALVAR);
+    tela.fireEvent.click(caixas()[2]);
     tela.fireEvent.click(tela.screen.getByRole("button", SALVAR));
     await tela.waitFor(() =>
       expect(duplo.error).toHaveBeenCalledWith("proibido"),
@@ -323,10 +328,12 @@ describe("MetodosAssinaturaPanel (rede)", () => {
       .mockRejectedValueOnce(new Error("segunda falhou"));
     montar();
     await tela.screen.findByRole("button", SALVAR);
+    tela.fireEvent.click(caixas()[2]);
     tela.fireEvent.click(tela.screen.getByRole("button", SALVAR));
     await tela.waitFor(() => expect(duplo.getMinhas).toHaveBeenCalledTimes(2));
+    // barra fixa (06/12): Salvar só acende com alteração
     await tela.waitFor(() =>
-      expect(tela.screen.getByRole("button", SALVAR)).toBeEnabled(),
+      expect(tela.screen.getByRole("button", SALVAR)).toBeDisabled(),
     );
     expect(tela.screen.queryByText("segunda falhou")).toBeNull();
     expect(caixas()).toHaveLength(3);
@@ -340,12 +347,13 @@ describe("MetodosAssinaturaPanel (rede)", () => {
     await tela.screen.findByRole("button", SALVAR);
     expect(marcas()).toEqual([true, true, false]);
     expect(duplo.getMinhas.mock.calls.length).toBeGreaterThanOrEqual(1);
+    tela.fireEvent.click(caixas()[2]);
     tela.fireEvent.click(tela.screen.getByRole("button", SALVAR));
     await tela.waitFor(() => expect(duplo.atualizar).toHaveBeenCalledTimes(1));
     expect(duplo.atualizar).toHaveBeenCalledWith("org-1", {
       permiteAssinaturaTablet: true,
       permiteAssinaturaQrCode: true,
-      permiteAssinaturaLink: false,
+      permiteAssinaturaLink: true,
     });
   });
 });

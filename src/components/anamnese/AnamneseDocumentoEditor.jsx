@@ -533,6 +533,14 @@ export function AnamneseDocumentoEditor({
             onBack={requestBack}
             especialidades={especialidades}
             onOpenBiblioteca={!railBeside ? () => setRailSheetOpen(true) : undefined}
+            onPreview={
+              !isEmptyDoc
+                ? () => {
+                    setPreviewGhost(null);
+                    setPreviewOpen(true);
+                  }
+                : undefined
+            }
           />
 
           <div className="body min-h-[200px] min-w-0 pb-24">
@@ -580,15 +588,13 @@ export function AnamneseDocumentoEditor({
 
           {!isEmptyDoc ? (
             <AnamneseDocSaveBar
+              nome={state.nome}
               dirty={state.dirty}
               saving={saving}
               lastSavedAt={lastSavedAt}
               editavel={state.editavel}
               onSave={() => doSave()}
-              onPreview={() => {
-                setPreviewGhost(null);
-                setPreviewOpen(true);
-              }}
+              onCancel={requestBack}
             />
           ) : null}
         </div>

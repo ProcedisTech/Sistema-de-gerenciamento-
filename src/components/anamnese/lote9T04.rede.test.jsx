@@ -117,6 +117,8 @@ describe("rede 9T-04 · painel público", () => {
         }),
       );
       const { container } = await montar();
+      // barra fixa (06/12): Salvar só acende com alteração
+      fireEvent.click(screen.getByRole("button", { name: "1 ano" }));
       const form = container.querySelector("form");
       const botao = container.querySelector('button[type="submit"]');
       const evento = new Event("submit", { bubbles: true, cancelable: true });
@@ -128,7 +130,8 @@ describe("rede 9T-04 · painel público", () => {
       fireEvent.submit(form);
       expect(acessoPublicoApi.atualizar).toHaveBeenCalledTimes(1);
       await act(async () => fim(new Error("x")));
-      expect(botao.disabled).toBe(false);
+      // gravou: nada pendente, Salvar apaga; falhou: alteração segue, Salvar volta
+      expect(botao.disabled).toBe(ok);
       expect(toast.success).toHaveBeenCalledTimes(ok ? 1 : 0);
       expect(toast.error).toHaveBeenCalledTimes(ok ? 0 : 1);
     });
@@ -142,7 +145,7 @@ describe("rede 9T-04 · painel público", () => {
     await screen.findByText("Endereço público");
     expect(
       digital((comSlug + b.container.innerHTML).replace(/_r_\w+_|:r\w+:/g, "")),
-    ).toBe("23ee0f62fc422b0d");
+    ).toBe("b0eb8122dfb5ae59"); // 06/12: barra fixa de salvar
     semAvisoDeChave();
   });
 });

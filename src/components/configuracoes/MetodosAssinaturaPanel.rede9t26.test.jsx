@@ -34,8 +34,9 @@ vi.mock("../../hooks/usePapel.js", () => ({
   usePapel: () => ({ canSeeConfigClinica: d.pode }),
 }));
 
+// Regravado em 06/12 (barra fixa de salvar: nova árvore e um clique antes de salvar).
 const ESPERADO =
-  "e92786d517678d34198437bd2b4d50c6ff4233efd99d26178d75bfe04a8cb9c5";
+  "51c2b2c9e6f0028d04acf0ef90a65c8a80a821c96bb393a4ee270d04aee9d39b";
 const SALVAR = { name: "Salvar configurações" };
 
 // O estilo do subtítulo é livre (só aparência); todo o resto da árvore fica travado.
@@ -76,6 +77,8 @@ describe("MetodosAssinaturaPanel (9T-26)", () => {
     await screen.findByRole("button", SALVAR);
     visto.outraClinica = [retrato(r.container), d.getMinhas.mock.calls.length];
 
+    // barra fixa (06/12): Salvar só acende com alteração
+    fireEvent.click(screen.getAllByRole("checkbox")[2]);
     fireEvent.click(screen.getByRole("button", SALVAR));
     visto.salvando = retrato(r.container);
     soltar({});

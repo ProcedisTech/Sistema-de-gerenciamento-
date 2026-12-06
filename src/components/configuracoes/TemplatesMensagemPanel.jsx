@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { MessageCircle, Save } from 'lucide-react';
+import { MessageCircle } from 'lucide-react';
 import { getApiErrorToastMessage, templatesMensagemApi } from '../../services/api.js';
 import { useToast } from '../../contexts/useToast.js';
 import { ConfigFormSectionsSkeleton } from '../shared/ConfigPanelSkeletons';
+import { BarraSalvarConfig } from './BarraSalvarConfig.jsx';
 
 // BUG #19: emoji no template estava virando "diamante interrogação" (U+FFFD) no WhatsApp
 // do paciente. Decisão de produto (clínica médica): emoji não cabe nesse contexto e
@@ -25,7 +26,7 @@ const DEFAULT_TEMPLATES = {
     'Oi {paciente_nome}! Seu atendimento é HOJE às {hora}. Tô te esperando! Se precisar reagendar, é só clicar: {link}',
 };
 
-function TemplateEditor({ titulo, descricao, valor, onChange, onSalvar, salvando }) {
+function TemplateEditor({ titulo, descricao, valor, onChange }) {
   // BUG #19: aviso some sozinho 3s apos a ultima tentativa de inserir emoji,
   // ou imediatamente se o proximo onChange chegar com texto valido.
   const [emojiAvisoVisivel, setEmojiAvisoVisivel] = useState(false);
@@ -86,15 +87,6 @@ function TemplateEditor({ titulo, descricao, valor, onChange, onSalvar, salvando
           </h3>
           <p className="text-[12px] text-[#64748b]">{descricao}</p>
         </div>
-        <button
-          type="button"
-          onClick={onSalvar}
-          disabled={salvando || !valor.trim()}
-          className="inline-flex items-center gap-1 rounded-lg bg-[#00a88e] px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-[#008f78] disabled:opacity-50"
-        >
-          <Save className="h-3.5 w-3.5" />
-          {salvando ? 'Salvando...' : 'Salvar'}
-        </button>
       </div>
       <textarea
         value={valor}
@@ -118,8 +110,8 @@ export function TemplatesMensagemPanel() {
   const [textoConfirmacao, setTextoConfirmacao] = useState('');
   const [textoLembrete, setTextoLembrete] = useState('');
   const [loading, setLoading] = useState(true);
-  const [salvandoConfirmacao, setSalvandoConfirmacao] = useState(false);
-  const [salvandoLembrete, setSalvandoLembrete] = useState(false);
+  const [salvos, setSalvos] = useState({ confirmacao: '', lembrete: '' });
+  const [salvando, setSalvando] = useState(false);
   const { success, error: toastError } = useToast();
 
   useEffect(() => {
@@ -133,8 +125,11 @@ export function TemplatesMensagemPanel() {
         const lemb = arr.find((t) => t.tipo === 'lembrete');
         // BUG #19: templates antigos no banco podem ter emoji. Limpamos no load
         // pra que o profissional veja o texto ja saneado; salvar depois sobrescreve.
-        setTextoConfirmacao(removerEmojis(conf?.texto || DEFAULT_TEMPLATES.confirmacao));
-        setTextoLembrete(removerEmojis(lemb?.texto || DEFAULT_TEMPLATES.lembrete));
+        const confirmacao = removerEmojis(conf?.texto || DEFAULT_TEMPLATES.confirmacao);
+        const lembrete = removerEmojis(lemb?.texto || DEFAULT_TEMPLATES.lembrete);
+        setTextoConfirmacao(confirmacao);
+        setTextoLembrete(lembrete);
+        setSalvos({ confirmacao, lembrete });
       })
       .catch((e) => toastError(getApiErrorToastMessage(e, 'Erro ao carregar templates')))
       .finally(() => {
@@ -146,17 +141,30 @@ export function TemplatesMensagemPanel() {
     };
   }, [toastError]);
 
-  const handleSalvar = async (tipo, texto, setSaving) => {
-    if (!texto.trim()) return;
-    setSaving(true);
+  // Barra fixa (06/12): um Salvar para a tela toda; grava só o modelo que mudou.
+  const atuais = { confirmacao: textoConfirmacao, lembrete: textoLembrete };
+  const mudados = Object.keys(atuais).filter((tipo) => atuais[tipo] !== salvos[tipo]);
+  const algumVazio = mudados.some((tipo) => !atuais[tipo].trim());
+
+  const handleSalvar = async () => {
+    if (!mudados.length || algumVazio) return;
+    setSalvando(true);
     try {
-      await templatesMensagemApi.salvar(tipo, texto.trim());
-      success(`Template "${tipo}" salvo`);
+      for (const tipo of mudados) {
+        await templatesMensagemApi.salvar(tipo, atuais[tipo].trim());
+        setSalvos((prev) => ({ ...prev, [tipo]: atuais[tipo] }));
+      }
+      success(mudados.length === 1 ? `Template "${mudados[0]}" salvo` : 'Templates salvos');
     } catch (e) {
       toastError(getApiErrorToastMessage(e, 'Erro ao salvar'));
     } finally {
-      setSaving(false);
+      setSalvando(false);
     }
+  };
+
+  const handleCancelar = () => {
+    setTextoConfirmacao(salvos.confirmacao);
+    setTextoLembrete(salvos.lembrete);
   };
 
   return (
@@ -184,8 +192,6 @@ export function TemplatesMensagemPanel() {
         descricao="Enviado para confirmar presença do paciente no dia anterior"
         valor={textoConfirmacao}
         onChange={setTextoConfirmacao}
-        onSalvar={() => handleSalvar('confirmacao', textoConfirmacao, setSalvandoConfirmacao)}
-        salvando={salvandoConfirmacao}
       />
 
       <TemplateEditor
@@ -193,8 +199,16 @@ export function TemplatesMensagemPanel() {
         descricao="Enviado para lembrar o paciente proximo da hora"
         valor={textoLembrete}
         onChange={setTextoLembrete}
-        onSalvar={() => handleSalvar('lembrete', textoLembrete, setSalvandoLembrete)}
-        salvando={salvandoLembrete}
+      />
+      <BarraSalvarConfig
+        titulo="Modelos de mensagem"
+        sujo={mudados.length > 0}
+        salvando={salvando}
+        podeSalvar={!algumVazio}
+        alteracoes={mudados.length}
+        tituloBloqueio={algumVazio ? 'O texto do modelo não pode ficar vazio' : undefined}
+        onSalvar={handleSalvar}
+        onCancelar={handleCancelar}
       />
         </>
       )}

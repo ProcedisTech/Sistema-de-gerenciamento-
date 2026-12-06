@@ -84,31 +84,36 @@ describe("AnamneseConfigPublicaPanel", () => {
       screen.getByRole("option", { name: "Ficha estética" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Ativo")).toBeInTheDocument();
-    expect(salvarBtn()).toBeEnabled();
+    // barra fixa (06/12): Salvar só acende com alteração
+    expect(salvarBtn()).toBeDisabled();
   });
 
   it("campos ausentes usam os padroes (180 dias, notificacoes ligadas)", async () => {
     acessoPublicoApi.buscar.mockResolvedValue({ slug: "a" });
     await montar();
+    // barra fixa (06/12): Salvar só acende com alteração
+    await userEvent.click(interruptores()[0]);
     await userEvent.click(salvarBtn());
     expect(acessoPublicoApi.atualizar).toHaveBeenCalledWith({
       slug: "a",
       validadeAnamneseDias: 180,
       anamnesePadraoId: null,
-      notificarNovaFicha: true,
+      notificarNovaFicha: false,
       notificarVencimento: true,
     });
   });
 
   it("salva com os valores carregados e avisa sucesso", async () => {
     await montar();
+    // barra fixa (06/12): Salvar só acende com alteração
+    await userEvent.click(interruptores()[1]);
     await userEvent.click(salvarBtn());
     expect(acessoPublicoApi.atualizar).toHaveBeenCalledWith({
       slug: "clinica-x",
       validadeAnamneseDias: 90,
       anamnesePadraoId: "f-2",
       notificarNovaFicha: true,
-      notificarVencimento: false,
+      notificarVencimento: true,
     });
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
@@ -137,6 +142,7 @@ describe("AnamneseConfigPublicaPanel", () => {
   it("erro ao salvar mostra aviso de erro", async () => {
     acessoPublicoApi.atualizar.mockRejectedValue(new Error("x"));
     await montar();
+    await userEvent.click(screen.getByRole("button", { name: "1 ano" }));
     await userEvent.click(salvarBtn());
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
@@ -281,6 +287,9 @@ describe("AnamneseConfigPublicaPanel", () => {
       expect(screen.getByRole("combobox")).toBeEnabled();
       expect(screen.getByRole("button", { name: "1 ano" })).toBeEnabled();
       interruptores().forEach((t) => expect(t).toBeEnabled());
+      // barra fixa (06/12): Salvar só acende com alteração
+      expect(salvarBtn()).toBeDisabled();
+      await userEvent.click(screen.getByRole("button", { name: "1 ano" }));
       expect(salvarBtn()).toBeEnabled();
     });
   });

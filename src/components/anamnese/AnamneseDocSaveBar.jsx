@@ -1,61 +1,29 @@
 import React from 'react';
-import { Loader2 } from 'lucide-react';
-import { BTN, BTN_PRIMARY, SAVEBAR } from './editorDocumentoTokens.js';
 import { formatarInstante } from '../../utils/datasClinica';
 import { useFusoClinica } from '../hooks/useFusoClinica';
+import { BarraSalvarConfig } from '../configuracoes/BarraSalvarConfig.jsx';
 
 function formatTime(date, fuso) {
   if (!date) return '';
   return formatarInstante(date, fuso, { hour: '2-digit', minute: '2-digit' });
 }
 
-export function AnamneseDocSaveBar({
-  dirty,
-  saving,
-  lastSavedAt,
-  editavel,
-  onSave,
-  onPreview,
-}) {
+// Barra fixa da ficha (06/12): a mesma das telas de configuração, presa no rodapé.
+// Cancelar sai da ficha; com alteração, quem chama abre o "Sair sem salvar?".
+export function AnamneseDocSaveBar({ nome, dirty, saving, lastSavedAt, editavel, onSave, onCancel }) {
   const { fuso } = useFusoClinica();
   return (
-    <div className={SAVEBAR}>
-      <span
-        className={`flex flex-1 items-center gap-1.5 text-[12px] ${
-          dirty && !saving ? 'font-semibold text-teal-800' : 'text-[#64748b]'
-        }`}
-      >
-        {saving ? (
-          <>
-            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-            Salvando...
-          </>
-        ) : dirty ? (
-          <>● Alterações não salvas</>
-        ) : lastSavedAt ? (
-          <>Salvo às {formatTime(lastSavedAt, fuso)}</>
-        ) : (
-          <>Salvo</>
-        )}
-      </span>
-      <button type="button" className={BTN} onClick={onPreview}>
-        Pré-visualizar
-      </button>
-      <button
-        type="button"
-        className={BTN_PRIMARY}
-        onClick={onSave}
-        disabled={!editavel || saving || !dirty}
-      >
-        {saving ? (
-          <>
-            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-            Salvando…
-          </>
-        ) : (
-          'Salvar'
-        )}
-      </button>
-    </div>
+    <BarraSalvarConfig
+      titulo={nome?.trim() || 'Ficha sem nome'}
+      sujo={dirty}
+      salvando={saving}
+      podeSalvar={editavel}
+      rotuloSalvar="Salvar ficha"
+      textoLimpo={lastSavedAt ? `Salvo às ${formatTime(lastSavedAt, fuso)}` : 'Salvo'}
+      onSalvar={onSave}
+      onCancelar={onCancel}
+      cancelarSempreAtivo
+      testId="anamnese-barra-salvar"
+    />
   );
 }
