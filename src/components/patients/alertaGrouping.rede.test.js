@@ -32,7 +32,7 @@ describe("rede · agrupamento de alertas", () => {
     ]);
     expect(grupos[0].items[0].label).toBe("Camarao");
     expect(grupos[1].items[0].label).toBe("Dipirona");
-    expect(JSON.stringify(grupos[2])).toContain("Anamnese");
+    expect(JSON.stringify(grupos[2])).toContain("Declarado na anamnese");
     expect(JSON.stringify(grupos[2])).toContain("Queixa");
   });
 

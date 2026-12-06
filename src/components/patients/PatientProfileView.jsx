@@ -108,6 +108,7 @@ import { AnamneseDocumentoView } from '../anamnese/AnamneseDocumentoAssinadoView
 import { usePapel } from '../../hooks/usePapel.js';
 import { useOrg } from '../../contexts/OrgContext';
 import { useAlertasClinicos } from '../../hooks/useAlertasClinicos.js';
+import { useSolicitarAnamneseConsulta } from '../consulta/useSolicitarAnamneseConsulta.jsx';
 import { buildGroupedChips } from './alertaGrouping.js';
 import { calcSessoesPlano } from '../../utils/planejamentoProfileMetrics.js';
 import { AlertasClinicosPanel, AlertasGroupCards } from './AlertasClinicosPanel.jsx';
@@ -475,6 +476,17 @@ export function PatientProfileView({
   const alertasClinicos = useAlertasClinicos(selectedPatient?.id, {
     refreshKey: patientListBump,
     sexoPaciente: selectedPatient?.sexo,
+  });
+  // "Solicitar anamnese" do cartão Alertas: mesma sequência da consulta e da agenda (canal → QR/WhatsApp).
+  const { abrirSolicitacao: abrirSolicitacaoAnamnese, modaisSolicitacao: modaisSolicitacaoAnamnese } = useSolicitarAnamneseConsulta({
+    paciente: {
+      pacienteId: selectedPatient?.id,
+      nome: selectedPatient?.nomeCompleto || selectedPatient?.nome,
+      cpf: selectedPatient?.cpf,
+      telefone: selectedPatient?.telefone || selectedPatient?.celular,
+    },
+    clinicaSlug: clinicaInfo?.slug,
+    toast,
   });
   const [gerarPdfBusy, setGerarPdfBusy] = useState(false);
   const gerarPdfInFlightRef = useRef(false);
@@ -1223,8 +1235,11 @@ export function PatientProfileView({
   }, [selectedPatient?.id, refreshGaleriaFromApi]);
 
 
+  // Modais da solicitação de anamnese só montam depois do 1º clique (assinam o canal ANAMNESE ao montar).
+  const [solicitacaoAnamneseMontada, setSolicitacaoAnamneseMontada] = useState(false);
   useEffect(() => {
     setAlertasModalOpen(false);
+    setSolicitacaoAnamneseMontada(false);
   }, [selectedPatient?.id]);
 
 
@@ -2352,7 +2367,19 @@ export function PatientProfileView({
                 )}
               </div>
 
-              <AlertasClinicosPanel variant="sidebar" alertasPerfil={alertasPerfil} alertasAnamnese={alertasAnamnese} onVerTodos={() => setAlertasModalOpen(true)} />
+              <AlertasClinicosPanel
+                variant="sidebar"
+                isLoading={alertasClinicos.isLoading}
+                temAnamneseVigente={alertasClinicos.temAnamneseVigente}
+                vigenteEm={alertasClinicos.vigenteEm}
+                vigenteAssinada={alertasClinicos.vigenteAssinada}
+                pendenteAssinatura={Boolean(alertasClinicos.resumo?.pendenteAssinaturaId)}
+                alertasPerfil={alertasPerfil}
+                alertasAnamnese={alertasAnamnese}
+                onVerTodos={() => setAlertasModalOpen(true)}
+                onVerFicha={irPara && (canStartAnamnese || canSeeRespostasAnamnese) ? () => irPara(caminhos.paciente(selectedPatient.id, 'anamnese')) : undefined}
+                onSolicitarAnamnese={canStartAnamnese ? () => { setSolicitacaoAnamneseMontada(true); abrirSolicitacaoAnamnese(); } : undefined}
+              />
             </div>
           </div>
 
@@ -2709,6 +2736,7 @@ export function PatientProfileView({
         </div>
       ) : null}
 
+      {solicitacaoAnamneseMontada ? modaisSolicitacaoAnamnese : null}
       {alertasModalOpen ? (
         <div
           className="fixed inset-0 z-[230] flex items-center justify-center bg-black/55 p-4"

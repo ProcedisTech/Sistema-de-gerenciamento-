@@ -1,11 +1,12 @@
 import { ANAMNESE_STYLE, SECAO_STYLE } from './alertaSeveridadeStyle.js';
 
 // Ordem de exibição dos grupos de alerta: [seção, rótulo].
+// Rótulos = os da faixa do atendimento (AlertasClinicosPanel, FaixaHub), para o mesmo dado ter o mesmo nome.
 const GRUPOS_FIXOS = [
-  ['alergias', 'Alimentar'],
-  ['alergiasPrincipioAtivo', 'Princípio ativo'],
-  ['medicamentos', 'Medicamento'],
-  ['antecedentes', 'Antecedente'],
+  ['alergias', 'Alergia alimentar'],
+  ['alergiasPrincipioAtivo', 'Alergia a princípio ativo'],
+  ['medicamentos', 'Medicamento em uso'],
+  ['antecedentes', 'Condição de saúde'],
 ];
 
 /**
@@ -32,7 +33,7 @@ export function buildGroupedChips(alertas, alertasAnamnese) {
   if (alertasAnamnese.length !== 0) {
     grupos.push({
       secao: 'anamnese',
-      label: 'Anamnese',
+      label: 'Declarado na anamnese',
       color: ANAMNESE_STYLE.color,
       Icon: ANAMNESE_STYLE.Icon,
       items: alertasAnamnese.map((a) => ({ key: a.key, label: a.titulo || a.valor })),

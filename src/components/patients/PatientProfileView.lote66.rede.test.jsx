@@ -61,6 +61,7 @@ vi.mock("../../hooks/useAlertasClinicos", () => ({
     alertasPerfil: [],
     alertasAnamnese: [],
     resumo: null,
+    temAnamneseVigente: true,
     isLoading: false,
   }),
 }));
@@ -69,6 +70,7 @@ vi.mock("../../hooks/useAlertasClinicos.js", () => ({
     alertasPerfil: [],
     alertasAnamnese: [],
     resumo: null,
+    temAnamneseVigente: true,
     isLoading: false,
   }),
 }));

@@ -63,17 +63,21 @@ function Chev({ className = "", inverted = false }) {
 }
 /** Cartão de um grupo, com o nome e os itens. Usado no modal "Ver todos" do perfil do paciente. */
 const COLUNAS_DOS_CARTOES = "grid-cols-2 sm:grid-cols-4";
+/** Mesmo selo da faixa do atendimento: alergia a princípio ativo pede conferência antes do procedimento. */
+const SECAO_COM_SELO = "alergiasPrincipioAtivo";
+const SECOES_ALERGIA = new Set(["alergias", "alergiasPrincipioAtivo"]);
 
 function CartaoDoGrupo({ group }) {
   const Icone = group.Icon;
   const borda = CARD_BORDER_CLASSES[group.color];
   const rotulo = CARD_LABEL_CLASSES[group.color];
   const ponto = CARD_DOT_CLASSES[group.color];
-  return (<div
+  return (
+    <div
       className={`rounded-lg border-t-[3px] bg-white p-2.5 shadow-sm ${borda}`}
     >
       <div
-        className={`flex min-w-0 items-center gap-1 text-[10px] font-bold uppercase tracking-wide ${rotulo}`}
+        className={`flex min-w-0 flex-wrap items-center gap-1 text-[10px] font-bold uppercase tracking-wide ${rotulo}`}
       >
         {Icone ? (
           <Icone
@@ -83,6 +87,7 @@ function CartaoDoGrupo({ group }) {
           />
         ) : null}
         <span>{group.label}</span>
+        {group.secao === SECAO_COM_SELO ? <SeloConfira /> : null}
       </div>
       <ul className="mt-1 space-y-0.5">
         {(group.items || []).map((item) => (
@@ -490,6 +495,169 @@ function FaixaHub({ resumo, isLoading, onSolicitarAnamnese }) {
   );
 }
 
+const BOTAO_SECUNDARIO =
+  "inline-flex min-h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e2e8f0] bg-white px-3 text-xs font-semibold text-[#334155] transition hover:border-slate-300 hover:bg-slate-100 hover:text-[#0f172a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600";
+
+function TituloSecao({ children, className = "" }) {
+  return (
+    <div
+      className={`mb-1.5 mt-1 text-[10px] font-bold uppercase tracking-wide text-[#64748b] ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+function AvisoPendente() {
+  return (
+    <p className="rounded-md bg-slate-50 px-2 py-1.5 text-[10.5px] font-medium leading-normal text-slate-500">
+      Há anamnese respondida e ainda não assinada. Não vale como ficha até a
+      assinatura.
+    </p>
+  );
+}
+
+/**
+ * Cartão "Alertas" do perfil do paciente (coluna da direita).
+ * Alergias no topo, separadas de saúde e medicamentos; embaixo, de qual anamnese veio.
+ * Os dados são os mesmos da faixa do atendimento (GET /resumo-clinico).
+ */
+function CartaoPerfilSidebar({
+  isLoading,
+  temAnamneseVigente,
+  vigenteEm,
+  vigenteAssinada,
+  pendenteAssinatura,
+  alertasPerfil,
+  alertasAnamnese,
+  onVerTodos,
+  onVerFicha,
+  onSolicitarAnamnese,
+}) {
+  const { fuso } = useFusoClinica();
+  const grupos = buildGroupedChips(alertasPerfil || [], alertasAnamnese || []);
+  const alergias = grupos.filter((g) => SECOES_ALERGIA.has(g.secao));
+  const saude = grupos.filter((g) => !SECOES_ALERGIA.has(g.secao));
+
+  if (isLoading && grupos.length === 0) {
+    return (
+      <div className="flex min-h-9 items-center gap-2 text-[11px] font-medium text-[#64748b]">
+        <Loader2
+          className="h-3.5 w-3.5 shrink-0 animate-spin text-teal-600"
+          aria-hidden
+        />
+        Carregando alertas…
+      </div>
+    );
+  }
+
+  // sem anamnese vigente, o pedido aparece mesmo que ainda haja itens na lista
+  const botaoSolicitar =
+    !temAnamneseVigente && typeof onSolicitarAnamnese === "function" ? (
+      <button
+        type="button"
+        onClick={onSolicitarAnamnese}
+        className={`min-h-[38px] w-full whitespace-nowrap rounded-lg border border-teal-600 bg-teal-600 px-3.5 text-xs font-semibold text-white hover:border-teal-700 hover:bg-teal-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 ${FAIXA_TRANSITION}`}
+      >
+        Solicitar anamnese
+      </button>
+    ) : null;
+
+  if (!temAnamneseVigente && grupos.length === 0) {
+    return (
+      <div className="space-y-2">
+        <div className="flex items-start gap-2 rounded-lg border border-[#e2e8f0] p-2.5 text-[12px] text-[#5b6b7f]">
+          <ClipboardList
+            className="mt-0.5 h-4 w-4 shrink-0"
+            strokeWidth={2}
+            aria-hidden
+          />
+          <span>
+            <b className="font-semibold text-[#334155]">
+              Nenhuma anamnese assinada.
+            </b>{" "}
+            Alergias e medicamentos aparecem aqui depois que o paciente assina.
+          </span>
+        </div>
+        {pendenteAssinatura ? <AvisoPendente /> : null}
+        {botaoSolicitar}
+      </div>
+    );
+  }
+
+  const quando = vigenteEm ? formatarInstante(vigenteEm, fuso, "data") : null;
+  const origem = quando
+    ? `Da anamnese ${vigenteAssinada ? "assinada" : "finalizada"} em ${quando}`
+    : null;
+
+  return (
+    <div>
+      {alergias.length > 0 ? (
+        <>
+          <TituloSecao>Alergias · não usar</TituloSecao>
+          <AlertasGroupCards groups={alergias} columns="grid-cols-1" />
+        </>
+      ) : null}
+      {saude.length > 0 ? (
+        <>
+          <TituloSecao className={alergias.length > 0 ? "!mt-2.5" : ""}>
+            Saúde e medicamentos
+          </TituloSecao>
+          <AlertasGroupCards groups={saude} columns="grid-cols-1" />
+        </>
+      ) : null}
+      {grupos.length === 0 ? (
+        <p className="text-[11px] font-medium leading-snug text-[#64748b]">
+          Nada declarado na anamnese vigente.
+        </p>
+      ) : null}
+      {pendenteAssinatura ? (
+        <div className="mt-2">
+          <AvisoPendente />
+        </div>
+      ) : null}
+      {origem ? (
+        typeof onVerFicha === "function" ? (
+          <button
+            type="button"
+            onClick={onVerFicha}
+            className="mt-2 flex min-h-8 w-full items-center gap-1.5 rounded-md px-1 py-1 text-left text-[11px] font-medium text-[#5b6b7f] hover:text-teal-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
+          >
+            <ClipboardList
+              className="h-3.5 w-3.5 shrink-0"
+              strokeWidth={2}
+              aria-hidden
+            />
+            <span>
+              {origem} ·{" "}
+              <b className="font-semibold text-teal-700">ver ficha</b>
+            </span>
+          </button>
+        ) : (
+          <p className="mt-2 flex items-center gap-1.5 px-1 py-1 text-[11px] font-medium text-[#5b6b7f]">
+            <ClipboardList
+              className="h-3.5 w-3.5 shrink-0"
+              strokeWidth={2}
+              aria-hidden
+            />
+            {origem}
+          </p>
+        )
+      ) : null}
+      {botaoSolicitar ? <div className="mt-2">{botaoSolicitar}</div> : null}
+      {typeof onVerTodos === "function" ? (
+        <button
+          type="button"
+          onClick={onVerTodos}
+          className={`mt-2 ${BOTAO_SECUNDARIO}`}
+        >
+          Ver todos
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * Bloco de alertas clínicos (perfil clínico + fatos da anamnese vigente).
  * `variant="sidebar"` devolve só o conteúdo (cartão "Alertas" do perfil).
@@ -504,6 +672,8 @@ export function AlertasClinicosPanel({
   resumo = null,
   onSolicitarAnamnese,
   onVerTodos,
+  onVerFicha,
+  pendenteAssinatura = false,
   alertasPerfil = [],
   alertasAnamnese = [],
   alergiasAlimentares,
@@ -516,23 +686,19 @@ export function AlertasClinicosPanel({
   historico,
 }) {
   if (variant === "sidebar") {
-    const grupos = buildGroupedChips(
-      alertasPerfil || [],
-      alertasAnamnese || [],
-    );
     return (
-      <div>
-        <AlertasGroupCards groups={grupos} columns="grid-cols-1" />
-        {typeof onVerTodos === "function" ? (
-          <button
-            type="button"
-            onClick={onVerTodos}
-            className={`mt-2 inline-flex min-h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e2e8f0] bg-white px-3 text-xs font-semibold text-[#334155] transition hover:border-slate-300 hover:bg-slate-100 hover:text-[#0f172a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600`}
-          >
-            Ver todos
-          </button>
-        ) : null}
-      </div>
+      <CartaoPerfilSidebar
+        isLoading={isLoading}
+        temAnamneseVigente={temAnamneseVigente}
+        vigenteEm={vigenteEm}
+        vigenteAssinada={vigenteAssinada}
+        pendenteAssinatura={pendenteAssinatura}
+        alertasPerfil={alertasPerfil}
+        alertasAnamnese={alertasAnamnese}
+        onVerTodos={onVerTodos}
+        onVerFicha={onVerFicha}
+        onSolicitarAnamnese={onSolicitarAnamnese}
+      />
     );
   }
 
@@ -553,7 +719,8 @@ export function AlertasClinicosPanel({
         historico: historico ?? [],
       };
 
-  return (<FaixaHub
+  return (
+    <FaixaHub
       resumo={hubResumo}
       isLoading={isLoading}
       onSolicitarAnamnese={onSolicitarAnamnese}
