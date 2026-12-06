@@ -477,6 +477,8 @@ export function PastaAtendimentosAvulsos({
     };
   }, [atendimentosAvulsos]);
 
+  const tiposComAtendimento = [counts.retornos, counts.procedimentos, counts.avaliacoes].filter((n) => n > 0).length;
+
   const itensVisiveis = useMemo(() => {
     return atendimentosFiltrados.slice(0, visibleCount);
   }, [atendimentosFiltrados, visibleCount]);
@@ -485,8 +487,8 @@ export function PastaAtendimentosAvulsos({
 
   return (
     <div className="space-y-3 mt-1">
-      {/* BARRA DE FILTROS RÁPIDOS NO TOPO */}
-      {totalAtendimentos > 0 && (
+      {/* BARRA DE FILTROS RÁPIDOS NO TOPO — só com dois tipos ou mais (com um tipo só repetiria o mesmo número) */}
+      {totalAtendimentos > 0 && tiposComAtendimento >= 2 && (
         <div className="flex items-center gap-1.5 flex-wrap pb-1">
           <button
             type="button"

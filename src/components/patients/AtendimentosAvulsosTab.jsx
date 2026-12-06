@@ -46,6 +46,11 @@ export function AtendimentosAvulsosTab({
   }
 
   const totalRegistros = (atendimentosAvulsos?.length || 0) + (fotosAvulsas?.length || 0);
+  // Mesma regra do filtro em PastaAtendimentosAvulsos: só aparece com dois tipos ou mais.
+  const filtroVisivel =
+    new Set(
+      (atendimentosAvulsos || []).map((at) => (at.isRetorno ? 'retorno' : at.isAvaliacao ? 'avaliacao' : 'procedimento')),
+    ).size >= 2;
   if (totalRegistros === 0) {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-2xs space-y-3">
@@ -68,10 +73,12 @@ export function AtendimentosAvulsosTab({
         <div>
           <div className="flex items-center gap-2">
             <h3 className="text-base font-bold text-slate-900">Atendimentos Sem Plano</h3>
-            {/* A contagem de atendimentos já aparece no filtro; o selo fica só para registros soltos */}
-            {atendimentosAvulsos.length === 0 && (
+            {/* A contagem aparece uma vez: no filtro "Todos" quando há dois tipos ou mais; senão, aqui */}
+            {!filtroVisivel && (
               <span className="px-2.5 py-0.5 rounded-full bg-[#e6f7f5] text-[#00a88e] border border-[#00a88e]/30 text-xs font-bold shadow-2xs">
-                {`${fotosAvulsas.length} ${fotosAvulsas.length === 1 ? 'registro' : 'registros'}`}
+                {atendimentosAvulsos.length > 0
+                  ? `${atendimentosAvulsos.length} ${atendimentosAvulsos.length === 1 ? 'atendimento' : 'atendimentos'}`
+                  : `${fotosAvulsas.length} ${fotosAvulsas.length === 1 ? 'registro' : 'registros'}`}
               </span>
             )}
           </div>

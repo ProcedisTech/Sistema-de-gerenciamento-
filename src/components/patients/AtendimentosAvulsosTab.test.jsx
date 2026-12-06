@@ -134,8 +134,9 @@ describe('AtendimentosAvulsosTab', () => {
       />
     );
 
-    // S1: a contagem de atendimentos não se repete ao lado do título (já aparece na aba)
-    expect(screen.queryByText('1 atendimento')).toBeNull();
+    // Um tipo só: o filtro não aparece e a contagem fica ao lado do título (uma vez)
+    expect(screen.getByText('1 atendimento')).toBeInTheDocument();
+    expect(screen.queryByText(/^Todos \(/)).toBeNull();
 
     // Deve mostrar o título e a descrição da aba
     expect(screen.getByRole('heading', { level: 3, name: 'Atendimentos Sem Plano' })).toBeInTheDocument();
@@ -179,7 +180,7 @@ describe('AtendimentosAvulsosTab', () => {
       />
     );
 
-    expect(screen.queryByText('2 atendimentos')).toBeNull();
+    expect(screen.getByText('2 atendimentos')).toBeInTheDocument();
     expect(screen.getByText('Bioestimulador de Colágeno')).toBeInTheDocument();
     expect(screen.getByText('Limpeza de Pele Profunda')).toBeInTheDocument();
   });

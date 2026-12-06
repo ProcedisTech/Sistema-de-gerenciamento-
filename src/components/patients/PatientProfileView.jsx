@@ -1856,9 +1856,8 @@ export function PatientProfileView({
                     ) : null}
                   </div>
 
-                  {canSeeProntuario && nestedApiProcedures.length >= 3 && (
-                    <div className="flex flex-wrap items-center gap-1.5 pb-1">
-                      {[
+                  {canSeeProntuario && nestedApiProcedures.length >= 3 && (() => {
+                    const filtros = [
                         { id: 'todos', label: 'Todos', count: nestedApiProcedures.length },
                         {
                           id: 'procedimentos',
@@ -1886,9 +1885,12 @@ export function PatientProfileView({
                               (Array.isArray(p.retornos) && p.retornos.length > 0),
                           ).length,
                         },
-                      ]
-                        .filter((f) => f.id === 'todos' || f.count > 0)
-                        .map((f) => {
+                    ].filter((f) => f.id === 'todos' || f.count > 0);
+                    // Com um tipo só, o filtro repetiria o mesmo número em dois botões: não aparece.
+                    if (filtros.length <= 2) return null;
+                    return (
+                    <div className="flex flex-wrap items-center gap-1.5 pb-1">
+                      {filtros.map((f) => {
                           const active = prontuarioFilter === f.id;
                           return (
                             <button
@@ -1914,7 +1916,8 @@ export function PatientProfileView({
                           );
                         })}
                     </div>
-                  )}
+                    );
+                  })()}
                   {(
                     !sortedApiProcedures.length ? (
                       <p className="text-center py-10 text-[#94a3b8] text-[14px] font-medium">Nenhum procedimento registrado ainda.</p>
