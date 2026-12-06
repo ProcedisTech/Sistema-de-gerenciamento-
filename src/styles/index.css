@@ -36,8 +36,8 @@
   .anamnese-sora input,
   .anamnese-sora textarea,
   .anamnese-sora select {
+    /* 06/12: a ficha usa a letra do resto do sistema (Inter); a Sora saiu. */
     font-family:
-      "Sora",
       Inter,
       -apple-system,
       BlinkMacSystemFont,

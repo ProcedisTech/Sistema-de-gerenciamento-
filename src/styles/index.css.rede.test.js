@@ -79,7 +79,8 @@ export function impressao(css) {
     .digest("hex");
 }
 
-const ORIGINAL = "81a58f3ab771591c005256ebcc7012ba5f5fa8ae";
+// 06/12: .anamnese-sora deixou de forçar a Sora (ficha usa Inter, protótipo da barra fixa).
+const ORIGINAL = "dc56208c59f2614a17c2acf3435034eafcf761c3";
 
 describe("index.css (rede do CSS efetivo)", () => {
   const css = fs.readFileSync(path.resolve(dirAtual, "index.css"), "utf8");

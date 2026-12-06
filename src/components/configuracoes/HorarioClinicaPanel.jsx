@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Info, RefreshCw, Save } from 'lucide-react';
+import { AlertCircle, Info, RefreshCw } from 'lucide-react';
 import { usePapel } from '../../hooks/usePapel.js';
 import {
   getApiErrorToastMessage,
@@ -11,6 +11,7 @@ import { travar, liberar } from '../../pwa/travaAtualizacao';
 import { encontrarSobrepostos } from './horarioSemanaUtils.js';
 import { HorarioSemanaEditor } from './HorarioSemanaEditor.jsx';
 import { ConfigFormSectionsSkeleton } from '../shared/ConfigPanelSkeletons';
+import { BarraSalvarConfig } from './BarraSalvarConfig.jsx';
 
 // ── Helpers de agrupamento/desagrupamento ─────────────────────────────────────
 
@@ -127,27 +128,6 @@ function ErroDeCarga({ onTentarNovamente }) {
   );
 }
 
-function BarraSalvar({ isDono, isDirty, saving, podeGravar, fundoVerde, onSalvar }) {
-  const cor = fundoVerde ? 'bg-[#00a88e] hover:bg-[#008f78]' : 'cursor-not-allowed bg-[#94a3b8]';
-  return (
-    <div className="flex items-center justify-end gap-3 border-t border-[#e2e8f0] pt-4">
-      {isDirty && !saving && (
-        <span className="text-[12px] font-medium text-amber-600">Alterações não salvas</span>
-      )}
-      <button
-        type="button"
-        onClick={onSalvar}
-        disabled={!podeGravar}
-        title={isDono ? undefined : 'Apenas o Dono da clínica pode salvar'}
-        className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold text-white transition-colors disabled:opacity-50 ${cor}`}
-      >
-        <Save className="h-4 w-4" />
-        {saving ? 'Salvando...' : 'Salvar'}
-      </button>
-    </div>
-  );
-}
-
 export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange }) {
   const { orgId } = useOrg();
   const { isDono } = usePapel();
@@ -159,6 +139,7 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
   const [rodada, setRodada] = useState(0);
   const [carga, setCarga] = useState({ tipo: 'sem-org' });
   const [marco, setMarco] = useState(() => sortedSnapshot(gradeVazia()));
+  const gradeSalva = useRef(null);
 
   // ── Carregamento inicial ───────────────────────────────────────────────────
   useEffect(() => {
@@ -166,6 +147,7 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
     if (!orgId) {
       const vazia = gradeVazia();
       setDiasConfig(vazia);
+      gradeSalva.current = vazia;
       setMarco(sortedSnapshot(vazia));
       setCarga({ tipo: 'sem-org' });
       setLoading(false);
@@ -178,6 +160,7 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
         if (minha !== geracao.current) return;
         const grade = gradeDentroDaSemana(bruto);
         setDiasConfig(grade);
+        gradeSalva.current = grade;
         setMarco(sortedSnapshot(grade));
         setCarga({ tipo: 'ok' });
         setLoading(false);
@@ -236,6 +219,7 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
         await organizacoesHorariosApi.atualizar(orgId, desagrupar(diasConfig));
       }
       setMarco(sortedSnapshot(diasConfig));
+      gradeSalva.current = diasConfig;
       setDiasConfig((prev) => prev.map((d) => ({ ...d })));
       success('Configurações salvas');
       onDisponibilidadeInvalidate?.({ scope: 'all' });
@@ -249,7 +233,10 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
   const temErro = validarDiasConfig(diasConfig) !== null;
   const comFalhaDeCarga = carga.tipo === 'erro';
   const podeGravar = isDono && isDirty && !loading && !saving && !comFalhaDeCarga && !temErro;
-  const fundoVerde = isDono && !comFalhaDeCarga && !temErro && (podeGravar || saving);
+  const handleCancelar = () => {
+    if (!gradeSalva.current) return;
+    setDiasConfig(gradeSalva.current.map((d) => ({ ...d })));
+  };
 
   let conteudo;
   if (loading) {
@@ -275,13 +262,13 @@ export function HorarioClinicaPanel({ onDisponibilidadeInvalidate, onDirtyChange
       </section>
 
       {!loading && (
-        <BarraSalvar
-          isDono={isDono}
-          isDirty={isDirty}
-          saving={saving}
-          podeGravar={podeGravar}
-          fundoVerde={fundoVerde}
+        <BarraSalvarConfig
+          sujo={isDirty}
+          salvando={saving}
+          podeSalvar={podeGravar}
+          tituloBloqueio={isDono ? undefined : 'Apenas o Dono da clínica pode salvar'}
           onSalvar={handleSalvar}
+          onCancelar={isDono ? handleCancelar : undefined}
         />
       )}
     </div>

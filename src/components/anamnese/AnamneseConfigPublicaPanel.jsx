@@ -19,6 +19,7 @@ import { useToast } from "../../contexts/useToast";
 import { usePapel } from "../../hooks/usePapel.js";
 import { PERMISSOES } from "../../constants/permissoes.js";
 import { ConfigFormSectionsSkeleton } from "../shared/ConfigPanelSkeletons";
+import { BarraSalvarConfig } from "../configuracoes/BarraSalvarConfig.jsx";
 
 const VALIDADES = [
   { rotulo: "1 mês", dias: 30 },
@@ -137,6 +138,7 @@ function formDaResposta(resposta) {
 function usePreferenciasPortal(podeEditar) {
   const avisos = useToast();
   const [form, setForm] = useState(INICIAL);
+  const [salvo, setSalvo] = useState(INICIAL);
   const [fichas, setFichas] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
@@ -150,7 +152,9 @@ function usePreferenciasPortal(podeEditar) {
           anamneseApi.listarFichas(),
         ]);
         if (descartado) return;
-        setForm(formDaResposta(preferencias));
+        const carregado = formDaResposta(preferencias);
+        setForm(carregado);
+        setSalvo(carregado);
         setFichas(modelos ?? []);
       } catch {
         if (descartado) return;
@@ -178,6 +182,7 @@ function usePreferenciasPortal(podeEditar) {
         validadeAnamneseDias: Number(form.validadeAnamneseDias),
         anamnesePadraoId: form.anamnesePadraoId || null,
       });
+      setSalvo(form);
       avisos.success("Configurações salvas com sucesso!");
     } catch {
       avisos.error("Erro ao salvar as configurações.");
@@ -186,7 +191,10 @@ function usePreferenciasPortal(podeEditar) {
     }
   }
 
-  return { form, fichas, carregando, salvando, mudar, salvar };
+  const sujo = Object.keys(form).some((campo) => form[campo] !== salvo[campo]);
+  const descartar = () => setForm(salvo);
+
+  return { form, fichas, carregando, salvando, sujo, mudar, salvar, descartar };
 }
 
 function useCopiaDeLink(link) {
@@ -416,33 +424,10 @@ function Cabecalho({ travado, link }) {
   );
 }
 
-function Rodape({ travado, salvando }) {
-  const oculto = salvando ? "invisible" : "";
-  return (
-    <footer className="flex justify-end border-t border-slate-200 bg-white px-6 py-4 shadow-[0_-2px_6px_rgba(0,0,0,0.04)]">
-      <Botao
-        tipo="submit"
-        estilo={`${btnPrincipal} relative`}
-        disabled={travado || salvando}
-      >
-        <span className={`inline-flex items-center gap-2 ${oculto}`}>
-          <Save size={16} aria-hidden="true" />
-          Salvar alterações
-        </span>
-        {salvando && (
-          <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-teal-800">
-            <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-          </span>
-        )}
-      </Botao>
-    </footer>
-  );
-}
-
 export function AnamneseConfigPublicaPanel() {
   const { hasPerm } = usePapel();
   const podeEditar = hasPerm(PERMISSOES.ANAMNESE_MODELO_EDITAR);
-  const { form, fichas, carregando, salvando, mudar, salvar } =
+  const { form, fichas, carregando, salvando, sujo, mudar, salvar, descartar } =
     usePreferenciasPortal(podeEditar);
   const { slug } = form;
   const link = slug ? `${window.location.origin}/anamnese?clinic=${slug}` : "";
@@ -479,7 +464,14 @@ export function AnamneseConfigPublicaPanel() {
         )}
       </div>
 
-      <Rodape travado={carregando || !podeEditar} salvando={salvando} />
+      <BarraSalvarConfig
+          sujo={sujo}
+          salvando={salvando}
+          podeSalvar={!carregando && podeEditar}
+          rotuloSalvar="Salvar alterações"
+          onSalvar={() => salvar({ preventDefault() {} })}
+          onCancelar={podeEditar ? descartar : undefined}
+        />
     </form>
   );
 }

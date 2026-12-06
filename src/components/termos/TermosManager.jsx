@@ -34,6 +34,7 @@ import { BuscaProcedimentoTermo } from "./BuscaProcedimentoTermo";
 import { MenuModeloTermo } from "./MenuModeloTermo";
 import { MODELOS_TERMO } from "./modelosTermo.js";
 import { stripHtml } from "../../utils/stripHtml.js";
+import { BarraSalvarConfig } from "../configuracoes/BarraSalvarConfig.jsx";
 const NATUREZA_PROCEDIMENTO = "PROCEDIMENTO";
 const NATUREZA_INSTITUCIONAL = "INSTITUCIONAL";
 function normalizeList(raw) {
@@ -458,17 +459,6 @@ export function TermosManager() {
                 Assinatura automática
               </span>
             </label>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={handleSave}
-              className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-[#00a88e] px-4 text-[13px] font-semibold text-white disabled:opacity-60"
-            >
-              {saving ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-              ) : null}
-              Salvar
-            </button>
           </div>
         </div>
 
@@ -524,6 +514,12 @@ export function TermosManager() {
           ids={procedimentosVinculados}
           options={procedimentoOptions}
           onChange={setProcedimentosVinculados}
+        />
+        <BarraSalvarConfig
+          salvando={saving}
+          semComparacao
+          onSalvar={handleSave}
+          onCancelar={() => closeForm()}
         />
       </div>
     );

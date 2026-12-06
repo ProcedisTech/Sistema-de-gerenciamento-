@@ -121,7 +121,9 @@ async function envia() {
 }
 const botao = (n) => qa("button")[n];
 // ordem fixa dos botoes com slug: 0 portal, 1 copiar, 2-6 validade, 7 baixar, 8 imprimir, 9-10 interruptores, 11 salvar
-const salvarB = () => q("button[type=submit]");
+// barra fixa (06/12): vai por portal para o body, fora do form
+const salvarB = () =>
+  document.querySelector('[data-testid="config-barra-salvar"] button:last-child');
 const pendente = () => {
   let ok, falha;
   const p = new Promise((a, b) => {

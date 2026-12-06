@@ -90,7 +90,7 @@ export function AnamneseDocumentoEditor({
   const [state, dispatch] = useReducer(editorDocumentoReducer, undefined, createInitialEditorState);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [lastSavedAt, setLastSavedAt] = useState(null);
+  const [, setLastSavedAt] = useState(null);
   const [especialidades, setEspecialidades] = useState([]);
   const [biblioteca, setBiblioteca] = useState({ FICHAS: [], MODULOS: [], BANCO: [] });
   const [clinica, setClinica] = useState(null);
@@ -533,6 +533,14 @@ export function AnamneseDocumentoEditor({
             onBack={requestBack}
             especialidades={especialidades}
             onOpenBiblioteca={!railBeside ? () => setRailSheetOpen(true) : undefined}
+            onPreview={
+              !isEmptyDoc
+                ? () => {
+                    setPreviewGhost(null);
+                    setPreviewOpen(true);
+                  }
+                : undefined
+            }
           />
 
           <div className="body min-h-[200px] min-w-0 pb-24">
@@ -582,13 +590,9 @@ export function AnamneseDocumentoEditor({
             <AnamneseDocSaveBar
               dirty={state.dirty}
               saving={saving}
-              lastSavedAt={lastSavedAt}
               editavel={state.editavel}
               onSave={() => doSave()}
-              onPreview={() => {
-                setPreviewGhost(null);
-                setPreviewOpen(true);
-              }}
+              onCancel={requestBack}
             />
           ) : null}
         </div>

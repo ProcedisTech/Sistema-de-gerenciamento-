@@ -54,6 +54,10 @@ describe("DadosClinicaPanel - corpo do patch ao salvar (rede lote 63)", () => {
   it("envia o patch completo com as chaves e valores esperados", async () => {
     render(<DadosClinicaPanel getAuthHeaders={() => ({})} />);
     await screen.findByRole("option", { name: "AC — Acre" });
+    // barra fixa (06/12): Salvar só acende com alteração; espaço no fim some no trim do patch
+    fireEvent.change(screen.getByLabelText(/Razão social/), {
+      target: { value: " Clinica Rede LTDA  " },
+    });
     fireEvent.click(screen.getByRole("button", { name: /Salvar alterações/i }));
     await waitFor(() =>
       expect(apiModule.organizacaoApi.atualizar).toHaveBeenCalledTimes(1),
